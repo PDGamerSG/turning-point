@@ -1,0 +1,50 @@
+# What a search tree of live machines costs, how much noise is in it, and whose memory decides.
+name: depth
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/depth]
+    paths: ["scripts/tree.py", ".github/workflows/depth.yml"]
+concurrency:
+  group: depth-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  cost:
+    name: cost, ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - { label: default, worker: "" }
+          - { label: overcommit, worker: "overcommit = 8.0" }
+          - label: put-away
+            worker: 'overcommit = 8.0\nput_away = { file = "/var/lib/virtax/put-away", size = "24GiB", keep = "2GiB" }'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh
+      - run: ./scripts/install-virtax.sh
+      - name: Give the worker other settings
+        if: matrix.worker
+        working-directory: ${{ runner.temp }}/virtax
+        run: |
+          df -h /
+          sed -i -E '/^outside = /a ${{ matrix.worker }}' cluster.toml
+          grep -A6 '^\[cluster.worker\]' cluster.toml
+          ./virtax-install-linux-x86_64 up cluster.toml
+      - run: df -h / && ls -lsh /var/lib/virtax/
+      - run: uv run python scripts/tree.py --out runs/depth cost --label ${{ matrix.label }} --depths 1 4 8 16 32 48 72
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cost-${{ matrix.label }}
+          path: runs/depth
+      - name: Virtax logs
+        if: always()
+        run: |
+          sudo journalctl -u 'virtax-*' --no-pager | grep -iE 'merged|too deep|not merged|put away|oom' | tail -n 40 || true
+          sudo journalctl -u 'virtax-*' -p warning -n 60 --no-pager

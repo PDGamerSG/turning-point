@@ -1,0 +1,570 @@
+"""What does a search tree of live machines cost on one host, and how sure are its answers? No AI involved.
+
+    tree.py cost     one saved room: 1, 8, 32 and as many whole copies as fit, then copies of copies of copies
+    tree.py noise    the same command from the same saved moment, many times: does it end in the same state?
+
+Memory is read from the host's kernel and from Virtax's own host module (`held`, a read-only question). It is
+never what the machines were promised.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import platform
+import random
+import statistics
+import struct
+import subprocess
+import sys
+import time
+from collections import Counter, defaultdict
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+import virtax
+
+from turning_point import problems
+from turning_point.engine import Engine, EngineError, Moment, Room
+from turning_point.engine.virtax import Shape, VirtaxEngine, VirtaxRoom, arrived, limited, usable
+from turning_point.solve import Incident, State, fingerprint
+from turning_point.stats import wilson
+from turning_point.tasks import incident
+
+MIB = 1 << 20
+ENOUGH_FREE = 1024
+"""MiB. Below this we stop opening copies ourselves, before the kernel starts ending programs."""
+
+HELD = struct.Struct("=5Q")
+HELD_CALL = 3 << 30 | HELD.size << 16 | ord("x") << 8 | 12
+"""_IOWR('x', 12, struct held) of Virtax's worker/kernel/src/abi.rs, ABI 2. It only counts."""
+ASK_MODULE = (
+    "import fcntl; f = open('/dev/virtax-control', 'r+b', 0); b = bytearray({size}); "
+    "fcntl.ioctl(f, {call}, b); print(b.hex())"
+)
+ABI = Path("/sys/module/virtax_host/parameters/abi")
+
+
+# What the host says
+
+
+@dataclass(frozen=True)
+class Reading:
+    available: float
+    """MiB the kernel could still hand out."""
+    held: float
+    """MiB of machines' memory that Virtax's host module holds, shared pages counted once."""
+    put_away: float
+    layers: int
+    """Memory layers in the host module: one for every point it still holds, and one for every machine."""
+    regions: int
+    vmms: int
+    """Running machine processes, with the few that Virtax keeps started in advance."""
+    pool: float
+    """MiB of the storage pool that disks and saved memory take."""
+
+
+def module() -> dict[str, int]:
+    if (abi := ABI.read_text().strip()) != "2":
+        raise EngineError(f"the host module speaks ABI {abi}, and we only know 2")
+    program = ASK_MODULE.format(size=HELD.size, call=HELD_CALL)
+    done = subprocess.run(
+        ["sudo", "-n", "/usr/bin/python3", "-c", program], capture_output=True, text=True, check=True
+    )
+    names = ("in_memory", "put_away", "room", "layers", "regions")
+    return dict(zip(names, HELD.unpack(bytes.fromhex(done.stdout.strip())), strict=True))
+
+
+def available_mib() -> float:
+    lines = dict(line.split(":") for line in Path("/proc/meminfo").read_text().splitlines())
+    return int(lines["MemAvailable"].split()[0]) / 1024
+
+
+def vmm_count() -> int:
+    count = 0
+    for name in Path("/proc").glob("[0-9]*/comm"):
+        try:
+            count += name.read_text().strip() == "virtax-vmm"
+        except OSError:
+            continue  # it ended while we looked
+    return count
+
+
+async def pool_mib(client: virtax.AsyncClient) -> float:
+    return sum(one.used for one in (await limited("pool", client.cluster.pool())).volumes) / MIB
+
+
+async def read(client: virtax.AsyncClient) -> Reading:
+    said = await asyncio.to_thread(module)
+    return Reading(
+        available=round(available_mib(), 1),
+        held=round(said["in_memory"] / MIB, 1),
+        put_away=round(said["put_away"] / MIB, 1),
+        layers=said["layers"],
+        regions=said["regions"],
+        vmms=vmm_count(),
+        pool=round(await pool_mib(client), 1),
+    )
+
+
+async def quiet(client: virtax.AsyncClient, seconds: float = 30) -> Reading:
+    """The reading once the counts stand still, or the last one."""
+    limit = time.monotonic() + seconds
+    before = await read(client)
+    while time.monotonic() < limit:
+        await asyncio.sleep(1.5)
+        now = await read(client)
+        if (now.layers, now.regions, now.vmms, now.pool) == (
+            before.layers,
+            before.regions,
+            before.vmms,
+            before.pool,
+        ) and abs(now.held - before.held) < 2:
+            return now
+        before = now
+    return before
+
+
+# Copies
+
+
+@dataclass(frozen=True)
+class Times:
+    """Seconds, one after the other."""
+
+    disk: float
+    """Copy the saved disk."""
+    start: float
+    """Until the cluster says that the machine runs."""
+    answer: float
+    """Until a program inside has answered a question about work that only lives in its memory."""
+
+
+@dataclass
+class Copy:
+    room: VirtaxRoom
+    times: Times
+
+
+class Tree:
+    def __init__(self, engine: VirtaxEngine, look: str, alive: str) -> None:
+        self.engine, self.client = engine, engine.client
+        self.look, self.alive = look, alive
+
+    async def ask(self, room: Room) -> bool:
+        return self.alive in (await room.run(self.look, timeout=60)).output
+
+    async def open(self, moment: Moment) -> Copy:
+        """As the engine does it, but timed step by step, and a refusal is an answer and not waited out."""
+        await self.engine.places.acquire()
+        try:
+            point, shape = moment.handle
+            boot = next(one.disk for one in point.disks if one.name == "boot")
+            marks = [time.monotonic()]
+            made = await limited(
+                "disk copy", self.client.disk.copy(boot, labels=self.engine.labels, wait=True)
+            )
+            marks.append(time.monotonic())
+            came = await limited(
+                "start",
+                self.client.machine.create(
+                    virtax.FromPoint(point=point.id, disk=usable("disk copy", made).id),
+                    labels=self.engine.labels,
+                    wait=True,
+                ),
+            )
+            marks.append(time.monotonic())
+            room = VirtaxRoom(self.engine, arrived("start", came), shape)
+        except BaseException:
+            self.engine.places.release()
+            raise
+        if not await self.ask(room):
+            await room.close()
+            raise EngineError("a whole copy has lost the work that was in memory")
+        marks.append(time.monotonic())
+        return Copy(room, Times(*(round(b - a, 3) for a, b in pairwise(marks))))
+
+    async def close(self, copies: Sequence[Copy], clean: Reading) -> dict[str, Any]:
+        """Throw copies away. Then wait until the host is as it was, and say what is left if it is not."""
+        began = time.monotonic()
+        await asyncio.gather(*(one.room.close() for one in copies))
+        closed = time.monotonic() - began
+        now = await read(self.client)
+        while left(clean, now) and time.monotonic() - began < 60:
+            await asyncio.sleep(0.5)
+            now = await read(self.client)
+        return {
+            "close_s": round(closed, 2),
+            "clean_s": round(time.monotonic() - began, 2),
+            "left": left(clean, now),
+        }
+
+
+def left(clean: Reading, now: Reading) -> dict[str, float]:
+    """What is still there that was not there before. Free memory proves nothing, so it is not here."""
+    more = {name: getattr(now, name) - getattr(clean, name) for name in ("layers", "regions", "vmms", "pool")}
+    return {name: round(count, 1) for name, count in more.items() if count > 0}
+
+
+def spread(copies: Sequence[Copy]) -> dict[str, float]:
+    out = {}
+    for name in ("disk", "start", "answer"):
+        seen = [getattr(one.times, name) for one in copies]
+        out |= {f"{name}_p50": round(statistics.median(seen), 3), f"{name}_max": round(max(seen), 3)}
+    whole = [one.times.start + one.times.answer for one in copies]
+    return out | {
+        "start_to_answer_p50": round(statistics.median(whole), 3),
+        "start_to_answer_max": round(max(whole), 3),
+    }
+
+
+def each(clean: Reading, now: Reading, count: int) -> dict[str, float]:
+    return {
+        "host_mib_each": round((clean.available - now.available) / count, 1),
+        "held_mib_each": round((now.held + now.put_away - clean.held - clean.put_away) / count, 1),
+        "pool_mib_each": round((now.pool - clean.pool) / count, 1),
+    }
+
+
+async def fan(tree: Tree, moment: Moment, count: int) -> dict[str, Any]:
+    """`count` copies of one moment, all asked for at once."""
+    clean = await quiet(tree.client)
+    began = time.monotonic()
+    found = await asyncio.gather(*(tree.open(moment) for _ in range(count)), return_exceptions=True)
+    wall = time.monotonic() - began
+    copies = [one for one in found if isinstance(one, Copy)]
+    refused = [str(one) for one in found if isinstance(one, EngineError)]
+    if wrong := [one for one in found if isinstance(one, BaseException) and not isinstance(one, EngineError)]:
+        raise wrong[0]
+    row: dict[str, Any] = {"asked": count, "open": len(copies), "all_answered_s": round(wall, 2)}
+    if copies:
+        now = await quiet(tree.client)
+        row |= spread(copies) | each(clean, now, len(copies)) | {"reading": asdict(now)}
+    if refused:
+        row["refused"] = refused[0]
+    return row | await tree.close(copies, clean)
+
+
+async def most(tree: Tree, moment: Moment, at_once: int = 8, limit: int = 400) -> dict[str, Any]:
+    """Open copies until Virtax refuses one or the host is nearly full. Then ask every one of them again."""
+    clean = await quiet(tree.client)
+    copies: list[Copy] = []
+    waves: list[dict[str, Any]] = []
+    why = f"we stopped at {limit}"
+    while len(copies) < limit:
+        found = await asyncio.gather(*(tree.open(moment) for _ in range(at_once)), return_exceptions=True)
+        new = [one for one in found if isinstance(one, Copy)]
+        copies += new
+        if new:
+            free = round(available_mib())
+            waves.append({"open": len(copies), "free_mib": free} | spread(new))
+        if errors := [one for one in found if isinstance(one, BaseException)]:
+            if not isinstance(errors[0], EngineError):
+                raise errors[0]
+            why = str(errors[0])
+            break
+        if available_mib() < ENOUGH_FREE:
+            why = f"we stopped with less than {ENOUGH_FREE} MiB free on the host"
+            break
+    now = await quiet(tree.client)
+    began = time.monotonic()
+    answers = await asyncio.gather(*(tree.ask(one.room) for one in copies), return_exceptions=True)
+    row = {
+        "open": len(copies),
+        "stopped_by": why,
+        "still_answer": sum(one is True for one in answers),
+        "all_asked_again_s": round(time.monotonic() - began, 2),
+        "waves": waves,
+        "reading": asdict(now),
+    }
+    row |= each(clean, now, max(1, len(copies)))
+    return row | await tree.close(copies, clean)
+
+
+TRAIL = "cat /run/trail; echo /; cat /var/tmp/trail"
+
+
+async def chain(tree: Tree, moment: Moment, move: str, marks: Sequence[int]) -> dict[str, Any]:
+    """Copy a copy of a copy. At each step: open, make a mark in memory and on disk, run `move`, save, close.
+
+    Every moment is kept, as a search keeps them. At each depth in `marks` two copies are opened on a host
+    with no other machine: the first has to bring back all memory layers below it, the second shares them.
+    """
+    links: list[dict[str, Any]] = []
+    looked: list[dict[str, Any]] = []
+    saved: list[Moment] = []
+    out: dict[str, Any] = {"move": move, "links": links, "depths": looked}
+    clean = await quiet(tree.client)
+    at = moment
+    try:
+        for depth in range(1, max(marks) + 1):
+            copy = await tree.open(at)
+            room = copy.room
+            began = time.monotonic()
+            mark = f"echo {depth} | tee -a /run/trail >> /var/tmp/trail && {move}"
+            if (done := await room.run(mark, user="root", timeout=60)).code:
+                raise EngineError(f"depth {depth}: {done}")
+            moved = time.monotonic() - began
+            await room.flush()
+            await room.hold()
+            at = await room.save(f"depth-{depth}")
+            saved.append(at)
+            closing = time.monotonic()
+            await room.close()
+            links.append(
+                asdict(copy.times)
+                | {"depth": depth, "move": round(moved, 3)}
+                | {name: round(value, 3) for name, value in at.seconds.items()}
+                | {"close": round(time.monotonic() - closing, 3)}
+            )
+            if depth in marks:
+                looked.append(await visit(tree, at, depth, clean))
+                print("depth", json.dumps(looked[-1]), flush=True)
+    except EngineError as error:
+        out["stopped_by"] = f"depth {len(links) + 1}: {error}"
+    began = time.monotonic()
+    await asyncio.gather(*(tree.engine.drop(one) for one in saved))
+    out["drop_all_s"] = round(time.monotonic() - began, 2)
+    out |= await tree.close([], clean)
+    return out
+
+
+async def visit(tree: Tree, moment: Moment, depth: int, clean: Reading) -> dict[str, Any]:
+    alone = await quiet(tree.client)
+    first = await tree.open(moment)
+    one = await quiet(tree.client)
+    second = await tree.open(moment)
+    two = await quiet(tree.client)
+    trail = "\n".join(map(str, range(1, depth + 1)))
+    whole = [
+        (await copy.room.run(TRAIL, user="root")).output.strip() == f"{trail}\n/\n{trail}"
+        for copy in (first, second)
+    ]
+    return {
+        "depth": depth,
+        "remembers_every_step": all(whole),
+        "layers_when_nothing_runs": alone.layers,
+        "pool_mib_all_moments": round(alone.pool - clean.pool, 1),
+        "first": asdict(first.times)
+        | {
+            "held_mib": round(one.held + one.put_away - alone.held - alone.put_away, 1),
+            "host_mib": round(alone.available - one.available, 1),
+            "layers": one.layers - alone.layers,
+        },
+        "second": asdict(second.times)
+        | {
+            "held_mib": round(two.held + two.put_away - one.held - one.put_away, 1),
+            "host_mib": round(one.available - two.available, 1),
+        },
+    } | await tree.close([first, second], alone)
+
+
+async def cost(engine: VirtaxEngine, given: argparse.Namespace) -> dict[str, Any]:
+    seed = next(one for one in range(8) if problems.solution_kind(problems.make("export_job", one)) == "live")
+    problem = problems.make("export_job", seed)
+    armed = problem.spec["arm"]
+    client = engine.client
+    empty = await quiet(client)
+    worker = next(one for one in (await client.cluster.nodes()).members if one.kind == "worker")
+    report: dict[str, Any] = {
+        "settings": given.label,
+        "host": {
+            "kernel": platform.release(),
+            "processors": os.cpu_count(),
+            "processor": processor(),
+            "memory_mib": round((worker.memory_total or 0) / MIB),
+        },
+        "overcommit": worker.overcommit,
+        "put_away_room_mib": round((worker.put_away_room or 0) / MIB),
+        "room_mib": engine.shape.memory // MIB,
+        "empty": asdict(empty),
+    }
+    room = await engine.start(given.image)
+    try:
+        await problems.arm(room, problem)
+        await room.flush()
+        report["one_room"] = asdict(await quiet(client))
+        saves = [await room.save(f"root-{one}") for one in range(5)]
+        await room.hold()
+        root = await room.save("root")
+        for one in saves:
+            await engine.drop(one)
+    finally:
+        await room.close()
+    seconds = [one.seconds for one in saves]
+    report["first_save"] = {name: round(value, 3) for name, value in seconds[0].items()}
+    report["later_saves"] = {
+        name: round(statistics.median(one[name] for one in seconds[1:]), 3) for name in seconds[0]
+    }
+    report["saved"] = asdict(await quiet(client))
+    tree = Tree(engine, "batches list", f"paused at row {armed['pause_at']}")
+    report["fan"] = []
+    for count in given.fan:
+        report["fan"].append(await fan(tree, root, count))
+        print("fan", json.dumps(report["fan"][-1]), flush=True)
+    report["most"] = await most(tree, root)
+    print("most", json.dumps(report["most"]), flush=True)
+    if given.depths:
+        report["chain"] = await chain(tree, root, f"svc restart {armed['service']}", given.depths)
+    await engine.drop(root)
+    return report
+
+
+def processor() -> str:
+    for line in Path("/proc/cpuinfo").read_text().splitlines():
+        if line.startswith("model name"):
+            return line.split(":", 1)[1].strip()
+    return "unknown"
+
+
+# The same command, many times
+
+NOTHING, CUT = "(nothing)", "(power cut)"
+
+
+async def noise(engine: Engine, one: Incident, copies: int, dice: random.Random) -> dict[str, dict[str, Any]]:
+    """For every command: how often did each state come out? Shuffled, so no command gets a quiet hour."""
+    room = await engine.start(one.image)
+    try:
+        await one.ready(room)
+        await one.arm(room)
+        await one.state(room)
+        await room.flush()
+        await room.hold()
+        moment = await room.save(f"{one.name}-noise")
+    finally:
+        await room.close()
+    jobs = [move for move in (NOTHING, CUT, *one.moves) for _ in range(copies)]
+    dice.shuffle(jobs)
+    try:
+        found = await asyncio.gather(*(outcome(engine, one, moment, move) for move in jobs))
+    finally:
+        await engine.drop(moment)
+    seen: dict[str, list[State | str]] = defaultdict(list)
+    for move, state in zip(jobs, found, strict=True):
+        seen[move].append(state)
+    return {move: tally(seen[move]) for move in (NOTHING, CUT, *one.moves)}
+
+
+async def outcome(engine: Engine, one: Incident, moment: Moment, move: str) -> State | str:
+    """The state that one copy ends in. Text says why there is none: the machinery failed, not the command."""
+    try:
+        room = await engine.open(moment, keep="files" if move == CUT else "whole")
+        try:
+            if move == CUT:
+                await one.ready(room)
+            elif move != NOTHING:
+                await room.run(move)
+            return await one.state(room)
+        finally:
+            await room.close()
+    except EngineError as error:
+        return str(error)
+
+
+def tally(found: Sequence[State | str]) -> dict[str, Any]:
+    states = {fingerprint(one): one for one in found if not isinstance(one, str)}
+    counts = Counter(fingerprint(one) for one in found if not isinstance(one, str)).most_common()
+    errors = [one for one in found if isinstance(one, str)]
+    row: dict[str, Any] = {"copies": len(found), "states": [count for _, count in counts]}
+    if len(counts) > 1:
+        usual = states[counts[0][0]]
+        row["differences"] = [differences(usual, states[key])[:6] for key, _ in counts[1:4]]
+    if errors:
+        row["no_result"] = {"count": len(errors), "first": errors[0][:300]}
+    return row
+
+
+def differences(one: Any, other: Any, path: str = "") -> list[str]:
+    if isinstance(one, dict) and isinstance(other, dict):
+        keys = sorted(one.keys() | other.keys())
+        return [line for key in keys for line in differences(one.get(key), other.get(key), f"{path}/{key}")]
+    if isinstance(one, list) and isinstance(other, list) and len(one) == len(other):
+        pairs = enumerate(zip(one, other, strict=True))
+        return [line for at, (a, b) in pairs for line in differences(a, b, f"{path}/{at}")]
+    return [] if one == other else [f"{path}: {str(one)[:120]} | {str(other)[:120]}"]
+
+
+def noise_table(rows: dict[str, dict[str, dict[str, Any]]]) -> str:
+    lines = [
+        "| Incident | Command | Copies | Same state | Other states | No result |",
+        "|---|---|---|---|---|---|",
+    ]
+    ended = other = 0
+    for name, moves in rows.items():
+        for move, row in moves.items():
+            states = row["states"] or [0]
+            ended, other = ended + sum(states), other + sum(states[1:])
+            failed = row.get("no_result", {}).get("count", 0)
+            lines.append(
+                f"| {name} | `{move}` | {row['copies']} | {states[0]} | {sum(states[1:])} | {failed} |"
+            )
+    low, high = wilson(other, ended)
+    lines.append(f"\n{other} of {ended} copies ended in another state (95% range {low:.2%} to {high:.2%}).")
+    return "\n".join(lines)
+
+
+# Running it
+
+
+async def run_cost(engine: VirtaxEngine, given: argparse.Namespace) -> bool:
+    report = await cost(engine, given)
+    write(given.out / f"cost-{given.label}.json", report)
+    rows = [*report["fan"], report["most"], report.get("chain", {})]
+    depths = report.get("chain", {}).get("depths", [])
+    whole = all(one["remembers_every_step"] for one in depths)
+    return whole and not any(one.get("left") for one in [*rows, *depths])
+
+
+async def run_noise(engine: VirtaxEngine, given: argparse.Namespace) -> bool:
+    rows = {}
+    for family in given.families:
+        for seed in given.seeds:
+            one = incident(problems.make(family, seed), given.image)
+            began = time.monotonic()
+            rows[one.name] = await noise(engine, one, given.copies, random.Random(seed))
+            print(one.name, f"{time.monotonic() - began:.0f} s", flush=True)
+            write(given.out / f"noise-{'-'.join(given.families)}.json", rows)
+    print(noise_table(rows))
+    return all(row["states"] for moves in rows.values() for row in moves.values())
+
+
+def write(path: Path, report: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(report, indent=1) + "\n")
+
+
+async def main() -> int:
+    ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), required="ROOM_IMAGE" not in os.environ)
+    ask.add_argument("--out", type=Path, default=Path("runs/depth"))
+    parts = ask.add_subparsers(required=True)
+    one = parts.add_parser("cost")
+    one.add_argument("--label", default="default", help="the cluster's settings, for the report")
+    one.add_argument("--fan", type=int, nargs="*", default=[1, 8, 32])
+    one.add_argument("--depths", type=int, nargs="*", default=[1, 4, 8, 16])
+    one.set_defaults(run=run_cost, rooms=1000)
+    two = parts.add_parser("noise")
+    two.add_argument("--families", nargs="*", default=["export_job", "unsent_buffer", "held_lock"])
+    two.add_argument("--seeds", type=int, nargs="*", default=[0, 1])
+    two.add_argument("--copies", type=int, default=60)
+    two.add_argument("--rooms", type=int, default=12)
+    two.set_defaults(run=run_noise)
+    given = ask.parse_args()
+
+    login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
+    engine = VirtaxEngine(Shape(memory=384 * MIB), at_once=given.rooms, credentials=login)
+    try:
+        good = await given.run(engine, given)
+    finally:
+        await engine.close()
+    return 0 if good else 1
+
+
+if __name__ == "__main__":
+    sys.exit(asyncio.run(main()))
