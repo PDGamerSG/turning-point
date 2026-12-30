@@ -42,6 +42,9 @@ MIB = 1 << 20
 ENOUGH_FREE = 1024
 """MiB. Below this we stop opening copies ourselves, before the kernel starts ending programs."""
 
+TOO_SLOW = 30
+"""Seconds from asking for a copy to its first answer. Beyond this, more copies only make a search slower."""
+
 HELD = struct.Struct("=5Q")
 HELD_CALL = 3 << 30 | HELD.size << 16 | ord("x") << 8 | 12
 """_IOWR('x', 12, struct held) of Virtax's worker/kernel/src/abi.rs, ABI 2. It only counts."""
@@ -166,9 +169,13 @@ class Tree:
         self.spare: set[str] = set()
         """Disks we copied. Not every one of them gets a machine."""
 
-    async def ask(self, room: Room) -> bool:
-        done = await room.run(self.look, timeout=60)
-        return done.code == 0 and self.alive in done.output
+    async def ask(self, room: Room, tries: int = 5) -> bool:
+        """Is the work alive? On a crowded host a service can be too slow to tell, which is not a no."""
+        for _ in range(tries):
+            done = await room.run(self.look, timeout=60)
+            if done.code == 0:
+                return self.alive in done.output
+        raise EngineError(f"no answer from inside after {tries} tries: {done.output[-200:]}")
 
     async def open(self, moment: Moment, *, egress: bool = False) -> Copy:
         """As the engine does it, but timed step by step, and a refusal is an answer and not waited out."""
@@ -202,9 +209,12 @@ class Tree:
         except BaseException:
             self.engine.places.release()
             raise
-        if not await self.ask(room):
+        try:
+            if not await self.ask(room):
+                raise EngineError("a whole copy has lost the work that was in memory")
+        except BaseException:
             await room.close()
-            raise EngineError("a whole copy has lost the work that was in memory")
+            raise
         marks.append(time.monotonic())
         return Copy(room, Times(*(round(b - a, 3) for a, b in pairwise(marks))))
 
@@ -304,7 +314,7 @@ async def most(tree: Tree, moment: Moment, at_once: int = 8, limit: int = 400) -
     clean = await quiet(tree.client)
     copies: list[Copy] = []
     waves: list[dict[str, Any]] = []
-    why = f"we stopped at {limit}"
+    why = f"we stopped at {limit} copies"
     while len(copies) < limit:
         found = await asyncio.gather(*(tree.open(moment) for _ in range(at_once)), return_exceptions=True)
         new = [one for one in found if isinstance(one, Copy)]
@@ -316,6 +326,9 @@ async def most(tree: Tree, moment: Moment, at_once: int = 8, limit: int = 400) -
             if not isinstance(errors[0], EngineError):
                 raise errors[0]
             why = reason(errors[0])
+            break
+        if waves[-1]["asked_to_answer_p50"] > TOO_SLOW:
+            why = f"we stopped when a new copy took more than {TOO_SLOW} s to answer"
             break
         if available_mib() < ENOUGH_FREE:
             why = f"we stopped with less than {ENOUGH_FREE} MiB free on the host"
