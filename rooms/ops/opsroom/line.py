@@ -27,6 +27,10 @@ class Line(Service):
             text = f"{len(self.jobs)} job(s) in the line"
             return f"{text}, the first one ({self.jobs[0]['id']}) keeps failing" if self.trouble else text
 
+    def memory(self) -> dict[str, Any]:
+        with self.changed:  # a first job that has failed will fail for ever
+            return {"jobs": self.jobs, "busy": bool(self.jobs) and not self.trouble}
+
     def show(self, _: dict[str, Any]) -> Answer:
         with self.changed:
             return 200, {"jobs": self.jobs, "tries": self.tries, "trouble": self.trouble}
@@ -45,8 +49,9 @@ class Line(Service):
                 raise Refused(f"job {ident} is not in the line")
             row = ident, job["to"], str(job["amount"])
             self.ask_database("insert into set_aside values (%s, %s, %s) on conflict do nothing", *row)
+            if job is self.jobs[0]:
+                self.tries, self.trouble = 0, ""
             self.jobs.remove(job)
-            self.tries, self.trouble = 0, ""
             left = len(self.jobs)
             self.changed.notify_all()
         self.say(f"job {ident} set aside by an operator")
