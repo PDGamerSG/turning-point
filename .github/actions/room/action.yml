@@ -1,0 +1,18 @@
+name: room
+description: A runner with Virtax, the practice room and a model server
+inputs:
+  model-url:
+    description: GGUF file of the student
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+    - shell: bash
+      run: uv sync --extra virtax
+    - shell: bash
+      run: ./scripts/room-image.sh
+    - shell: bash
+      run: ./scripts/install-virtax.sh
+    - shell: bash
+      run: ./scripts/get-llama.sh "${{ inputs.model-url }}" models/student.gguf

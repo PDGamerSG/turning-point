@@ -1,0 +1,42 @@
+# The same unseen problems for every version of the student. Adapters come from a release of this repository.
+name: exam
+on:
+  workflow_dispatch:
+    inputs:
+      model-url: { description: GGUF file of the student, required: true }
+      release: { description: release that holds ARM.gguf for each trained arm, required: true }
+      arms: { description: JSON list, default: '["base","outcome","files","whole"]' }
+      seeds: { description: "first:last+1, never used in practice", default: "10000:10004" }
+      shards: { description: JSON list of shard numbers, default: "[0,1]" }
+      minutes: { description: start no new problem after this long, default: "300" }
+jobs:
+  sit:
+    name: ${{ matrix.arm }}, shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: ${{ fromJSON(inputs.arms) }}
+        shard: ${{ fromJSON(inputs.shards) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/room
+        with: { model-url: "${{ inputs.model-url }}" }
+      - name: Get the adapter
+        if: matrix.arm != 'base'
+        run: gh release download "${{ inputs.release }}" -p "${{ matrix.arm }}.gguf" -O models/adapter.gguf
+      - name: Sit the exam
+        run: >
+          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }}
+          ${{ matrix.arm != 'base' && '--adapter models/adapter.gguf' || '' }}
+          --families export_job unsent_buffer held_lock wrong_config leader_lease
+          --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
+          --minutes ${{ inputs.minutes }} --out runs/exam
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exam-${{ matrix.arm }}-${{ matrix.shard }}
+          path: runs/exam
