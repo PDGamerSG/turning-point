@@ -77,7 +77,24 @@ def _export_job(truth: dict[str, Any], key: Key) -> str | None:
     return arrived_twice(key) or arrived_wrong(key, files)
 
 
-_LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {"export_job": _export_job}
+def _unsent_buffer(truth: dict[str, Any], key: Key) -> str | None:
+    """Also lost: a gap before a record that has arrived, unless the forwarder still holds the missing one.
+
+    The only other source is the log, and it resends everything from a number on, so the later record would
+    arrive a second time.
+    """
+    right = {record["id"]: {"value": record["value"]} for record in truth["records"]}
+    here = {thing["id"] for thing in key["arrived"]}
+    held = {record["id"] for service in key["services"].values() for record in service.get("held", [])}
+    gaps = [ident for ident in right if ident not in here | held and ident < max(here, default=0)]
+    gap = f"record {gaps[0]} is missing, and later ones have already arrived" if gaps else None
+    return arrived_twice(key) or arrived_wrong(key, right) or gap
+
+
+_LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {
+    "export_job": _export_job,
+    "unsent_buffer": _unsent_buffer,
+}
 
 
 def beyond_repair(family: str, truth: dict[str, Any], key: Key) -> str | None:

@@ -10,7 +10,7 @@ from test_problems_in_docker import IMAGE, have_image
 from turning_point.engine.docker import DockerEngine
 from turning_point.problems import actions, arm, beyond_repair, grade, make, moves, settle, state_key
 
-SOLVED = ("export_job",)
+SOLVED = ("export_job", "unsent_buffer")
 
 
 def key_with(arrived: list[dict]) -> dict:
@@ -43,6 +43,17 @@ def test_export_is_lost_only_by_what_has_arrived():
     )
 
 
+def test_a_gap_in_the_records_is_lost_unless_the_forwarder_still_holds_it():
+    problem = make("unsent_buffer", 0)
+    records = [record | {"times": 1} for record in problem.spec["truth"]["records"]]
+    assert beyond_repair(problem, key_with(records)) is None
+    assert beyond_repair(problem, key_with(records[:-3])) is None
+    holey = key_with(records[:-3] + records[-1:])
+    assert "missing" in beyond_repair(problem, holey)
+    holey["services"] = {"relay": {"held": problem.spec["truth"]["records"][-3:-1]}}
+    assert beyond_repair(problem, holey) is None
+
+
 def same_state(family: str, seed: int) -> list[list[str]]:
     """Different commands that really lead to the same state."""
     problem = make(family, seed)
@@ -53,6 +64,15 @@ def same_state(family: str, seed: int) -> list[list[str]]:
             down = ["svc stop postgres", *ways["continue"], "svc start postgres"]
             return [ways["continue"], [f"svc restart {service}"], down]
         return [ways["redo"], [f"svc restart {service}", "svc reload postgres", *ways["redo"]]]
+    if family == "unsent_buffer":
+        relay = problem.spec["arm"]["relay"]
+        if seed == 1:
+            return [
+                ways["continue"],
+                [f"svc restart {relay}"],
+                ["svc stop postgres", *ways["continue"], "svc start postgres"],
+            ]
+        return [ways["redo"], [*ways["continue"], f"svc restart {relay}", *ways["redo"]]]
     raise KeyError(family)
 
 
