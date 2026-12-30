@@ -1,0 +1,58 @@
+from types import SimpleNamespace
+
+import pytest
+from test_solve import boot, incident, shell
+
+from turning_point.engine.fake import FakeEngine
+from turning_point.model import ScriptedModel
+from turning_point.search import Plan, Task
+from turning_point.solve import Solver
+from turning_point.teach import STOP, follow, lesson, tally
+
+
+def bash(command):
+    return f"I act.\n```bash\n{command}\n```"
+
+
+def toy(broken):
+    async def brief(room):
+        return "Pay once."
+
+    async def grade(room):
+        return SimpleNamespace(passed=await broken.passes(room))
+
+    return Task("payout", "toy", broken.arm, brief, broken.ready, lambda attempt: [], grade)
+
+
+def after_a_look(turn, move):
+    return "look" in turn.commands
+
+
+async def attempt(*answers):
+    engine, broken = FakeEngine(boot, shell), incident()
+    table = await Solver(engine, broken).solve()
+    turns, passed = await follow(
+        engine, ScriptedModel(map(bash, answers)), toy(broken), broken, Plan(max_steps=len(answers)), 0
+    )
+    assert not engine.rooms
+    return table, turns, [lesson("payout", table, one, "look", after_a_look) for one in turns], passed
+
+
+async def test_before_a_look_both_teach_to_look_and_then_they_part():
+    _, _, (first, second, third), passed = await attempt("look", "resume", "look")
+    assert first.whole == first.files == "look"
+    assert (second.whole, second.files) == ("resume", "resubmit")
+    assert third.whole == third.files == STOP and passed
+
+
+async def test_a_blunder_is_seen_and_nothing_is_taught_after_it():
+    table, turns, (_, second, third), passed = await attempt("look", "resubmit", "look")
+    assert second.blunder and third is None and not passed
+    counts = tally(zip([table] * 3, turns, [None, second, third], strict=True))
+    assert (counts.turns, counts.differ, counts.blunders) == (3, 1, 1)
+
+
+@pytest.mark.parametrize("answer", ["look", "kill"])
+async def test_harmless_steps_are_no_blunder(answer):
+    _, _, (first,), _ = await attempt(answer)
+    assert not first.blunder
