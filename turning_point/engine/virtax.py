@@ -199,9 +199,18 @@ class VirtaxEngine:
         """Fetch an image once; every room then starts from its own copy of that disk."""
         async with self._image_lock:
             if image not in self._images:
-                call = self.client.image.oci(image, credentials=self.credentials, labels=self.labels)
+                kept = await self._signed_in(image) if self.credentials else None
+                call = self.client.image.oci(image, credentials=kept, labels=self.labels)
                 self._images[image] = (await limited(f"image {image}", call, 600)).disk
             return self._images[image]
+
+    async def _signed_in(self, image: str) -> str:
+        """Save the sign-in in the cluster. Only a registry it keeps one for may be at a private address."""
+        user, password = self.credentials
+        call = self.client.registry_credential.create(
+            image.split("/")[0], username=user, password=password, labels=self.labels
+        )
+        return (await limited("registry sign-in", call)).id
 
     async def start(self, image: str) -> VirtaxRoom:
         disk = await self._image(image)
@@ -276,6 +285,11 @@ class VirtaxEngine:
             ("machine", client.machine, self.remove_machine),
             ("point", client.point, lambda one: removed("drop point", lambda: client.point.remove(one))),
             ("disk", client.disk, lambda one: removed("remove disk", lambda: client.disk.remove(one))),
+            (
+                "sign-in",
+                client.registry_credential,
+                lambda one: removed("remove", lambda: client.registry_credential.remove(one)),
+            ),
         ]
         stuck = []
         for kind, calls, remove in kinds:
