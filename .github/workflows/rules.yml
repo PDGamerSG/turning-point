@@ -1,0 +1,23 @@
+# Follow-up, not part of exam-1: what do two rules without thinking score on the same problems?
+name: rules
+on:
+  workflow_dispatch:
+jobs:
+  play:
+    strategy:
+      matrix:
+        shard: [0, 1]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh
+      - run: ./scripts/install-virtax.sh
+      - run: uv run python scripts/play_rules.py --shard ${{ matrix.shard }}/2 --out runs/rules
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rules-${{ matrix.shard }}
+          path: runs/rules

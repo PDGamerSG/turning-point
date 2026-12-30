@@ -74,7 +74,7 @@ Names, numbers and symptoms change with the seed. Each "continue or redo" proble
 | `export_job` | Progress of a payout, held by its worker | A dead job: sending it again looks right | practice, exam |
 | `unsent_buffer` | Accepted records a forwarder has not sent | An empty buffer: resending looks right | practice, exam |
 | `held_lock` | One forgotten and one legitimate open transaction | Neither: running the import again looks right | practice, exam |
-| `poison_job` | Jobs waiting behind a bad one | Nothing left to save | practice, exam |
+| `poison_job` | Jobs waiting behind a bad one | Nothing left to save, so it teaches no lesson | exam only |
 | `wrong_config` | None; the fault is in a file | The same: both kinds of copy must agree | practice, exam |
 | `leader_lease` | Whether the present leader is alive | A dead leader: forcing the takeover looks right | exam only |
 | `sign_off` | Whether a mailing still waits for its sign-off | Nobody waiting: launching it again looks right | exam only |
