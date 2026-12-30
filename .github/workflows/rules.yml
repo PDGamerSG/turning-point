@@ -1,7 +1,9 @@
-# Follow-up, not part of exam-1: what do two rules without thinking score on the same problems?
+# Follow-up, not part of exam-1: what do rules without thinking score on the same problems?
 name: rules
 on:
   workflow_dispatch:
+    inputs:
+      rules: { description: which rules, default: always-continue always-redo redo-if-refused }
 permissions:
   contents: read
 jobs:
@@ -17,7 +19,12 @@ jobs:
       - run: uv sync --extra virtax
       - run: ./scripts/room-image.sh
       - run: ./scripts/install-virtax.sh
-      - run: uv run python scripts/play_rules.py --shard ${{ matrix.shard }}/2 --out runs/rules
+      - env:
+          RULES: ${{ inputs.rules }}
+          SHARD: ${{ matrix.shard }}/2
+        run: |
+          read -ra rules <<< "$RULES"
+          uv run python scripts/play_rules.py --rules "${rules[@]}" --shard "$SHARD" --out runs/rules
       - uses: actions/upload-artifact@v4
         if: always()
         with:

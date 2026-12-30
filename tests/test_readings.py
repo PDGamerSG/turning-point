@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 
 from turning_point import problems
+from turning_point.engine import Result
+from turning_point.engine.fake import FakeEngine
 from turning_point.exam import Answer
 from turning_point.readings import ARMS, PLANNED, ever_redid, planned, readings
 
@@ -84,3 +86,18 @@ def test_some_fixed_lists_win_both_versions():
     assert best("leader_lease", 2)[0] == 24
     assert best("export_job", 4)[0] == 12
     assert for_both("export_job") is None and for_both("held_lock")
+
+
+async def test_the_second_way_is_only_gone_after_a_refusal():
+    sys.path.append(str(Path(__file__).parent.parent / "scripts"))
+    pytest.importorskip("virtax")
+    from play_rules import follow
+
+    def shell(state, command, user):
+        return Result(1 if command == "resume" and not state.memory.get("alive") else 0, "")
+
+    for alive, given in ((True, ["resume"]), (False, ["resume", "resubmit"])):
+        room = await FakeEngine(lambda state, alive=alive: state.memory.update(alive=alive), shell).start(
+            "toy"
+        )
+        assert await follow(room, [["resume"], ["resubmit"]]) == given

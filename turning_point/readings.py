@@ -23,7 +23,13 @@ from .report import commands, load
 
 ARMS = ("base", "files", "whole")
 PLANNED = {f"{family}-{seed}" for family in problems.FAMILIES for seed in range(10000, 10024)}
-REFERENCE = {"always continue": 108, "always do it again": 60, "best fixed list of commands, on paper": 132}
+REFERENCE = {
+    "always continue": 108,
+    "always do it again": 60,
+    "best fixed list of commands, on paper": 132,
+    "do it again only if refused": 144,
+    "the same, with the fixed list for held_lock, partly on paper": 156,
+}
 
 
 def planned(answers: Iterable[Answer]) -> list[Answer]:

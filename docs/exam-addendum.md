@@ -26,6 +26,8 @@ This also corrects a sentence in [exam-result.md](exam-result.md). There we expe
 
 132 is the most: for `export_job`, `unsent_buffer` and `sign_off` no list of any length wins both versions (`--both`, searched to the end for one live and one dead problem of each). (The reviewer estimated 156 for some policies. We cannot reach that with fixed lists.) These lists know the right names and numbers beforehand, which a student has to find. We show 132 beside every score. A student above it must have looked at something. One below it may still have, so we also report how often each looked first.
 
+**One rule reacts without looking.** "Continue the work, and do it again only if the machine refuses." It never asks what state the work is in, but a refusal tells it. The reviewer named it. We write down what we expect before we play it on real machines: 144 of 168, as the services of `export_job`, `unsent_buffer` and `leader_lease` refuse to continue what they do not have. With the fixed list for `held_lock` from above in place of the rule, it would be 156. **Played afterwards: 144 of 168** ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52856553927), [answers](../results/rules.jsonl)), kind by kind as expected. The 156 stays partly on paper. This is the hardest line to beat in this exam: a student above 132 may only have reacted to a refusal.
+
 ## 3. 168 problems are fewer than 168 pieces of evidence
 
 Problems of one kind share a mechanism. If a student understands it, it passes many at once. The test treats them as independent, so its p-value is too sure of itself. We therefore say in how many of the seven kinds `whole` is ahead and in how many `files` is. If the arms differ on 40 problems, 27 to 13 is significant and 26 to 14 is not.
