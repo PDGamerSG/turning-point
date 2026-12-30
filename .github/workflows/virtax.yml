@@ -18,6 +18,8 @@ jobs:
         run: ./scripts/install-virtax.sh
       - name: Whole copy against files-only copy
         run: uv run python scripts/prove_whole_copy.py
+      - name: Copies per minute
+        run: uv run python scripts/measure.py
       - name: Virtax logs
         if: failure()
         run: sudo journalctl -u 'virtax-*' -n 200 --no-pager
