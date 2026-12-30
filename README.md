@@ -12,7 +12,7 @@ A file with insurance claims has stopped at row 327 of 436. The run is still ali
 | a copy of the disk alone | does nothing: the run is gone | **solves it** |
 | the machine that was never copied | **solves it** | the claims are booked twice |
 
-Somebody who rehearses in copies of the disk is told to do exactly what loses. If the run is already dead, both kinds of copy say "send it again", and both are right. [The full map of this incident](#one-incident-solved) is below.
+Somebody who rehearses in copies of the disk is told to do exactly what loses. If the run is already dead, both kinds of copy say "send it again", and both are right. **Try it yourself:** open [`docs/view.html`](docs/view.html) from a clone, one file and no server, and give both copies the same command. [The full map of this incident](#one-incident-solved) is below. Judges: [a two-minute and a ten-minute path](JUDGES.md).
 
 **What "proven lost" means here.** None of the listed commands, in any order and number, leads to a machine that passes. It holds for those commands, for positions that we did not leave open, and for machines at rest: we wait until nothing goes on by itself, and a machine that would heal later is not seen. It also rests on our description of the state and on our rules for what is beyond repair. Both are tested on real machines, not proven.
 
