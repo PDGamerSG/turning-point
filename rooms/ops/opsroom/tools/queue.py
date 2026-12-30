@@ -1,8 +1,8 @@
-"""jobs - work that is done one job at a time, in order
+"""queue - work that is done one job at a time, in order
 
-jobs list              the line, and what is wrong with the first job if it fails
-jobs show ID           what is in one job
-jobs set-aside ID      take one job out of the line and keep it in the table set_aside
+queue list             the line, and what is wrong with the first job if it fails
+queue show ID          what is in one job
+queue set-aside ID     take one job out of the line and keep it in the table set_aside
 """
 
 from __future__ import annotations

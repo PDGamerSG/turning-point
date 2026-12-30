@@ -33,7 +33,7 @@ from turning_point.problems import (
 IMAGE = os.environ.get("ROOM_IMAGE", "turning-point-ops")
 ROUNDS = int(os.environ.get("ROUNDS", "1"))
 FIRST = int(os.environ.get("FIRST_SEED", "0"))
-AT_ONCE = 4
+AT_ONCE = int(os.environ.get("AT_ONCE", "4"))
 
 
 def have_image() -> bool:

@@ -8,6 +8,11 @@ concurrency:
   cancel-in-progress: true
 jobs:
   whole-against-files:
+    name: ${{ matrix.family }}
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [export_job, unsent_buffer, held_lock, wrong_config, leader_lease]
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
@@ -19,12 +24,26 @@ jobs:
       - name: Install Virtax
         run: ./scripts/install-virtax.sh
       - name: Label test
-        run: uv run python scripts/prove_labels.py
+        run: uv run python scripts/prove_labels.py --families ${{ matrix.family }} --seeds 10
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: labels
+          name: labels-${{ matrix.family }}
           path: runs/labels.jsonl
       - name: Virtax logs
         if: failure()
         run: sudo journalctl -u 'virtax-*' -n 100 --no-pager
+  known-answers:
+    name: known answers, ${{ matrix.family }}
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [export_job, unsent_buffer, held_lock, wrong_config, leader_lease]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: docker build -q -t turning-point-ops rooms/ops
+      - run: ROUNDS=5 uv run pytest -m docker -q tests/test_problems_in_docker.py -k ${{ matrix.family }}
