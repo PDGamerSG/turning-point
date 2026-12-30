@@ -83,6 +83,7 @@ async def test_every_position_is_found_and_proven():
     }
     assert [one.state["paid"] for one in table.positions if one.proven_lost] == [2]
     assert table.complete and table.audit["different"] == 0 and table.audit["moves_compared"] > 0
+    assert table.audit["cuts_compared"] == table.audit["merges_checked"] > 0
     assert not engine.rooms and not engine.moments
 
 
