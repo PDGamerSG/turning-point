@@ -39,14 +39,14 @@ def lines(path):
 
 def rows(query):
     """Rows as dicts, read as the database's owner. None when the database is down."""
-    command = ["/usr/local/bin/psql", "-At", "-c", f"select coalesce(json_agg(q), '[]') from ({query}) q"]
+    command = ["/usr/lib/room/psql", "-At", "-c", f"select coalesce(json_agg(q), '[]') from ({query}) q"]
     done = subprocess.run(command, user="postgres", capture_output=True, text=True, cwd="/", check=False)
     return json.loads(done.stdout) if done.returncode == 0 else None
 
 
 def sql(text):
     """Change the database as its owner, for our own checks."""
-    command = ["/usr/local/bin/psql", "-q", "-c", text]
+    command = ["/usr/lib/room/psql", "-q", "-c", text]
     subprocess.run(command, user="postgres", capture_output=True, cwd="/", check=False)
 
 

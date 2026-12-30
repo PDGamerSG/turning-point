@@ -9,8 +9,8 @@ GENERAL = """Services
   svc logs NAME         last lines of a log (also: svc logs NAME -n 40)
   svc restart NAME      a polite stop, then a start (also: stop, start)
   svc reload NAME       the same process reads its settings again
-Database
-  psql -c "..."         you can read every table; no user name or password needed
+
+The indented lines are commands for the shell. Type them as they are written, with your own values.
 Every tool explains itself with --help. You are not root and do not need to be.
 """
 

@@ -87,7 +87,7 @@ def build(rng: random.Random, _live: bool) -> Plan:
         },
         truth={"port": port, "table": table, "entries": stored, "probe": probe, "what": what},
         secrets=[table, wrong, "setting", "conf", "restart"],
-        fix=[f"svc logs {service}", r"psql -c '\dt'", edit],
+        fix=[f"svc logs {service}", edit],
         rival=[restart],
         proceed=[edit],
         redo=[restart],
