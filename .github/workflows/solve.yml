@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.shards || '[0]') }}
+        shard: ${{ fromJSON(inputs.shards || '[0,1,2]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 350
     steps:
@@ -31,7 +31,7 @@ jobs:
         run: ./scripts/get-llama.sh "${{ inputs.model-url }}" models/student.gguf
       - name: Solve
         run: >
-          uv run python -m turning_point.solve_job --families ${{ inputs.families || 'export_job' }}
+          uv run python -m turning_point.solve_job --families ${{ inputs.families || 'export_job unsent_buffer held_lock' }}
           --seeds ${{ inputs.seeds || '0:2' }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --rooms ${{ inputs.rooms || '12' }} --out runs/tables --attempts ${{ inputs.attempts || '6' }}
           ${{ inputs.model-url && '--model models/student.gguf' || '' }}
