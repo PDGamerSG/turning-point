@@ -249,6 +249,23 @@ def grade_poison_job(truth):
     return reasons
 
 
+def grade_sign_off(truth):
+    copies, probe = {one["id"]: one["copies"] for one in truth["copies"]}, truth["probe"]
+    reasons = missing("mailing", copies)
+    if not (served_by_us(truth["port"]) and served_by_us(truth["keeper_port"])):
+        return [*reasons, "one of the two services is not running"]
+    sql(f"insert into mailings values ({probe}, 'check', 1, false, false)")
+    ask(truth["port"], "POST", "/launch", {"id": probe})
+    ask(truth["keeper_port"], "POST", "/give", {"id": probe})
+    # Crews go in order, so once ours has sent, every earlier crew that may send has done so too.
+    if not wait_for(lambda: probe in arrivals()):
+        reasons.append("a new mailing does not go out")
+    reasons += repeated("mailing", copies)
+    if any(got["copies"] != copies[i] for i, many in arrivals().items() if i in copies for got in many):
+        reasons.append("a mailing arrived with the wrong number of copies")
+    return reasons
+
+
 def grade(given):
     if not lines(ACCEPTED):
         raise SystemExit("the journal of accepted records is empty: the room was never armed")
