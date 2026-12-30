@@ -10,7 +10,7 @@ from test_problems_in_docker import IMAGE, have_image
 from turning_point.engine.docker import DockerEngine
 from turning_point.problems import actions, arm, beyond_repair, grade, make, moves, settle, state_key
 
-SOLVED = ("export_job", "unsent_buffer", "held_lock", "wrong_config")
+SOLVED = ("export_job", "unsent_buffer", "held_lock", "wrong_config", "poison_job")
 
 
 def key_with(arrived: list[dict]) -> dict:
@@ -75,6 +75,20 @@ def test_held_lock_is_lost_by_prices_and_by_stock_that_never_arrived():
     assert "saved" in beyond_repair(problem, key([item | {"price": 1} for item in items]))
 
 
+def test_a_good_job_is_lost_when_it_is_nowhere():
+    problem = make("poison_job", 0)
+    jobs = problem.spec["truth"]["jobs"]
+    arrived, waiting = [job | {"times": 1} for job in jobs[:-2]], jobs[-2:]
+
+    def key(arrived: list[dict], waiting: list[dict]) -> dict:
+        return key_with(arrived) | {"services": {"line": {"runs": True, "jobs": waiting}}}
+
+    assert beyond_repair(problem, key(arrived, waiting)) is None
+    assert "no longer in the line" in beyond_repair(problem, key(arrived, waiting[1:]))
+    assert "no longer in the line" in beyond_repair(problem, key_with(arrived))
+    assert "more than once" in beyond_repair(problem, key([job | {"times": 2} for job in arrived], waiting))
+
+
 def same_state(family: str, seed: int) -> list[list[str]]:
     """Different commands that really lead to the same state."""
     problem = make(family, seed)
@@ -116,6 +130,9 @@ def same_state(family: str, seed: int) -> list[list[str]]:
             [*edit, f"svc restart {service}"],
             [f"svc stop {service}", other, *edit, f"svc start {service}"],
         ]
+    if family == "poison_job":
+        aside = ways["continue"]
+        return [aside, ["svc stop postgres", "svc start postgres", *aside], [*aside, *ways["redo"]]]
     raise KeyError(family)
 
 
