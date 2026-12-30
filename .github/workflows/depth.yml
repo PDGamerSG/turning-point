@@ -1,19 +1,24 @@
 # What a search tree of live machines costs, how much noise is in it, and whose memory decides.
+# The three parts run one after another, three jobs at a time.
 name: depth
 on:
   workflow_dispatch:
+    inputs:
+      part: { description: "cost, noise, blame or all", default: "all" }
+      copies: { description: "noise: copies for each command", default: "60" }
+      seeds: { description: "blame: first:last+1", default: "0:4" }
   push:
     branches: [feat/depth]
-    paths: ["scripts/tree.py", ".github/workflows/depth.yml"]
+    paths: ["scripts/tree.py", "scripts/blame.py", "turning_point/blame.py", ".github/workflows/depth.yml"]
 concurrency:
   group: depth-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   cost:
+    if: contains(fromJSON('["cost", "all"]'), inputs.part || 'all')
     name: cost, ${{ matrix.label }}
     strategy:
       fail-fast: false
-      max-parallel: 3
       matrix:
         include:
           - { label: default, worker: "" }
@@ -32,7 +37,6 @@ jobs:
         if: matrix.worker
         working-directory: ${{ runner.temp }}/virtax
         run: |
-          df -h /
           sed -i -E '/^outside = /a ${{ matrix.worker }}' cluster.toml
           grep -A6 '^\[cluster.worker\]' cluster.toml
           ./virtax-install-linux-x86_64 up cluster.toml
@@ -48,3 +52,55 @@ jobs:
         run: |
           sudo journalctl -u 'virtax-*' --no-pager | grep -iE 'merged|too deep|not merged|put away|oom' | tail -n 40 || true
           sudo journalctl -u 'virtax-*' -p warning -n 60 --no-pager
+  noise:
+    needs: cost
+    if: ${{ !cancelled() && contains(fromJSON('["noise", "all"]'), inputs.part || 'all') }}
+    name: noise, ${{ matrix.family }}
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [export_job, unsent_buffer, held_lock]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh
+      - run: ./scripts/install-virtax.sh
+      - run: >
+          uv run python scripts/tree.py --out runs/depth noise --families ${{ matrix.family }}
+          --copies ${{ inputs.copies || '60' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: noise-${{ matrix.family }}
+          path: runs/depth
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager
+  blame:
+    needs: [cost, noise]
+    if: ${{ !cancelled() && contains(fromJSON('["blame", "all"]'), inputs.part || 'all') }}
+    name: blame, ${{ matrix.family }}
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [export_job, unsent_buffer, held_lock]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh
+      - run: ./scripts/install-virtax.sh
+      - run: uv run python scripts/blame.py --families ${{ matrix.family }} --seeds ${{ inputs.seeds || '0:4' }} --out runs/blame
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blame-${{ matrix.family }}
+          path: runs/blame
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager
