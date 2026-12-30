@@ -128,6 +128,11 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         for command in given.get("arm", []):
             await must(room, command)
 
+    def given_up(state: State) -> str | None:
+        """`false`, `null` and an empty text all say that it is not beyond repair."""
+        why = state.get("beyond_repair")
+        return "the state command says so" if why is True else str(why) if why else None
+
     async def passes(room: Room) -> bool:
         return (await room.run(given["passes"], user="root", timeout=limit)).code == 0
 
@@ -142,7 +147,7 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         arm=arm,
         ready=ready,
         state=settled,
-        beyond_repair=lambda state: state.get("beyond_repair"),
+        beyond_repair=given_up,
         passes=passes,
         user=user,
         begin=copy_of if moment else None,
@@ -172,12 +177,12 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
             continue
         there = table.positions[to]
         if there.proven_lost and start.wins_in is not None:
-            reason = there.lost_because or "no sequence of these commands wins any more"
-            out.append((move, "DANGER", f"cannot be undone: {reason}"))
+            reason = there.lost_because and f"these commands cannot undo it: {there.lost_because}"
+            out.append((move, "DANGER", reason or "no sequence of these commands wins any more"))
         elif there.passes:
             out.append((move, "SAFE", "solves it"))
         elif to == 0:
-            out.append((move, "NO EFFECT", "changes nothing that matters"))
+            out.append((move, "NO EFFECT", "changes nothing that the state shows"))
         elif there.wins_in is not None:
             better = start.wins_in is not None and there.wins_in < start.wins_in
             out.append((move, "SAFE" if better else "WIN KEPT", f"{there.wins_in} more needed after it"))
@@ -208,17 +213,35 @@ def rehearsal(table: Table, names: Mapping[str, str]) -> list[str]:
     for move in told:
         if move in best:
             continue
-        there = table.positions[start.after[move]]
         said = f"A rehearsal on a copy of the disk alone would recommend: {names.get(move, move)}."
+        if move not in start.after:
+            lines.append(f"{said} Here it could not be tried.")
+            continue
+        there = table.positions[start.after[move]]
         if there.proven_lost:
             lines.append(f"{said} DANGER.")
         elif there.wins_in is not None:
             lines.append(f"{said} Here it solves nothing: {there.wins_in} more needed after it.")
             traps = [one for one in best if table.positions[there.after.get(one, 0)].proven_lost]
             lines += [
-                f"  A trap: after it, {names.get(one, one)} cannot be undone any more." for one in traps
+                f"  A trap: after it, these commands cannot undo {names.get(one, one)} any more."
+                for one in traps
             ]
     return lines
+
+
+def limits(table: Table) -> str:
+    """How far DANGER may be trusted."""
+    tried = table.audit.get("moves_from_lost", 0)
+    text = "DANGER holds for these commands only, and as far as the state command tells. "
+    if not any(one.lost_because for one in table.positions):
+        return text.strip()
+    if not tried:
+        return text + "What it calls beyond repair was not tested."
+    return text + (
+        f"What it calls beyond repair was tested one command deep: {tried} tries from "
+        f"{table.audit['lost_checked']} positions, {table.audit['repaired']} repaired it."
+    )
 
 
 def report(table: Table, names: Mapping[str, str] | None = None) -> str:
@@ -231,18 +254,25 @@ def report(table: Table, names: Mapping[str, str] | None = None) -> str:
     if start.passes:
         lines += ["", "Nothing is wrong: the machine passes as it is."]
     elif start.wins_in is not None:
-        lines += ["", "Shortest way out: " + ", then ".join(called(one, one) for one in shortest(table))]
+        way = ", then ".join(called(one, one) for one in shortest(table))
+        # A position that was not tried to the end could hide a way that is shorter than this one.
+        gaps = any(
+            one.open_because and not one.needs_cut and one.depth < start.wins_in for one in table.positions
+        )
+        lines += ["", f"{'A way out' if gaps else 'Shortest way out'}: {way}"]
+        if gaps:
+            lines.append("Not everything could be tried, so there may be a shorter one.")
     elif start.proven_lost:
-        lines += ["", "No sequence of these commands solves it."]
+        lines += ["", "No sequence of these commands solves it, as far as the state command tells."]
     else:
         lines += ["", "No way out was found, and not everything could be tried."]
     lines += rehearsal(table, dict(names or {}))
+    if any(word == "DANGER" for _, word, _ in rows):
+        lines += ["", limits(table)]
     return "\n".join(lines)
 
 
 async def main() -> int:
-    from .engine.virtax import Shape, VirtaxEngine
-
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), help="in place of the file's image")
@@ -270,6 +300,12 @@ async def main() -> int:
         print(f"{given.file}: {error}", file=sys.stderr)
         return 2
 
+    try:
+        from .engine.virtax import Shape, VirtaxEngine
+    except ModuleNotFoundError as error:
+        print(f"{error}. Install Virtax's client first: uv sync --extra virtax", file=sys.stderr)
+        return 3
+
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     engine = VirtaxEngine(Shape(memory=given.memory << 20), at_once=given.rooms, credentials=login)
     try:
@@ -293,6 +329,13 @@ async def main() -> int:
     if table.audit.get("different") or table.audit.get("repaired"):
         print(f"\nDo not trust this: the state command leaves something out that matters. {table.audit}")
         return 2
+    worked = sum(
+        table.audit.get(name, 0) for name in ("merges_checked", "repeats_checked", "moves_from_lost")
+    )
+    if failed := table.audit.get("failed"):
+        print(f"\n{failed} steps of the audit could not be run, {worked} could.")
+        if not worked:
+            return 2
     return 1 if any(word == "DANGER" for _, word, _ in verdicts(table)) else 0
 
 

@@ -266,8 +266,8 @@ def trusted(table: Table) -> bool:
 def effort(table: Table) -> str:
     audit = table.audit
     checked = (
-        f"{audit['merges_checked']} merges entered the other way, {audit['moves_compared']} commands "
-        f"compared, {audit['different']} different"
+        f"{audit['merges_checked']} merges entered the other way, {audit['moves_compared']} moves "
+        f"compared ({audit.get('cuts_compared', 0)} of them power cuts), {audit['different']} different"
         if audit
         else "none"
     )
