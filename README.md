@@ -110,7 +110,17 @@ How it is built, and the rules of the comparison: [docs/design.md](docs/design.m
 
 ## Check your own runbook
 
-*Not yet run on real Virtax. The logic is tested on a toy engine.*
+Proven on real Virtax in [this run](https://github.com/PDGamerSG/turning-point/actions/runs/52838754523), with the owner's side played by [`scripts/prove_check.py`](scripts/prove_check.py). A machine with an open network holds a half-done payment in the memory of a process:
+
+```
+half-paid: 4 positions, 34 machines
+  SAFE      bash /srv/finish     solves it
+  DANGER    bash /srv/pay-again  cannot be undone: paid while the first payment was still alive
+  NO EFFECT bash /srv/call-out   changes nothing that matters
+Shortest way out: bash /srv/finish
+```
+
+`call-out` opens a connection to the internet. It works in the owner's machine and in none of the copies. Afterwards the machine was as before, nothing was left in the cluster, and the half-done payment still finished in it. That incident is a small one of our own on a stock Debian image.
 
 `turning_point/check.py` solves an incident of yours and says which commands of your runbook are safe right now. You describe the incident in a file:
 
