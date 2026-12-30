@@ -308,7 +308,7 @@ def main() -> None:
     given = parser.parse_args()
 
     # Read everything first: a missing or empty file must not surface in the middle of the night.
-    arms = {path.stem: read_jsonl(path, Example) for path in given.examples}
+    arms = {path.stem: read_jsonl(path) for path in given.examples}
     if len(arms) < len(given.examples):
         parser.error("two example files have the same name")
     if empty := [arm for arm, examples in arms.items() if not examples]:

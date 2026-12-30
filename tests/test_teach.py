@@ -3,9 +3,9 @@ from types import SimpleNamespace
 import pytest
 from test_solve import boot, incident, shell
 
+from turning_point.agent import Plan, Task
 from turning_point.engine.fake import FakeEngine
 from turning_point.model import ScriptedModel
-from turning_point.search import Plan, Task
 from turning_point.solve import Solver
 from turning_point.teach import STOP, follow, lesson, tally
 
@@ -21,7 +21,7 @@ def toy(broken):
     async def grade(room):
         return SimpleNamespace(passed=await broken.passes(room))
 
-    return Task("payout", "toy", broken.arm, brief, broken.ready, lambda attempt: [], grade)
+    return Task("payout", "toy", broken.arm, brief, broken.ready, grade)
 
 
 def after_a_look(turn, move):

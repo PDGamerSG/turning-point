@@ -13,10 +13,9 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from .agent import run_attempt
+from .agent import Plan, Task, draw_seed, run_attempt
 from .engine import Engine, EngineError
 from .model import Model
-from .search import Plan, Task, draw_seed
 from .stats import mcnemar, wilson
 
 log = logging.getLogger(__name__)
