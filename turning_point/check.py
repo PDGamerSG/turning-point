@@ -219,6 +219,7 @@ async def main() -> int:
 
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
+    ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), help="in place of the file's image")
     ask.add_argument("--machine", help="id of a running machine: it is captured, and only copies are touched")
     ask.add_argument(
         "--compare",
@@ -235,6 +236,8 @@ async def main() -> int:
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     try:
         said = read(given.file.read_text())
+        if given.image:
+            said["image"] = given.image
         if not given.machine and not said.get("image"):
             raise ValueError("give an image in the file, or --machine")
     except (OSError, ValueError) as error:
