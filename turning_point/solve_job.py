@@ -20,11 +20,11 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import problems
+from .agent import Plan
 from .engine import EngineError
 from .engine.virtax import Shape, VirtaxEngine
 from .jobs import CONTEXT, Notes, share, span
 from .model import Model, serve
-from .search import Plan
 from .solve import Solver, Table, findings
 from .tasks import incident, task
 from .teach import follow
