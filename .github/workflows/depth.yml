@@ -56,7 +56,7 @@ jobs:
       - name: Virtax logs
         if: always()
         run: |
-          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) |merged into one|put away' | tail -n 80 || true
+          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E 'WARN|ERROR|merged into one|put away' | tail -n 80 || true
           sudo dmesg | grep -iE 'kvm|oom' | tail -n 20 || true
   noise:
     needs: cost
@@ -88,7 +88,7 @@ jobs:
       - name: Virtax logs
         if: always()
         run: |
-          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) ' | tail -n 80 || true
+          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E 'WARN|ERROR' | tail -n 80 || true
   blame:
     needs: [cost, noise]
     if: ${{ !cancelled() && contains(fromJSON('["blame", "all"]'), inputs.part || 'cost') }}
@@ -119,4 +119,4 @@ jobs:
       - name: Virtax logs
         if: always()
         run: |
-          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) ' | tail -n 80 || true
+          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E 'WARN|ERROR' | tail -n 80 || true
