@@ -29,6 +29,7 @@ def test_an_incident_file_can_be_read_and_names_nothing_that_changes(file: Path)
 def test_the_server_is_the_official_one():
     text = (HERE / "postgres" / "Dockerfile").read_text()
     lines = [line for line in text.splitlines() if line and not line.startswith("#")]
+    assert len([line for line in lines if line.startswith("FROM")]) == 1
     assert lines[0].startswith("FROM docker.io/library/postgres:17")
     assert not re.search(r"apt|ENTRYPOINT|/usr/lib/postgresql", text)
 
@@ -49,6 +50,51 @@ PAYOUT = {
     ("terminate laptop", "payouts.sh"): True,
     ("power cut",): False,
     ("power cut", "payouts.sh"): False,
+}
+
+
+BATCH_LIVE = {
+    (): False,
+    ("terminate console",): True,
+    ("cancel console",): False,
+    ("terminate batch",): False,
+    ("run.sh",): False,
+    ("run.sh", "terminate console"): False,
+    ("terminate console", "run.sh"): False,
+    ("run.sh", "run.sh", "terminate batch", "terminate console", "run.sh"): True,
+    ("terminate batch", "terminate console", "run.sh"): True,
+    ("pg_ctl",): False,
+    ("pg_ctl", "run.sh"): True,
+    ("power cut",): False,
+    ("power cut", "run.sh"): True,
+}
+BATCH_DEAD = {
+    (): False,
+    ("terminate console",): False,
+    ("terminate console", "run.sh"): True,
+    ("run.sh", "terminate console"): True,
+    ("terminate batch", "terminate console", "run.sh"): True,
+    ("power cut", "run.sh"): True,
+}
+BATCH_PREPARED = {
+    (): False,
+    ("terminate console",): False,
+    ("commit prepared",): True,
+    ("rollback prepared",): False,
+    ("rollback prepared", "run.sh", "commit prepared"): True,
+    ("run.sh", "commit prepared"): False,
+    ("run.sh", "commit prepared", "commit prepared"): False,
+    ("run.sh", "commit prepared", "rollback prepared"): True,
+    ("pg_ctl",): False,
+    ("pg_ctl", "commit prepared"): True,
+    ("power cut",): False,
+    ("power cut", "commit prepared"): True,
+}
+WAYS = {
+    "incident": PAYOUT,
+    "batch-live": BATCH_LIVE,
+    "batch-dead": BATCH_DEAD,
+    "batch-prepared": BATCH_PREPARED,
 }
 
 
@@ -94,10 +140,12 @@ async def ends_well(file: Path, way: tuple[str, ...]) -> tuple[bool, dict]:
 
 
 @pytest.mark.docker
-@pytest.mark.parametrize("way", PAYOUT, ids=" + ".join)
-async def test_payout(request: pytest.FixtureRequest, way: tuple[str, ...]):
+@pytest.mark.parametrize(
+    ("name", "way"), [(name, way) for name, ways in WAYS.items() for way in ways], ids=str
+)
+async def test_where_a_way_ends(request: pytest.FixtureRequest, name: str, way: tuple[str, ...]):
     if "docker" not in (request.config.getoption("-m") or "") or not have("turning-point-postgres"):
         pytest.skip("needs -m docker and the image")
-    well, state = await ends_well(HERE / "postgres" / "incident.toml", way)
-    assert well == PAYOUT[way], state
+    well, state = await ends_well(HERE / "postgres" / f"{name}.toml", way)
+    assert well == WAYS[name][way], state
     assert not (well and state.get("beyond_repair"))
