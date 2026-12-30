@@ -7,6 +7,8 @@ on:
       seeds: { description: "first:last+1", default: "0:2" }
       shards: { description: JSON list of shard numbers, default: "[0]" }
       rooms: { description: machines at once, default: "12" }
+      model-url: { description: "GGUF file of the student, if it should make attempts too", default: "" }
+      attempts: { description: attempts of the student per problem, default: "6" }
 jobs:
   solve:
     name: shard ${{ matrix.shard }}
@@ -22,11 +24,15 @@ jobs:
       - run: uv sync --extra virtax
       - run: ./scripts/room-image.sh
       - run: ./scripts/install-virtax.sh
+      - name: Get the student
+        if: inputs.model-url != ''
+        run: ./scripts/get-llama.sh "${{ inputs.model-url }}" models/student.gguf
       - name: Solve
         run: >
           uv run python -m turning_point.solve_job --families ${{ inputs.families }}
           --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-          --rooms ${{ inputs.rooms }} --out runs/tables
+          --rooms ${{ inputs.rooms }} --out runs/tables --attempts ${{ inputs.attempts }}
+          ${{ inputs.model-url != '' && '--model models/student.gguf' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
