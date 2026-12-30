@@ -1,0 +1,35 @@
+[project]
+name = "turning-point"
+version = "0.1.0"
+description = "A training ground for AI agents that operate live software, built on Virtax"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+
+[project.optional-dependencies]
+virtax = ["virtax==0.1.27"]
+
+[project.scripts]
+turning-point = "turning_point.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["turning_point"]
+
+[dependency-groups]
+dev = ["pytest>=9", "pytest-asyncio>=1.2", "ruff>=0.14"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]

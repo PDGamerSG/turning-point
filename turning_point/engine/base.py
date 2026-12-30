@@ -1,0 +1,70 @@
+"""What the rest of the project needs from a machine. Nothing outside this package knows about Virtax."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol
+
+Keep = Literal["whole", "files"]
+"""What a copy keeps: everything (memory, processes, disk), or only the disk, booted again."""
+
+TIMED_OUT = 124
+OUTPUT_LIMIT = 4000
+
+
+class EngineError(RuntimeError):
+    """The machinery failed. This says nothing about the agent and never counts as an agent failure."""
+
+
+@dataclass(frozen=True)
+class Result:
+    """One finished command. `code` is 124 when our time limit ended it."""
+
+    code: int
+    output: str
+
+
+@dataclass(frozen=True)
+class Moment:
+    """A saved instant of a room. Copies are made from it; the room itself is never rolled back."""
+
+    id: str
+    label: str
+    seconds: dict[str, float] = field(default_factory=dict)
+    handle: Any = field(default=None, repr=False, compare=False)
+
+
+class Room(Protocol):
+    """One running machine."""
+
+    id: str
+
+    async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result: ...
+
+    async def save(self, label: str) -> Moment: ...
+
+    async def hold(self) -> None:
+        """Stand still, so the world does not move on while a model thinks."""
+
+    async def go(self) -> None: ...
+
+    async def close(self) -> None: ...
+
+
+class Engine(Protocol):
+    async def start(self, image: str) -> Room: ...
+
+    async def open(self, moment: Moment, *, keep: Keep = "whole") -> Room: ...
+
+    async def drop(self, moment: Moment) -> None: ...
+
+    async def close(self) -> None:
+        """Remove everything this engine made."""
+
+
+def shorten(text: str, limit: int = OUTPUT_LIMIT) -> str:
+    """Keep the start and the end of long output, and say how much is missing."""
+    if len(text) <= limit:
+        return text
+    head, tail = limit * 2 // 3, limit // 3
+    return f"{text[:head]}\n... [{len(text) - head - tail} characters left out] ...\n{text[-tail:]}"

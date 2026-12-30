@@ -1,0 +1,23 @@
+name: virtax
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["turning_point/engine/**", "scripts/**", ".github/workflows/virtax.yml"]
+concurrency:
+  group: virtax-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  whole-copy:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - name: Install Virtax
+        run: ./scripts/install-virtax.sh
+      - name: Whole copy against files-only copy
+        run: uv run python scripts/prove_whole_copy.py
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 200 --no-pager
