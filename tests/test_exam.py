@@ -1,9 +1,11 @@
+from dataclasses import replace
+
 import pytest
 from test_search import TASK, RandomModel, boot, shell
 
 from turning_point.engine import EngineError
 from turning_point.engine.fake import FakeEngine
-from turning_point.exam import Answer, compare, exam, scores
+from turning_point.exam import Answer, checked, compare, exam, scores
 from turning_point.search import Plan
 
 
@@ -34,7 +36,14 @@ def test_compare_refuses_strangers():
 
 async def test_exam_runs_and_cleans_up():
     engine = FakeEngine(boot, shell)
-    got = await exam(engine, RandomModel(), [(TASK, "g")] * 12, arm="base", plan=Plan(), seed=0)
+    got = await exam(
+        engine,
+        RandomModel(),
+        [(replace(TASK, name=f"t{i}"), "g") for i in range(12)],
+        arm="base",
+        plan=Plan(),
+        seed=0,
+    )
     assert {one.passed for one in got} == {True, False}
     assert not engine.rooms
 
@@ -52,3 +61,12 @@ async def test_a_machine_failure_is_tried_again_and_never_a_fail():
     engine.start = start
     got = await exam(engine, RandomModel(), [(TASK, "g")], arm="base", plan=Plan(), seed=0)
     assert got[0].passed is None and len(calls) == 2
+
+
+def test_an_incomplete_or_doubled_exam_is_refused():
+    whole, files = answers("whole", [True, False]), answers("files", [True, False])
+    assert len(checked(whole + files)) == 4
+    with pytest.raises(ValueError, match="missing"):
+        checked(whole + files[:1])
+    with pytest.raises(ValueError, match="more than once"):
+        checked(whole + files + files[:1])

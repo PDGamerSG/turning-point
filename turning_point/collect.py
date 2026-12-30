@@ -16,9 +16,9 @@ from dataclasses import asdict
 from . import dataset
 from .engine import Engine, EngineError
 from .exam import Answer, sit
-from .jobs import Notes, job, job_options
+from .jobs import EXAM_SEEDS, Notes, job, job_options
 from .model import Model
-from .search import Choice, Plan, Task, explore
+from .search import Choice, Plan, Task, draw_seed, explore
 
 
 async def whole_attempts(
@@ -30,7 +30,13 @@ async def whole_attempts(
     while sum(one.steps for one in done) < budget and tries < budget:
         group = [
             sit(
-                engine, model, task, arm="outcome", group="practice", plan=plan, seed=seed + 100 * (tries + i)
+                engine,
+                model,
+                task,
+                arm="outcome",
+                group="practice",
+                plan=plan,
+                seed=draw_seed(task.name, seed, "outcome", tries + i),
             )
             for i in range(at_once)
         ]
@@ -54,12 +60,12 @@ def measured(choice: Choice, family: str, seed: int) -> dataset.Choice:
 async def practise(
     engine: Engine, model: Model, task: Task, plan: Plan, notes: Notes, *, group: str, seed: int
 ) -> None:
-    """`seed` is the problem's own. The model's draws are numbered from it, far apart for every problem."""
-    began, draws = time.monotonic(), 1_000_000 * seed
-    found = await explore(engine, model, task, plan, seed=draws, keeps=("whole", "files"))
+    """`seed` is the problem's own."""
+    began = time.monotonic()
+    found = await explore(engine, model, task, plan, seed=seed, keeps=("whole", "files"))
     for choice in found.choices:
         notes.add("choices", asdict(measured(choice, group, seed)))
-    tries = await whole_attempts(engine, model, task, plan, seed=draws + 50_000, budget=found.cost["whole"])
+    tries = await whole_attempts(engine, model, task, plan, seed=seed, budget=found.cost["whole"])
     for one in tries:
         notes.add("attempts", {**vars(one), "group": group, "seed": seed})
     notes.add(
@@ -82,6 +88,8 @@ async def main() -> None:
     ask.add_argument("--samples", type=int, default=Plan.samples)
     ask.add_argument("--fresh", type=int, default=Plan.fresh)
     given = ask.parse_args()
+    if given.seeds.stop > EXAM_SEEDS:
+        ask.error(f"seeds from {EXAM_SEEDS} up are kept for the exam")
     plan = Plan(samples=given.samples, fresh=given.fresh, max_steps=given.max_steps)
 
     async with job(given) as (engine, model, tasks, notes, late):

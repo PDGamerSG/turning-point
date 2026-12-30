@@ -14,7 +14,7 @@ import pytest
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
 from turning_point.model import Reply
-from turning_point.search import Plan, Task, explore, turning_point
+from turning_point.search import Plan, Task, draw_seed, explore, turning_point
 
 
 def boot(state):
@@ -62,7 +62,11 @@ class RandomModel:
         return Reply(f"```bash\n{random.Random(seed).choice(['resume', 'resubmit'])}\n```")
 
 
-TASK = Task("payout", "Deliver the export exactly once.", "toy", arm, nothing, grade)
+async def brief(room):
+    return "Deliver the export exactly once."
+
+
+TASK = Task("payout", "toy", arm, brief, nothing, grade)
 
 
 def fresh_counts(choice):
@@ -79,6 +83,23 @@ async def test_files_only_copies_teach_the_opposite(seed):
     assert fresh_counts(first["files"])["resubmit"] == (4, 4)
     assert fresh_counts(first["files"])["resume"][0] == 0
     assert not engine.rooms and not engine.moments
+
+
+@pytest.mark.parametrize("seed", range(5))
+async def test_both_kinds_of_copy_check_the_same_actions(seed):
+    engine = FakeEngine(boot, shell)
+    found = await explore(engine, RandomModel(), TASK, Plan(samples=8), seed=seed, keeps=("whole", "files"))
+    whole, files = (one for one in found.choices if one.step == 0)
+    assert {k: n for k, (_, n) in fresh_counts(whole).items()} == {
+        k: n for k, (_, n) in fresh_counts(files).items()
+    }
+
+
+def test_draw_seeds_do_not_repeat():
+    seeds = {
+        draw_seed(name, 1, part, t, i) for name in "ab" for part in "xy" for t in range(20) for i in range(99)
+    }
+    assert len(seeds) == 2 * 2 * 20 * 99
 
 
 async def test_both_kinds_of_copy_see_the_same_actions():
@@ -98,7 +119,7 @@ async def test_a_broken_machine_is_no_result():
             raise EngineError("gone")
         return Verdict(False)
 
-    task = Task("payout", "x", "toy", arm, nothing, broken)
+    task = Task("payout", "toy", arm, brief, nothing, broken)
     found = await explore(engine, RandomModel(), task, Plan(samples=3), seed=1)
     assert found.no_result["whole"] == 3 * len(found.attempt.steps)
     assert all(choice.copies == 0 for choice in found.choices)

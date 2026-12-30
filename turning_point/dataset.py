@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections import Counter, defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -52,7 +51,7 @@ class Choice:
 
 @dataclass(frozen=True)
 class Example:
-    """A verified good next action. `behind` is how far its rate was below the best one tried."""
+    """A next action worth learning, with the counts that say so."""
 
     arm: str
     family: str
@@ -62,7 +61,6 @@ class Example:
     action: str
     first: Count
     fresh: Count
-    behind: float
 
 
 @dataclass(frozen=True)
@@ -82,39 +80,20 @@ class Pair:
     rejected_fresh: Count
 
 
-def good_actions(
-    choices: Iterable[Choice],
-    *,
-    min_copies: int = 4,
-    min_rate: float = 0.5,
-    max_behind: float = 0.0,
-    per_choice: int = 1,
-) -> list[Example]:
-    """Next actions that hold up on fresh copies.
+def verified(choice: Choice, *, min_copies: int = 4, min_rate: float = 0.75) -> list[Tried]:
+    """The best next actions of a moment, judged on fresh copies only. Several when they are equally good.
 
-    An action need not beat the others. A look at the current state often leads to the same success
-    as another look, and the model must learn to look. It must only be good, and not worse than the
-    best action tried from the same moment by more than `max_behind`.
+    The action the model proposes most often comes first: it is the easiest one to teach.
     """
-    examples = []
-    for choice in choices:
-        tried = [one for one in _usable(choice) if one.fresh.copies >= min_copies]
-        if not tried:
-            continue
-        best = max(one.fresh.rate for one in tried)
-        good = [one for one in tried if one.fresh.rate >= max(min_rate, best - max_behind)]
-        good.sort(key=lambda one: (-one.fresh.rate, -one.fresh.copies, one.action))
-        examples += [
-            Example(
-                **_place(choice),
-                action=one.action,
-                first=one.first,
-                fresh=one.fresh,
-                behind=best - one.fresh.rate,
-            )
-            for one in good[:per_choice]
-        ]
-    return distinct(examples)
+    good = [one for one in _usable(choice) if one.fresh.copies >= min_copies and one.fresh.rate >= min_rate]
+    best = max((one.fresh.rate for one in good), default=0.0)
+    return sorted(
+        (one for one in good if one.fresh.rate == best), key=lambda one: (-one.first.copies, one.action)
+    )
+
+
+def example(choice: Choice, one: Tried) -> Example:
+    return Example(**_place(choice), action=one.action, first=one.first, fresh=one.fresh)
 
 
 def from_attempts(arm: str, family: str, seed: int, talk: list[Message], passed: bool) -> list[Example]:
@@ -123,7 +102,7 @@ def from_attempts(arm: str, family: str, seed: int, talk: list[Message], passed:
         return []
     acts = [i for i, message in enumerate(talk) if message["role"] == "assistant"]
     return [
-        Example(arm, family, seed, step, talk[:i], talk[i]["content"], Count(1, 1), Count(0, 0), 0.0)
+        Example(arm, family, seed, step, talk[:i], talk[i]["content"], Count(1, 1), Count(0, 0))
         for step, i in enumerate(acts)
         if parse(talk[i]["content"]).kind != "invalid"
     ]
@@ -181,34 +160,6 @@ def _identity(item: Example | Pair) -> str:
     actions = [item.chosen, item.rejected] if isinstance(item, Pair) else [item.action]
     decisions = [(action.kind, action.command) for action in map(parse, actions)]
     return hashlib.sha256(_dumps([item.messages, decisions]).encode()).hexdigest()
-
-
-def even_arms(arms: Mapping[str, Sequence[Example]], limit: int | None = None) -> dict[str, list[Example]]:
-    """Cut every arm to the same number of examples from each family. Nothing is ever repeated.
-
-    A family is used only as far as the poorest arm goes. `limit` caps the total per arm and is
-    shared between the families as evenly as they allow.
-    """
-    if not arms:
-        return {}
-    pools: dict[str, dict[str, list[Example]]] = {}
-    for arm, examples in arms.items():
-        pools[arm] = defaultdict(list)
-        for example in sorted(distinct(examples), key=_identity):
-            pools[arm][example.family].append(example)
-    families = sorted(set().union(*pools.values()))
-    room = {family: min(len(pool.get(family, ())) for pool in pools.values()) for family in families}
-    share: Counter[str] = Counter()
-    left = sum(room.values()) if limit is None else min(limit, sum(room.values()))
-    while left:
-        for family in families:
-            if left and share[family] < room[family]:
-                share[family] += 1
-                left -= 1
-    return {
-        arm: [example for family in families for example in pool.get(family, [])[: share[family]]]
-        for arm, pool in pools.items()
-    }
 
 
 def _dumps(data: object) -> str:

@@ -32,7 +32,7 @@ jobs:
         run: >
           uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }}
           ${{ matrix.arm != 'base' && '--adapter models/adapter.gguf' || '' }}
-          --families export_job unsent_buffer held_lock wrong_config leader_lease
+          --families export_job unsent_buffer held_lock wrong_config poison_job leader_lease
           --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
           --minutes ${{ inputs.minutes }} --out runs/exam
       - uses: actions/upload-artifact@v4

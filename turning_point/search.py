@@ -6,6 +6,7 @@ Nothing here knows what kind of machine or problem it works with.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 from collections import Counter
 from collections.abc import Awaitable, Callable, Sequence
@@ -20,6 +21,11 @@ from .stats import fisher
 log = logging.getLogger(__name__)
 
 
+def draw_seed(*parts: object) -> int:
+    """A seed for the model that belongs to exactly this draw, whatever else is drawn."""
+    return int.from_bytes(hashlib.sha256("/".join(map(str, parts)).encode()).digest()[:4]) >> 1
+
+
 class Verdict(Protocol):
     passed: bool
 
@@ -29,9 +35,10 @@ class Task:
     """One problem, as this module needs it."""
 
     name: str
-    prompt: str
     image: str
     arm: Callable[[Room], Awaitable[None]]
+    brief: Callable[[Room], Awaitable[str]]
+    """What the agent is told, once the room is armed."""
     ready: Callable[[Room], Awaitable[None]]
     grade: Callable[[Room], Awaitable[Verdict]]
 
@@ -114,7 +121,7 @@ async def record(engine: Engine, model: Model, task: Task, plan: Plan, seed: int
     try:
         await task.ready(room)
         await task.arm(room)
-        talk = begin(task.prompt)
+        talk = begin(await task.brief(room))
         talks: list[Attempt] = []
         while not talk.done and len(talk.steps) < plan.max_steps:
             await room.flush()
@@ -122,7 +129,10 @@ async def record(engine: Engine, model: Model, task: Task, plan: Plan, seed: int
             moments.append(await room.save(f"{task.name}-{len(moments)}"))
             talks.append(talk.copy())
             action = await next_action(
-                model, talk.messages, seed=seed + len(talk.steps), temperature=plan.temperature
+                model,
+                talk.messages,
+                seed=draw_seed(task.name, seed, "record", len(talk.steps)),
+                temperature=plan.temperature,
             )
             await room.go()
             await take(room, talk, action)
@@ -161,7 +171,7 @@ async def play(
             talk = await run_attempt(
                 room,
                 model,
-                task.prompt,
+                "",
                 start=talk,
                 max_steps=plan.max_steps,
                 seed=seed,
@@ -189,7 +199,7 @@ async def explore(
         found = Findings(task.name, recording.passed, recording.attempt)
         steps = range(len(recording.moments))
         drawn = await asyncio.gather(
-            *(_draw(model, recording.talks[t], plan, seed + 1000 * t) for t in steps)
+            *(_draw(model, recording.talks[t], plan, (task.name, seed, t)) for t in steps)
         )
 
         async def trials(jobs: list[tuple[int, Action, Keep, int]], fresh: bool) -> list[Trial]:
@@ -201,7 +211,7 @@ async def explore(
             )
 
         first = [
-            (t, action, keep, seed + 1000 * t + 100 * i + 10)
+            (t, action, keep, draw_seed(task.name, seed, "first", t, i))
             for t in steps
             for i, action in enumerate(drawn[t])
             for keep in keeps
@@ -211,11 +221,20 @@ async def explore(
         }
         _count(found, table, await trials(first, fresh=False))
 
+        # Every kind of copy checks what looked best in any of them. If each checked only its own favourite,
+        # the clearest contradictions between them would never be measured.
+        checked = {
+            t: worth_checking(
+                [list(table[t, keep].values()) for keep in keeps], recording.attempt.steps[t].action
+            )
+            for t in steps
+        }
         again = [
-            (t, one.action, keep, seed + 1000 * t + 100 * i + 510)
-            for (t, keep), rows in table.items()
-            for one in worth_checking(list(rows.values()), recording.attempt.steps[t].action)
+            (t, action, keep, draw_seed(task.name, seed, "fresh", t, i))
+            for t in steps
+            for action in checked[t]
             for i in range(plan.fresh)
+            for keep in keeps
         ]
         _count(found, table, await trials(again, fresh=True))
 
@@ -236,11 +255,13 @@ async def drop_all(engine: Engine, moments: Sequence[Moment]) -> None:
     await asyncio.gather(*(engine.drop(one) for one in moments))
 
 
-async def _draw(model: Model, talk: Attempt, plan: Plan, seed: int) -> list[Action]:
+async def _draw(model: Model, talk: Attempt, plan: Plan, where: tuple) -> list[Action]:
     return list(
         await asyncio.gather(
             *(
-                next_action(model, talk.messages, seed=seed + 1 + i, temperature=plan.temperature)
+                next_action(
+                    model, talk.messages, seed=draw_seed(*where, "draw", i), temperature=plan.temperature
+                )
                 for i in range(plan.samples)
             )
         )
@@ -277,16 +298,19 @@ def _count(found: Findings, table: Table, trials: list[Trial]) -> None:
             one.passes += trial.passed
 
 
-def worth_checking(candidates: list[Candidate], taken: Action) -> list[Candidate]:
-    """The most promising action and, to compare it with, the one the attempt really took.
+def worth_checking(views: Sequence[list[Candidate]], taken: Action) -> list[Action]:
+    """The most promising action in each view, and the one the attempt really took to compare them with.
 
-    Nothing passed at all: there is nothing to teach here, so no copies are spent.
+    Nothing passed in any view: there is nothing to teach here, so no copies are spent.
     """
-    best = max(candidates, key=lambda one: (one.passes / one.copies if one.copies else 0.0, one.copies))
-    if best.passes == 0:
-        return []
-    others = [one for one in candidates if decision(one.action) == decision(taken) and one is not best]
-    return [best, *others]
+    found: dict[tuple[str, str], Action] = {}
+    for candidates in views:
+        best = max(candidates, key=lambda one: (one.passes / one.copies if one.copies else 0.0, one.copies))
+        if best.passes:
+            found.setdefault(decision(best.action), best.action)
+    if found:
+        found.setdefault(decision(taken), taken)
+    return list(found.values())
 
 
 @dataclass(frozen=True)
