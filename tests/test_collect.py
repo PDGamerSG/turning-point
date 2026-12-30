@@ -3,8 +3,9 @@ import json
 import pytest
 from test_search import TASK, RandomModel, boot, shell
 
-from turning_point.collect import Notes, practise, share, span
+from turning_point.collect import practise
 from turning_point.engine.fake import FakeEngine
+from turning_point.jobs import Notes, share, span
 from turning_point.search import Plan
 
 
