@@ -1,0 +1,98 @@
+"""Keys, moves and lost states. The first part needs no machine, the second runs with -m docker."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+from test_problems_in_docker import IMAGE, have_image
+
+from turning_point.engine.docker import DockerEngine
+from turning_point.problems import actions, arm, beyond_repair, grade, make, moves, settle, state_key
+
+SOLVED = ("export_job",)
+
+
+def key_with(arrived: list[dict]) -> dict:
+    return {"services": {}, "rows": {}, "arrived": arrived}
+
+
+@pytest.mark.parametrize("family", SOLVED)
+def test_moves_hold_both_ways_and_no_looks(family):
+    for seed in range(20):
+        problem = make(family, seed)
+        found = moves(problem)
+        assert len(set(found)) == len(found)
+        assert 6 <= len(found) <= 20
+        for commands in actions(problem).values():
+            assert set(commands) <= set(found)
+        assert not [
+            move for move in found if {"list", "status", "logs", "show", "received"} & set(move.split())
+        ]
+
+
+def test_export_is_lost_only_by_what_has_arrived():
+    problem = make("export_job", 0)
+    files = [dict(file) for file in problem.spec["truth"]["files"]]
+    assert beyond_repair(problem, key_with([])) is None
+    assert beyond_repair(problem, key_with([file | {"times": 1} for file in files])) is None
+    assert "more than once" in beyond_repair(problem, key_with([files[0] | {"times": 2}]))
+    assert "wrong content" in beyond_repair(problem, key_with([files[0] | {"times": 1, "cents": 1}]))
+    assert "nobody ordered" in beyond_repair(
+        problem, key_with([{"id": 1, "rows": 1, "cents": 1, "times": 1}])
+    )
+
+
+def same_state(family: str, seed: int) -> list[list[str]]:
+    """Different commands that really lead to the same state."""
+    problem = make(family, seed)
+    ways = actions(problem)
+    if family == "export_job":
+        service = problem.spec["arm"]["service"]
+        if seed == 1:  # live
+            down = ["svc stop postgres", *ways["continue"], "svc start postgres"]
+            return [ways["continue"], [f"svc restart {service}"], down]
+        return [ways["redo"], [f"svc restart {service}", "svc reload postgres", *ways["redo"]]]
+    raise KeyError(family)
+
+
+async def key_after(family: str, seed: int, commands: list[str], *, reads: int = 1) -> tuple[dict, bool]:
+    engine = DockerEngine()
+    problem = make(family, seed)
+    try:
+        room = await engine.start(IMAGE)
+        await arm(room, problem)
+        for command in commands:
+            await room.run(command)
+            for _ in range(reads):
+                await settle(room, problem)
+        key = await settle(room, problem)
+        for _ in range(reads):
+            assert await state_key(room, problem) == key
+        assert json.loads(json.dumps(key)) == key
+        return key, (await grade(room, problem)).passed
+    finally:
+        await engine.close()
+
+
+@pytest.fixture
+def when_asked(request: pytest.FixtureRequest) -> None:
+    if "docker" not in (request.config.getoption("-m") or ""):
+        pytest.skip("slow: run it with -m docker")
+
+
+@pytest.mark.docker
+@pytest.mark.usefixtures("when_asked")
+@pytest.mark.skipif(not have_image(), reason=f"docker or the image {IMAGE} is missing")
+@pytest.mark.parametrize("seed", [0, 1])
+@pytest.mark.parametrize("family", SOLVED)
+async def test_equal_states_have_equal_keys_and_reading_changes_nothing(family: str, seed: int):
+    first, *others = same_state(family, seed)
+    key, passed = await key_after(family, seed, first, reads=0)
+    assert passed
+    assert beyond_repair(make(family, seed), key) is None
+    assert await key_after(family, seed, first, reads=3) == (key, True)
+    for commands in others:
+        assert await key_after(family, seed, commands) == (key, True), commands
+    armed, _ = await key_after(family, seed, [])
+    assert armed != key

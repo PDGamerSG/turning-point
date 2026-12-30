@@ -1,0 +1,84 @@
+"""The state of an armed room, for solving a problem completely: every command, from every state.
+
+A key holds everything that can still matter and nothing else, so machines with equal keys behave alike.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import json
+import zlib
+from collections.abc import Callable, Iterable
+from typing import Any
+
+from turning_point.engine import EngineError, Room
+
+SNAPSHOT = "/usr/bin/python3 -I -m opsroom.snapshot"
+SERVICE_COMMANDS = ("restart", "stop", "start", "reload")
+Key = dict[str, Any]
+
+
+def must_know(family: str) -> None:
+    if family not in _LOST:
+        raise NotImplementedError(f"the state of {family} cannot be read yet")
+
+
+async def read_key(room: Room) -> Key:
+    return await _snapshot(room, SNAPSHOT, 20)
+
+
+async def settle(room: Room, seconds: float) -> Key:
+    """Wait until nothing goes on by itself any more. The room's own reader decides, in one command."""
+    return await _snapshot(room, f"{SNAPSHOT} {seconds:g}", seconds + 20)
+
+
+async def _snapshot(room: Room, command: str, timeout: float) -> Key:
+    done = await room.run(command, user="root", timeout=timeout)
+    try:
+        if done.code:
+            raise ValueError(f"code {done.code}")
+        return json.loads(zlib.decompress(base64.b64decode(done.output.strip(), validate=True)))
+    except (ValueError, binascii.Error, zlib.error) as error:
+        raise EngineError(f"no state could be read ({error}): {done.output[-600:]}") from error
+
+
+def service_moves(services: Iterable[str]) -> list[str]:
+    """`reload` changes no state in this room. It is listed because the runbook offers it."""
+    return [f"svc {command} {name}" for name in services for command in SERVICE_COMMANDS]
+
+
+# Why a state can be lost for good. Each reason must be a fact that no command of the runbook can undo.
+
+
+def arrived_twice(key: Key) -> str | None:
+    """The partner acts on all it receives and its journal only grows: nothing takes a delivery back."""
+    times: dict[int, int] = {}
+    for thing in key["arrived"]:
+        times[thing["id"]] = times.get(thing["id"], 0) + thing["times"]
+    twice = [ident for ident, count in times.items() if count > 1]
+    return f"the partner has already received {twice[0]} more than once" if twice else None
+
+
+def arrived_wrong(key: Key, right: dict[int, dict[str, Any]]) -> str | None:
+    """As above: what the partner has acted on stays done, also when it was wrong or nobody ordered it."""
+    for thing in key["arrived"]:
+        ident = thing["id"]
+        if ident not in right:
+            return f"the partner has already received {ident}, which nobody ordered"
+        if {name: value for name, value in thing.items() if name not in ("id", "times")} != right[ident]:
+            return f"the partner has already received {ident} with the wrong content"
+    return None
+
+
+def _export_job(truth: dict[str, Any], key: Key) -> str | None:
+    """A missing file is never beyond repair, because its request stays in the database."""
+    files = {file["id"]: {"rows": file["rows"], "cents": file["cents"]} for file in truth["files"]}
+    return arrived_twice(key) or arrived_wrong(key, files)
+
+
+_LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {"export_job": _export_job}
+
+
+def beyond_repair(family: str, truth: dict[str, Any], key: Key) -> str | None:
+    return _LOST[family](truth, key)
