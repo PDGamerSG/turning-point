@@ -18,6 +18,14 @@ class Pricing(Service):
         self.open: list[str] = []
         self.routes = {"GET /state": self.state, "POST /change": self.change, "POST /save": self.save}
 
+    def says(self) -> str:
+        with self.changed:
+            return (
+                f"a price change is open and not saved: {', '.join(self.open)}"
+                if self.open
+                else "no change is open"
+            )
+
     def state(self, _: dict[str, Any]) -> Answer:
         with self.changed:
             return 200, {"open": self.open}

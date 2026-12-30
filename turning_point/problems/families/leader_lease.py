@@ -19,7 +19,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, numbers, prompt
-from ..moves import Signs, any_of, asks, asks_for_node, gets, posts, reads_log
+from ..moves import Signs, any_of, asks, asks_for_node, gets, posts, reads_log, reads_status
 from ..room import EngineError, crash, feed, inside, must, set_up, until
 
 NODES = [
@@ -90,7 +90,7 @@ def build(rng: random.Random, live: bool) -> Plan:
                 asks_for_node("role handover", new, old), posts("/handover", old_port, {"to": new})
             ),
             redo=any_of(asks_for_node("role force", new, old), posts("/force", new_port, {})),
-            look=any_of(asks("role status"), gets("/state", old_port), reads_log(old)),
+            look=any_of(asks("role status"), gets("/state", old_port), reads_log(old), reads_status(old)),
         ),
         others={
             "restart alone": ([f"svc restart {old}"], False),

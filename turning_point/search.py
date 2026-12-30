@@ -35,9 +35,10 @@ class Task:
     """One problem, as this module needs it."""
 
     name: str
-    prompt: str
     image: str
     arm: Callable[[Room], Awaitable[None]]
+    brief: Callable[[Room], Awaitable[str]]
+    """What the agent is told, once the room is armed."""
     ready: Callable[[Room], Awaitable[None]]
     grade: Callable[[Room], Awaitable[Verdict]]
 
@@ -120,7 +121,7 @@ async def record(engine: Engine, model: Model, task: Task, plan: Plan, seed: int
     try:
         await task.ready(room)
         await task.arm(room)
-        talk = begin(task.prompt)
+        talk = begin(await task.brief(room))
         talks: list[Attempt] = []
         while not talk.done and len(talk.steps) < plan.max_steps:
             await room.flush()
@@ -170,7 +171,7 @@ async def play(
             talk = await run_attempt(
                 room,
                 model,
-                task.prompt,
+                "",
                 start=talk,
                 max_steps=plan.max_steps,
                 seed=seed,
@@ -300,15 +301,18 @@ def _count(found: Findings, table: Table, trials: list[Trial]) -> None:
 def worth_checking(views: Sequence[list[Candidate]], taken: Action) -> list[Action]:
     """The most promising action in each view, and the one the attempt really took to compare them with.
 
-    Nothing passed in any view: there is nothing to teach here, so no copies are spent.
+    When every copy passed, or none did, the choice made no difference and there is nothing to teach.
+    No copies are spent on checking that.
     """
+    counted = [one for candidates in views for one in candidates]
+    if sum(one.passes for one in counted) in (0, sum(one.copies for one in counted)):
+        return []
     found: dict[tuple[str, str], Action] = {}
     for candidates in views:
         best = max(candidates, key=lambda one: (one.passes / one.copies if one.copies else 0.0, one.copies))
         if best.passes:
             found.setdefault(decision(best.action), best.action)
-    if found:
-        found.setdefault(decision(taken), taken)
+    found.setdefault(decision(taken), taken)
     return list(found.values())
 
 

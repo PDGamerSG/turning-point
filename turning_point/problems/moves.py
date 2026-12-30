@@ -46,6 +46,14 @@ ALIASES: dict[str, dict[str, set[str]]] = {
         "handover": {"handover", "hand-over", "transfer"},
         "force": {"force", "takeover", "take-over", "seize"},
     },
+    "signoff": {
+        "list": {"list", "status", "show", "ls"},
+        "give": {"give", "approve", "sign", "record", "set"},
+    },
+    "mailing": {
+        "status": {"status", "list", "show", "ls"},
+        "launch": {"launch", "start", "relaunch", "run", "restart"},
+    },
     "svc": {
         "status": {"status", "list", "ps", "ls", "list-units"},
         "logs": {"logs", "log"},
@@ -67,6 +75,8 @@ class Signs:
     look: Test
     late: bool = False
     """The two ways begin alike and `redo` adds a step. Then the way is only known at the end."""
+    outcome: Test | None = None
+    """Tells something only once the shared first step was taken: whether it had any effect."""
 
 
 def action(call: Call) -> tuple[str, list[str]] | None:
@@ -167,6 +177,19 @@ def reads_log(service: str) -> Test:
     return any_of(asks("svc logs", words=[service]), reads_file(f"{service}.log"))
 
 
+def reads_status(service: str) -> Test:
+    """`svc status`, of everything or of this service, shows what the service says about its work."""
+
+    def test(call: Call) -> bool:
+        found = action(call)
+        if found is None or found[0] != "svc status":
+            return False
+        named = [word.removesuffix(".service") for word in found[1] if not word.startswith("-")]
+        return not named or service in named
+
+    return test
+
+
 def sql(pattern: str) -> Test:
     found = re.compile(pattern, re.IGNORECASE | re.DOTALL)
     return lambda call: call.tool == "psql" and found.search(" ".join(call.words)) is not None
@@ -209,5 +232,10 @@ def first_move(signs: Signs, commands: Sequence[str]) -> tuple[Way, int] | None:
 def looked_first(signs: Signs, commands: Sequence[str]) -> bool:
     """A look in the same command line as the move does not count: its answer came too late to matter."""
     move = first_move(signs, commands)
-    before = commands[: move[1]] if move else commands
-    return any(signs.look(call) for command in before for call in calls(command))
+    begun = False
+    for command in commands[: move[1]] if move else commands:
+        made = list(calls(command))
+        if any(signs.look(call) or (begun and signs.outcome and signs.outcome(call)) for call in made):
+            return True
+        begun = begun or any(signs.proceed(call) for call in made)
+    return False

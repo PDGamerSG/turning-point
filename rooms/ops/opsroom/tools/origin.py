@@ -17,7 +17,7 @@ def main() -> None:
     unit = only("origin")
     if action == "status":
         state = call(unit, "GET", "/state")
-        print(f"{unit.name} has recorded {state['count']} records, {state['first']} to {state['last']}")
+        print(f"{unit.name} has recorded {state['count']} records, the last one is {state['last']}")
     else:
         print(call(unit, "POST", "/resend", {"from": number(rest, "record number to start from")})["text"])
 

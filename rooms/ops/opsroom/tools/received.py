@@ -33,6 +33,8 @@ def main() -> None:
         return
     idents = [ident for ident, _ in count]
     print(f"{unit.name} has received {len(count)} different {what}s, the last one is {idents[-1]}")
+    if answer["numbered"]:
+        print(f"  the next number would be {idents[-1] + 1}")
     print(f"  more than once: {some([ident for ident, times in count if times > 1])}")
     if answer["numbered"]:
         print(

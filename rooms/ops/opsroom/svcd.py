@@ -16,7 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from .common import LOGS, READY, RUN, SOCKET, UNITS, all_units, read_unit
+from .common import LOGS, READY, RUN, SOCKET, UNITS, NoAnswer, all_units, ask, read_unit
 from .tools.base import table
 
 POSTGRES = "postgres"
@@ -160,6 +160,8 @@ class Manager:
         self.refresh()
         action, name = order.get("do"), order.get("name")
         ours = sorted(self.all.keys() - {unit.name for unit in all_units(OUTSIDE)})
+        if name in self.all.keys() - set(ours) and not order.get("setup"):
+            return 1, f"{name} is the partner's system, not ours. To see what has arrived there: received"
         if name is not None and name not in ours and not order.get("setup"):
             return 1, f'no service here is called "{name}". Services here: {", ".join(ours)}'
         if action == "status":
@@ -178,14 +180,23 @@ class Manager:
         fresh = [f"  log: {line}" for line in read_from(name, size)[-8:]]
         return 0, "\n".join(lines + fresh)
 
+    def says(self, name: str) -> str:
+        if name == POSTGRES:
+            return "-"
+        try:
+            return ask(read_unit(name), "GET", "/says", timeout=2)[1].get("says", "-")
+        except NoAnswer:
+            return "does not answer"
+
     def status(self, names: list[str]) -> str:
-        rows = [("NAME", "STATE", "PID", "UP")]
+        rows = [("NAME", "STATE", "PID", "UP", "SAYS")]
         for name in names:
             one = self.all[name]
             if one.process:
-                rows.append((name, "running", str(one.process.pid), f"{time.monotonic() - one.began:.0f}s"))
+                up = f"{time.monotonic() - one.began:.0f}s"
+                rows.append((name, "running", str(one.process.pid), up, self.says(name)))
             else:
-                rows.append((name, "stopped" if one.ended in (0, None) else "failed", "-", "-"))
+                rows.append((name, "stopped" if one.ended in (0, None) else "failed", "-", "-", "-"))
         return table(rows)
 
 

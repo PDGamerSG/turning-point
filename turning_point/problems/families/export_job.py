@@ -16,7 +16,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, numbers, prompt
-from ..moves import Signs, any_of, asks, gets, posts, reads_log
+from ..moves import Signs, any_of, asks, gets, posts, reads_log, reads_status
 from ..room import crash, feed, must, set_up, until
 
 THEMES = [
@@ -92,7 +92,9 @@ def build(rng: random.Random, live: bool) -> Plan:
         signs=Signs(
             proceed=any_of(asks("batches resume", number=stuck), posts("/resume", port, {"id": stuck})),
             redo=any_of(asks("batches resubmit", number=stuck), posts("/submit", port, {"id": stuck})),
-            look=any_of(asks("batches list"), gets("/requests", port), reads_log(service)),
+            look=any_of(
+                asks("batches list"), gets("/requests", port), reads_log(service), reads_status(service)
+            ),
         ),
         others={
             "restart alone": ([f"svc restart {service}"], live),
@@ -117,7 +119,7 @@ async def arm(room: Room, plan: Plan) -> None:
     await until(room, "batches list", f"paused at row {given['pause_at']}")
     if not given["live"]:
         await crash(room, given["service"])
-        await until(room, "batches list", "no run")
+        await until(room, "batches list", "none is alive")
     await must(room, "sync")
 
 

@@ -9,6 +9,7 @@ useradd --create-home --shell /bin/bash ops
 install -d -m 755 /etc/room /etc/room/units /var/log/room /srv/inbox
 install -d -m 755 -o ops -g ops /etc/room/conf
 install -d -m 750 -o root -g app /etc/room/keys
+install -d -m 755 -o app -g app /var/lib/room
 install -d -m 700 -o world -g world /var/lib/world
 
 tool() {

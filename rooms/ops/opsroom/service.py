@@ -18,6 +18,7 @@ import psycopg2
 
 from .common import KEYS, ask, read_unit
 
+SIGNALS = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
 Answer = tuple[int, dict[str, Any]]
 
 
@@ -66,6 +67,10 @@ class Service:
         if status != 200:
             raise RuntimeError(f"{partner.name} refused: {answer}")
 
+    def says(self) -> str:
+        """One line about the work at hand, shown by `svc status`."""
+        return "-"
+
     def reload(self) -> None:
         self.say("reload: nothing to read again")
 
@@ -82,13 +87,11 @@ class Service:
                 time.sleep(1)
 
     def run(self) -> None:
-        signals = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
-        signal.pthread_sigmask(signal.SIG_BLOCK, signals)
         server = ThreadingHTTPServer(("127.0.0.1", self.unit.port), self._handler())
         threading.Thread(target=server.serve_forever, daemon=True).start()
         threading.Thread(target=self._work, daemon=True).start()
         self.say(f"started, listening on 127.0.0.1:{self.unit.port}")
-        while signal.sigwait(signals) == signal.SIGHUP:
+        while signal.sigwait(SIGNALS) == signal.SIGHUP:
             self.reload()
         self.stop()
         self.say("stopped")
@@ -104,12 +107,14 @@ class Service:
                 try:
                     size = int(self.headers.get("Content-Length") or 0)
                     given = dict(parse_qsl(url.query)) | json.loads(self.rfile.read(size) or b"{}")
-                    if route:
+                    if url.path == "/says":
+                        status, body = 200, {"says": service.says()}
+                    elif route:
                         status, body = route(given)
                     else:
                         status, body = 404, {"error": "no such page", "pages": sorted(service.routes)}
-                except Refused as error:
-                    status, body = 409, {"error": str(error)}
+                except (Refused, psycopg2.Error) as error:
+                    status, body = 409, {"error": str(error).strip()}
                 except (KeyError, TypeError, ValueError) as error:
                     status, body = 400, {"error": f"bad request: {error!r}"}
                 data = (json.dumps(body) + "\n").encode()
@@ -171,4 +176,6 @@ class Database:
 
 
 def main(kind: type[Service]) -> None:
+    # Held back before anything is read, so that a stop during the start is still a polite one.
+    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
     kind(sys.argv[1]).run()

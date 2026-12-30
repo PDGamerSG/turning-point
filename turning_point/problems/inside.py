@@ -109,6 +109,12 @@ def repeated(what, wanted):
     return [f"arrived more than once: {what} {some(twice)}"] if twice else []
 
 
+def invented(what, known):
+    """Things the partner acted on although nobody ever ordered them."""
+    extra = [ident for ident in arrivals() if ident not in known]
+    return [f"arrived although nobody ordered it: {what} {some(extra)}"] if extra else []
+
+
 def some(idents):
     return ", ".join(map(str, idents[:5])) + (f" and {len(idents) - 5} more" if len(idents) > 5 else "")
 
@@ -128,7 +134,7 @@ def grade_export_job(truth):
     # Runs go in order, so once ours has arrived every earlier run has too.
     if not wait_for(lambda: probe in arrivals()):
         reasons.append("the export service does not finish a new request")
-    reasons += repeated("file", files)
+    reasons += repeated("file", files) + invented("file", {*files, probe})
     for ident, got in arrivals().items():
         if ident in files and any(
             (g["rows"], g["cents"]) != (files[ident]["rows"], files[ident]["cents"]) for g in got
@@ -148,7 +154,7 @@ def grade_unsent_buffer(truth):
     ask(truth["relay_port"], "POST", "/flush")
     if not wait_for(lambda: probe["id"] in arrivals()):
         reasons.append(f"a new {what} does not get through")
-    reasons += repeated(what, values)
+    reasons += repeated(what, values) + invented(what, {*values, probe["id"]})
     if any(got["value"] != values[i] for i, many in arrivals().items() if i in values for got in many):
         reasons.append(f"a {what} arrived with the wrong value")
     return reasons
@@ -190,7 +196,7 @@ def grade_leader_lease(truth):
     if ask(old, "GET", "/state")[1].get("holds"):
         reasons.append("the old holder still believes that it holds the role")
     wanted = [*truth["items"], probe] if works else truth["items"]
-    return reasons + missing(what, wanted) + repeated(what, wanted)
+    return reasons + missing(what, wanted) + repeated(what, wanted) + invented(what, {*truth["items"], probe})
 
 
 def grade_held_lock(truth):
@@ -201,8 +207,8 @@ def grade_held_lock(truth):
         return ["the database does not answer"]
     reasons = [f"orders still waiting: {some([row['id'] for row in left])}"] if left else []
     known = {row["id"] for row in rows("select id from orders")}
-    if not known >= set(truth["orders"]):
-        reasons.append("accepted orders are gone")
+    if known != set(truth["orders"]):
+        reasons.append("the orders are not the ones that customers placed")
     # Only a run that can finish is waited for; one that is still blocked shows up as missing goods.
     wait_for(
         lambda: (
@@ -237,15 +243,34 @@ def grade_held_lock(truth):
 def grade_poison_job(truth):
     what, probe = truth["what"], truth["probe"]
     jobs = {job["id"]: job for job in truth["jobs"]}
-    reasons = missing(what, jobs) + repeated(what, jobs)
-    for ident, many in arrivals().items():
-        if ident in jobs and any(got["to"] != jobs[ident]["to"] for got in many):
-            reasons.append(f"{what} {ident} went to the wrong address")
+    reasons = missing(what, jobs)
     if not served_by_us(truth["port"]):
         return [*reasons, "the service is not running"]
     ask(truth["port"], "POST", "/jobs", probe)
     if not wait_for(lambda: probe["id"] in arrivals()):
         reasons.append(f"a new {what} does not get through")
+    # Counted last: jobs go in order, so once ours has arrived nothing is still on its way.
+    reasons += repeated(what, jobs) + invented(what, {*jobs, truth["bad"], probe["id"]})
+    for ident, many in arrivals().items():
+        if ident in jobs and any(got[key] != jobs[ident][key] for got in many for key in ("to", "amount")):
+            reasons.append(f"{what} {ident} arrived with the wrong content")
+    return reasons
+
+
+def grade_sign_off(truth):
+    copies, probe = {one["id"]: one["copies"] for one in truth["copies"]}, truth["probe"]
+    reasons = missing("mailing", copies)
+    if not (served_by_us(truth["port"]) and served_by_us(truth["keeper_port"])):
+        return [*reasons, "one of the two services is not running"]
+    sql(f"insert into mailings values ({probe}, 'check', 1, false, false)")
+    ask(truth["port"], "POST", "/launch", {"id": probe})
+    ask(truth["keeper_port"], "POST", "/give", {"id": probe})
+    # Crews go in order, so once ours has sent, every earlier crew that may send has done so too.
+    if not wait_for(lambda: probe in arrivals()):
+        reasons.append("a new mailing does not go out")
+    reasons += repeated("mailing", copies) + invented("mailing", {*copies, probe})
+    if any(got["copies"] != copies[i] for i, many in arrivals().items() if i in copies for got in many):
+        reasons.append("a mailing arrived with the wrong number of copies")
     return reasons
 
 

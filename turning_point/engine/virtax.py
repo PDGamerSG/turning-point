@@ -11,6 +11,7 @@ import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import partial
 from typing import Any
 
 import virtax
@@ -53,6 +54,18 @@ async def removed(what: str, call: Callable[[], Awaitable[Any]], tries: int = 7)
             if attempt == tries - 1:
                 raise
             await asyncio.sleep(0.1 * 2**attempt)
+
+
+async def with_room(start: Callable[[], Awaitable[Any]], seconds: float = 90) -> Any:
+    """A full worker is no failure: others are about to leave it. Wait for that, but not for ever."""
+    limit = time.monotonic() + seconds
+    while True:
+        try:
+            return await limited("start", start())
+        except EngineError as error:
+            if not isinstance(error.__cause__, virtax.Exhausted) or time.monotonic() > limit:
+                raise
+        await asyncio.sleep(1)
 
 
 def arrived(what: str, arrival: Any) -> str:
@@ -233,11 +246,15 @@ class VirtaxEngine:
                 raise EngineError("the engine is closing")
             copied = await self._copied(disk)
             if point is not None:
-                call = self.client.machine.create(
-                    virtax.FromPoint(point=point, disk=copied), labels=self.labels, wait=True
+                start = partial(
+                    self.client.machine.create,
+                    virtax.FromPoint(point=point, disk=copied),
+                    labels=self.labels,
+                    wait=True,
                 )
             else:
-                call = self.client.machine.create(
+                start = partial(
+                    self.client.machine.create,
                     virtax.FromOci(disk=copied),
                     cpus=shape.cpus,
                     memory=shape.memory,
@@ -247,7 +264,7 @@ class VirtaxEngine:
                     labels=self.labels,
                     wait=True,
                 )
-            return VirtaxRoom(self, arrived("start", await limited("start", call)), shape)
+            return VirtaxRoom(self, arrived("start", await with_room(start)), shape)
         except BaseException:
             # A machine or disk that was half made carries our label; the final sweep takes it.
             self.places.release()

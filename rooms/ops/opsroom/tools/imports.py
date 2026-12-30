@@ -19,9 +19,9 @@ def main() -> None:
     if action == "run":
         print(call(unit, "POST", "/run", {"id": number(rest, "import number")})["text"])
         return
-    rows = [("IMPORT", "RECORDED", "RUN IN MEMORY")]
+    rows = [("IMPORT", "RECORDED", "RUN")]
     for one in call(unit, "GET", "/imports")["imports"]:
-        runs = "; ".join(one["runs"]) or ("-" if one["recorded"] == "done" else "no run")
+        runs = "; ".join(one["runs"]) or ("-" if one["recorded"] == "done" else "none is alive")
         rows.append((str(one["id"]), one["recorded"], runs))
     print(table(rows))
 

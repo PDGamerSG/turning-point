@@ -11,10 +11,11 @@ from dataclasses import dataclass
 
 import pytest
 
+from turning_point.agent import Action
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
 from turning_point.model import Reply
-from turning_point.search import Plan, Task, draw_seed, explore, turning_point
+from turning_point.search import Candidate, Plan, Task, draw_seed, explore, turning_point, worth_checking
 
 
 def boot(state):
@@ -62,7 +63,11 @@ class RandomModel:
         return Reply(f"```bash\n{random.Random(seed).choice(['resume', 'resubmit'])}\n```")
 
 
-TASK = Task("payout", "Deliver the export exactly once.", "toy", arm, nothing, grade)
+async def brief(room):
+    return "Deliver the export exactly once."
+
+
+TASK = Task("payout", "toy", arm, brief, nothing, grade)
 
 
 def fresh_counts(choice):
@@ -115,7 +120,7 @@ async def test_a_broken_machine_is_no_result():
             raise EngineError("gone")
         return Verdict(False)
 
-    task = Task("payout", "x", "toy", arm, nothing, broken)
+    task = Task("payout", "toy", arm, brief, nothing, broken)
     found = await explore(engine, RandomModel(), task, Plan(samples=3), seed=1)
     assert found.no_result["whole"] == 3 * len(found.attempt.steps)
     assert all(choice.copies == 0 for choice in found.choices)
@@ -133,3 +138,11 @@ def test_turning_point_needs_evidence():
 def test_the_last_step_can_be_the_turning_point():
     lost = turning_point([(11, 12), (12, 12)], passed=False)
     assert lost is not None and lost.step == 1
+
+
+def test_copies_are_only_spent_where_the_choice_made_a_difference():
+    one, two = Action("run", "a", "a"), Action("run", "b", "b")
+    assert worth_checking([[Candidate(one, 2, 2), Candidate(two, 2, 2)]], one) == []
+    assert worth_checking([[Candidate(one, 0, 2)], [Candidate(one, 0, 2)]], one) == []
+    assert worth_checking([[Candidate(one, 2, 2)], [Candidate(one, 0, 2)]], one) == [one]
+    assert worth_checking([[Candidate(one, 0, 2), Candidate(two, 2, 2)]], one) == [two, one]

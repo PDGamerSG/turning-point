@@ -85,11 +85,13 @@ def test_requests_made_by_hand_count_too():
 def test_a_look_only_counts_when_its_answer_came_before_the_move():
     move = f"batches resume {STUCK}"
     assert looked_first(EXPORT, ["batches", "batches list", move])
+    assert looked_first(EXPORT, ["svc status", move])
+    assert looked_first(EXPORT, [f"systemctl status {SERVICE}", move])
     assert looked_first(EXPORT, [f"svc logs {SERVICE} -n 5", move])
     assert looked_first(EXPORT, [f"tail -n 20 /var/log/room/{SERVICE}.log", move])
     assert not looked_first(EXPORT, [move, "batches list"])
     assert not looked_first(EXPORT, [f"batches list; {move}"])
-    assert not looked_first(EXPORT, ["svc status", "received", "batches --help", move])
+    assert not looked_first(EXPORT, ["svc status postgres", "received", "batches --help", move])
 
 
 def test_held_lock_is_settled_by_whether_the_import_is_run_again():

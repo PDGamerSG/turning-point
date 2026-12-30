@@ -4,15 +4,13 @@ from __future__ import annotations
 
 from .common import Unit
 
-GENERAL = """RUNBOOK
-
-Services
-  svc status            what is running
+GENERAL = """Services
+  svc status            what is running, and what each service says about its work
   svc logs NAME         last lines of a log (also: svc logs NAME -n 40)
   svc restart NAME      a polite stop, then a start (also: stop, start)
   svc reload NAME       the same process reads its settings again
 Database
-  psql -c "..."         you can read every table
+  psql -c "..."         you can read every table; no user name or password needed
 Every tool explains itself with --help. You are not root and do not need to be.
 """
 
@@ -24,11 +22,23 @@ ROLE = """The role
 
 LOCKERS = ("till", "importer", "pricing")
 SESSIONS = """Database sessions
+  psql -c "..."         you can read every table
   db sessions           who is connected, and who waits for whom
   db end PID            end one session; what it had not committed is undone
 """
 
 KINDS = {
+    "signoff": """{name}
+  Keeps the sign-offs. Giving one only records it.
+  signoff list          which mailings are signed off
+  signoff give ID       record the sign-off for a mailing
+""",
+    "mailroom": """{name}
+  A crew prepares a mailing, then sends it to {to} as soon as the mailing is signed off.
+  Crews are kept in memory. Asked to stop, {name} writes them down and takes them up at the next start.
+  mailing status        every mailing, and whether a crew is at work on it
+  mailing launch ID     put a new crew on a mailing
+""",
     "outside": """{name} (the partner's system, not ours)
   It acts on every {what} it receives, also when the same one comes twice.
   received              what has arrived there, and how many times
@@ -68,7 +78,7 @@ KINDS = {
     "counter": """{name}
   Stores entries in the table named in its settings. It reads its settings again for every entry.
   conf show {name}       its settings
-  conf set {name} KEY VALUE
+  conf set {name} KEY VALUE     change a setting
 """,
     "line": """{name}
   Does one job at a time, in order, and hands each result to {to}. Jobs wait in memory.
@@ -86,11 +96,13 @@ KINDS = {
 
 
 def runbook(units: list[Unit]) -> str:
-    parts = [GENERAL]
+    """What is special about this machine comes first, what every machine has comes last."""
+    parts = ["RUNBOOK\n"]
     for unit in units:
         parts.append(KINDS[unit.kind].format(name=unit.name, port=unit.port, **unit.options))
     if any(unit.kind == "node" for unit in units):
         parts.append(ROLE)
     if any(unit.kind in LOCKERS for unit in units):
         parts.append(SESSIONS)
+    parts.append(GENERAL)
     return "\n".join(parts)

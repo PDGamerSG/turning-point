@@ -34,7 +34,7 @@ Rules:
 - Each command runs in a new shell, so `cd` does not last. No editors, pagers or prompts.
 - When a check shows that the problem is solved, answer only the word DONE."""
 
-SEEN_OUTPUT = 2000
+SEEN_OUTPUT = 1500
 """Characters of a command's output the model gets to see. Long conversations are slow on a CPU."""
 
 THOUGHT = 400
