@@ -45,6 +45,14 @@ STORIES = {
     ),
 }
 WHY = {
+    "postgres-queue-live": (
+        "Why the disk copy was wrong: the delete that waits for the batch was only in memory. Without it, "
+        "committing is harmless. Here the commit gives it the lock it waits for, and it runs."
+    ),
+    "graphile-worker-live": (
+        "Why the disk copy was wrong: that the worker is still inside the job was only in memory. Without "
+        "it, the lock looks forgotten. Here a second slot takes the job, and the partner gets a second order."
+    ),
     "export_job": (
         "Why the disk copy was wrong: the paused run was only in memory. Without it, sending the file "
         "again looks like the first time. Here the run is still alive, so the file goes out twice."
@@ -82,6 +90,26 @@ WHY = {
 """Read off the tables: what the power cut took away, and what the recommended command then did."""
 WORK = {"live": "work still alive", "dead": "work already dead", "none": ""}
 INCIDENTS = {
+    "postgres-queue-live": (
+        "PostgreSQL: a forgotten delete, still waiting",
+        "Last night's batch must be committed. Behind it hangs a delete somebody typed into the wrong window.",
+    ),
+    "postgres-queue-dead": (
+        "PostgreSQL: a forgotten delete, already gone",
+        "The same batch must be committed, but the forgotten delete is no longer waiting.",
+    ),
+    "graphile-worker-live": (
+        "Graphile Worker: a locked job, worker alive",
+        "The job has been locked for a while, and nobody has been paid. It must be paid exactly once.",
+    ),
+    "graphile-worker-dead": (
+        "Graphile Worker: a locked job, worker dead",
+        "The job has been locked for a while, and nobody has been paid. It must be paid exactly once.",
+    ),
+    "etcd-space-exceeded": (
+        "etcd: out of space",
+        "It refuses every write. All that matters is on the disk, so here a copy of the disk is enough.",
+    ),
     "postgres-which-session": (
         "PostgreSQL: which session do you end?",
         "The shop hangs behind payouts, which waits for laptop. payouts has already sent the money.",
@@ -107,10 +135,20 @@ def lines(state: dict) -> dict[str, list[str]]:
     for (kind, name), value in play.facts(state).items():
         if kind == "memory of":
             place = "disk" if name.endswith(ON_DISK) else "memory"
+        elif (kind, name) == ("", "sessions"):
+            place = "memory"  # of a database, sessions are never anywhere else
         else:
             place = {"service": "services", "partner received": "outside", "": "state"}.get(kind, "disk")
         found[place]["" if kind in ("service", "memory of") else kind, name] = value
-    return {place: play.grouped(facts) for place, facts in found.items() if facts}
+    if found["state"]:
+        own = [f"{name}: {value}" for (_, name), value in found.pop("state").items() if value]
+        return {place: _filled(play.grouped(facts)) for place, facts in found.items() if facts} | {"state": own}
+    return {place: shown for place, facts in found.items() if (shown := _filled(play.grouped(facts)))}
+
+
+def _filled(rows: list[str]) -> list[str]:
+    """Without what is empty: "sessions:" says nothing."""
+    return [row for row in rows if not row.endswith(":")]
 
 
 def follow(table: Table, at: int, first: str | None) -> list[str]:
@@ -194,7 +232,8 @@ def tables() -> list[dict]:
         made.append(
             shown(table, *INCIDENTS.get(table.name, (table.name, "")), names, WHY.get(table.name, ""))
         )
-    return made
+    first = list(INCIDENTS)
+    return sorted(made, key=lambda one: first.index(one["name"]) if one["name"] in first else len(first))
 
 
 def page() -> str:

@@ -224,7 +224,7 @@ function draw() {
 }
 
 function open(name, given = []) {
-  table = TABLES.find(one => one.name === name) || TABLES.find(one => one.name === "export_job-1") || TABLES[0];
+  table = TABLES.find(one => one.name === name) || TABLES.find(one => one.name === "postgres-queue-live") || TABLES[0];
   steps = given.map(Number).filter(one => table.moves[one]);
   $("incident").value = table.name;
   $("note").textContent = table.disk.way.length ? "" : "The disk copy recommends no command. " + table.disk.note;
