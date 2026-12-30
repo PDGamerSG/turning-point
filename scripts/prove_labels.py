@@ -1,7 +1,7 @@
 """The label test, without any AI: what does each kind of copy say about the two rival actions?
 
 For every problem we save the machine once, right after the fault appeared. From that one instant we open a
-whole copy and a files-only copy for "continue the work" and for "do it again", and one grader judges them all.
+whole copy and a files-only copy for "continue the work" and for "do it again". One grader judges them all.
 The truth comes from machines that are armed afresh and never copied.
 """
 
