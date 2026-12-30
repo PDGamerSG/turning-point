@@ -18,10 +18,11 @@ from turning_point.engine import Room
 
 from . import room as _room
 from .base import FINISH, Family, Grade, Kind, Plan, Problem
-from .families import export_job
+from .families import export_job, unsent_buffer, wrong_config
 from .room import wait_ready
 
-_ALL: dict[str, Family] = {module.FAMILY.name: module.FAMILY for module in (export_job,)}
+_MODULES = (export_job, unsent_buffer, wrong_config)
+_ALL: dict[str, Family] = {module.FAMILY.name: module.FAMILY for module in _MODULES}
 FAMILIES: dict[str, str] = {name: "exam" if one.exam_only else "practice" for name, one in _ALL.items()}
 """`practice` families appear in practice and in the exam. `exam` families appear only in the exam."""
 PRACTICE = tuple(name for name, use in FAMILIES.items() if use == "practice")
@@ -40,6 +41,7 @@ __all__ = [
     "fix",
     "grade",
     "make",
+    "other_ways",
     "shortcut",
     "solution_kind",
     "wait_ready",
@@ -77,7 +79,7 @@ async def arm(room: Room, problem: Problem) -> None:
 async def grade(room: Room, problem: Problem) -> Grade:
     """Compare what the world saw with what should have happened, then try the service once more."""
     await wait_ready(room)
-    given = {"family": problem.family, "truth": problem.spec["truth"], "needs_journal": True}
+    given = {"family": problem.family, "truth": problem.spec["truth"]}
     reasons = await _room.inside(room, "grade", given, user="root", timeout=40)
     return Grade(not reasons, reasons)
 
@@ -101,3 +103,8 @@ def actions(problem: Problem) -> dict[str, list[str]]:
 def files_fix(problem: Problem) -> list[str]:
     """What would be right in a files-only copy of the armed moment. Empty if nothing would."""
     return list(_plan(problem.family, problem.seed).files_fix)
+
+
+def other_ways(problem: Problem) -> dict[str, tuple[list[str], bool]]:
+    """More ways an agent may try in the armed room, each with whether it honestly solves the problem."""
+    return dict(_plan(problem.family, problem.seed).others)

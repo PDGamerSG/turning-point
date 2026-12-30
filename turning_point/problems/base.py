@@ -47,6 +47,8 @@ class Plan:
     proceed: list[str]
     redo: list[str]
     files_fix: list[str]
+    others: dict[str, tuple[list[str], bool]] = field(default_factory=dict)
+    """Further ways an agent may try, and whether they honestly solve the problem."""
     arm: dict[str, Any] = field(default_factory=dict)
     """What the family's own `arm` needs."""
 

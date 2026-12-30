@@ -1,8 +1,12 @@
 """A file for a partner is half built, and the run that builds it has stopped.
 
-At risk: the paused run, which exists only in the worker's memory while its request is a row in the database.
-A files-only copy of a live moment shows the same request with no run behind it, so there `resume` fails and
-`resubmit` is right: the opposite of the truth. In a dead moment both copies agree, because the run is gone.
+At risk: the paused run, which exists only in the worker's memory while its request is a row in the
+database. A files-only copy of a live moment shows the same request with no run behind it, so there
+`resume` fails and `resubmit` is right: the opposite of the truth. In a dead moment both copies agree,
+because the run is gone.
+
+Legitimate other ways, left as they are: a polite stop finishes the runs in line first, so "restart alone"
+passes when live and fails when dead, and "restart, then resubmit" sends the file twice when live.
 """
 
 from __future__ import annotations
@@ -12,7 +16,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, numbers, prompt
-from ..room import crash, inside, must, set_up, until
+from ..room import crash, feed, must, set_up, until
 
 THEMES = [
     # service, partner, what a file is, title of a request, why twice is bad
@@ -84,6 +88,10 @@ def build(rng: random.Random, live: bool) -> Plan:
         proceed=[resume],
         redo=[resubmit],
         files_fix=["batches list", resubmit],
+        others={
+            "restart alone": ([f"svc restart {service}"], live),
+            "restart, then redo": ([f"svc restart {service}", resubmit], not live),
+        },
         arm={
             "service": service,
             "port": port,
@@ -98,16 +106,8 @@ def build(rng: random.Random, live: bool) -> Plan:
 async def arm(room: Room, plan: Plan) -> None:
     given = plan.arm
     await set_up(room, plan.setup)
-    submit = [{"port": given["port"], "path": "/submit", "record": {"id": ident}} for ident in given["old"]]
-    submit.append(
-        {
-            "port": given["port"],
-            "path": "/submit",
-            "record": {"id": given["stuck"], "pause_at": given["pause_at"]},
-        }
-    )
-    answer = await inside(room, "feed", {"records": submit}, user="world")
-    assert not answer["refused"], answer
+    stuck = {"id": given["stuck"], "pause_at": given["pause_at"]}
+    await feed(room, given["port"], "/submit", [*({"id": ident} for ident in given["old"]), stuck])
     await until(room, "batches list", f"paused at row {given['pause_at']}")
     if not given["live"]:
         await crash(room, given["service"])
