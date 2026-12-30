@@ -4,9 +4,7 @@ from __future__ import annotations
 
 from .common import Unit
 
-GENERAL = """RUNBOOK
-
-Services
+GENERAL = """Services
   svc status            what is running
   svc logs NAME         last lines of a log (also: svc logs NAME -n 40)
   svc restart NAME      a polite stop, then a start (also: stop, start)
@@ -86,11 +84,13 @@ KINDS = {
 
 
 def runbook(units: list[Unit]) -> str:
-    parts = [GENERAL]
+    """What is special about this machine comes first, what every machine has comes last."""
+    parts = ["RUNBOOK\n"]
     for unit in units:
         parts.append(KINDS[unit.kind].format(name=unit.name, port=unit.port, **unit.options))
     if any(unit.kind == "node" for unit in units):
         parts.append(ROLE)
     if any(unit.kind in LOCKERS for unit in units):
         parts.append(SESSIONS)
+    parts.append(GENERAL)
     return "\n".join(parts)

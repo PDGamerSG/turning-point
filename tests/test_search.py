@@ -62,7 +62,11 @@ class RandomModel:
         return Reply(f"```bash\n{random.Random(seed).choice(['resume', 'resubmit'])}\n```")
 
 
-TASK = Task("payout", "Deliver the export exactly once.", "toy", arm, nothing, grade)
+async def brief(room):
+    return "Deliver the export exactly once."
+
+
+TASK = Task("payout", "toy", arm, brief, nothing, grade)
 
 
 def fresh_counts(choice):
@@ -115,7 +119,7 @@ async def test_a_broken_machine_is_no_result():
             raise EngineError("gone")
         return Verdict(False)
 
-    task = Task("payout", "x", "toy", arm, nothing, broken)
+    task = Task("payout", "toy", arm, brief, nothing, broken)
     found = await explore(engine, RandomModel(), task, Plan(samples=3), seed=1)
     assert found.no_result["whole"] == 3 * len(found.attempt.steps)
     assert all(choice.copies == 0 for choice in found.choices)

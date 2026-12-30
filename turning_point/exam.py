@@ -46,7 +46,7 @@ async def sit(
                 done = await run_attempt(
                     room,
                     model,
-                    task.prompt,
+                    await task.brief(room),
                     max_steps=plan.max_steps,
                     seed=draw_seed(task.name, seed, "exam"),
                     temperature=plan.temperature,

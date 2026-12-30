@@ -35,9 +35,10 @@ class Task:
     """One problem, as this module needs it."""
 
     name: str
-    prompt: str
     image: str
     arm: Callable[[Room], Awaitable[None]]
+    brief: Callable[[Room], Awaitable[str]]
+    """What the agent is told, once the room is armed."""
     ready: Callable[[Room], Awaitable[None]]
     grade: Callable[[Room], Awaitable[Verdict]]
 
@@ -120,7 +121,7 @@ async def record(engine: Engine, model: Model, task: Task, plan: Plan, seed: int
     try:
         await task.ready(room)
         await task.arm(room)
-        talk = begin(task.prompt)
+        talk = begin(await task.brief(room))
         talks: list[Attempt] = []
         while not talk.done and len(talk.steps) < plan.max_steps:
             await room.flush()
@@ -170,7 +171,7 @@ async def play(
             talk = await run_attempt(
                 room,
                 model,
-                task.prompt,
+                "",
                 start=talk,
                 max_steps=plan.max_steps,
                 seed=seed,
