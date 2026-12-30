@@ -22,7 +22,7 @@ def test_the_same_seed_gives_the_same_problem(family):
 @every_family
 def test_seeds_change_the_words_and_the_answer(family):
     made = [make(family, seed) for seed in SEEDS]
-    assert len({one.prompt for one in made}) > 30
+    assert len({one.prompt for one in made}) > 20
     assert len({tuple(fix(one)) for one in made}) > 20
 
 

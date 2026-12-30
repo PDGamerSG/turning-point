@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Callable
 from typing import Any, NoReturn
@@ -31,7 +32,7 @@ def words(help_text: str, aliases: dict[str, str]) -> tuple[str, list[str]]:
 
 def number(rest: list[str], what: str) -> int:
     """The one number on the line, however it was written: 12, #12, --id=12."""
-    found = [digits for word in rest if (digits := "".join(filter(str.isdigit, word)))]
+    found = re.findall(r"\d+", " ".join(rest))
     if len(found) != 1:
         fail(f"give one {what}" + (f", not {len(found)}" if found else ""))
     return int(found[0])

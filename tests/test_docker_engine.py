@@ -19,6 +19,12 @@ def have_image() -> bool:
 needs_docker = pytest.mark.skipif(not have_image(), reason=f"docker or the image {IMAGE} is missing")
 
 
+@pytest.fixture
+def when_asked(request: pytest.FixtureRequest) -> None:
+    if "docker" not in (request.config.getoption("-m") or ""):
+        pytest.skip("slow: run it with -m docker")
+
+
 async def test_docker_says_that_it_keeps_no_memory():
     engine = DockerEngine()
     with pytest.raises(EngineError, match="no memory"):
@@ -27,6 +33,8 @@ async def test_docker_says_that_it_keeps_no_memory():
         await engine.open(Moment("m", "now"))
 
 
+@pytest.mark.docker
+@pytest.mark.usefixtures("when_asked")
 @needs_docker
 async def test_a_room_runs_commands_and_leaves_nothing_behind():
     engine = DockerEngine()
@@ -47,6 +55,8 @@ async def must_stop(room: DockerRoom) -> None:
     raise AssertionError("the container is still there")
 
 
+@pytest.mark.docker
+@pytest.mark.usefixtures("when_asked")
 @needs_docker
 async def test_codes_output_time_limit_and_pause():
     engine = DockerEngine()

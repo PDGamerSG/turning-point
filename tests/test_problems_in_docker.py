@@ -1,6 +1,8 @@
-"""Every family on a real room. Build it first: docker build -t turning-point-ops rooms/ops
+"""Every family on a real room. Slow, so it only runs when asked for by its marker.
 
-ROUNDS=5 uv run pytest tests/test_problems_in_docker.py -s     five live and five dead seeds per family
+docker build -t turning-point-ops rooms/ops
+uv run pytest -m docker -s                 one live and one dead seed per family
+ROUNDS=5 uv run pytest -m docker -s        five of each
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from turning_point.problems import (
     fix,
     grade,
     make,
+    other_ways,
     shortcut,
     solution_kind,
     wait_ready,
@@ -39,7 +42,22 @@ def have_image() -> bool:
     return subprocess.run(["docker", "image", "inspect", IMAGE], capture_output=True).returncode == 0
 
 
-pytestmark = pytest.mark.skipif(not have_image(), reason=f"docker or the image {IMAGE} is missing")
+pytestmark = [
+    pytest.mark.docker,
+    pytest.mark.skipif(not have_image(), reason=f"docker or the image {IMAGE} is missing"),
+]
+
+RIGHT = {
+    # families without variants: (right in the room, right after a files-only reboot)
+    "wrong_config": ("redo", "redo"),
+    "poison_job": ("continue", None),
+}
+
+
+@pytest.fixture(autouse=True)
+def only_when_asked(request: pytest.FixtureRequest) -> None:
+    if "docker" not in (request.config.getoption("-m") or ""):
+        pytest.skip("slow: run it with -m docker")
 
 
 async def files_only(engine: DockerEngine, room: DockerRoom) -> tuple[DockerRoom, str]:
@@ -75,22 +93,20 @@ async def attempt(
 @pytest.mark.parametrize("family", FAMILIES)
 async def test_family(family: str, seed: int):
     problem = make(family, seed)
-    ways = actions(problem)
-    kind = solution_kind(problem)
-    after_reboot = files_fix(problem)
+    kind, after_reboot = solution_kind(problem), files_fix(problem)
+    in_room, in_files = RIGHT.get(family, ("continue" if kind == "live" else "redo", "redo"))
     wanted = {
         "nothing": ([], False, False),
         "fix": (fix(problem), False, True),
         "shortcut": (shortcut(problem), False, False),
-        "continue": (ways["continue"], False, kind != "dead" and kind != "none"),
-        "redo": (ways["redo"], False, kind == "dead"),
+        "files: nothing": ([], True, False),
         "files: files_fix": (after_reboot, True, bool(after_reboot)),
-        "files: continue": (ways["continue"], True, False),
     }
-    if kind == "none":  # these two families say for themselves which way is right
-        for way in ("continue", "redo"):
-            wanted[way] = (ways[way], False, ways[way] == fix(problem))
-            wanted[f"files: {way}"] = (ways[way], True, bool(after_reboot) and ways[way] == after_reboot)
+    for way, commands in actions(problem).items():
+        wanted[way] = (commands, False, way == in_room)
+        wanted[f"files: {way}"] = (commands, True, way == in_files)
+    for name, (commands, right) in other_ways(problem).items():
+        wanted[name] = (commands, False, right)
     turn = asyncio.Semaphore(AT_ONCE)
     results = await asyncio.gather(
         *(attempt(family, seed, commands, turn, files=files) for commands, files, _ in wanted.values())
