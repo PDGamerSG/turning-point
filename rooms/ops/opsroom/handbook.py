@@ -73,9 +73,9 @@ KINDS = {
     "line": """{name}
   Does one job at a time, in order, and hands each result to {to}. Jobs wait in memory.
   A job that fails is tried again until it works.
-  jobs list             the line, and what is wrong with the first job
-  jobs show ID          what is in a job
-  jobs set-aside ID     take one job out of the line and keep it for later
+  queue list             the line, and what is wrong with the first job
+  queue show ID          what is in a job
+  queue set-aside ID     take one job out of the line and keep it for later
 """,
     "node": """{name}
   One of the nodes that can hold the role. The holder collects work and gives it to {to} at the next pickup.
