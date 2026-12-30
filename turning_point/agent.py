@@ -131,7 +131,7 @@ async def run_attempt(
     `start` itself is not changed. The room stands still while the model thinks.
     """
     attempt = start.copy() if start else begin(problem_prompt)
-    while not attempt.done and len(attempt.steps) < max_steps:
+    while not attempt.done and len(attempt.steps) < max_steps and not stuck(attempt):
         await room.hold()
         try:
             action = await next_action(
@@ -143,6 +143,12 @@ async def run_attempt(
         if on_step and await on_step(attempt) is False:
             break
     return attempt
+
+
+def stuck(attempt: Attempt, times: int = 3) -> bool:
+    """Small models can repeat one command for ever. After the third time in a row nothing new will come."""
+    last = [step.action.command or step.action.text for step in attempt.steps[-times:]]
+    return len(last) == times and len(set(last)) == 1
 
 
 def _shown(result: Result) -> str:

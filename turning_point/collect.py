@@ -87,10 +87,18 @@ async def main() -> None:
     ask = job_options(__doc__.splitlines()[0])
     ask.add_argument("--samples", type=int, default=Plan.samples)
     ask.add_argument("--fresh", type=int, default=Plan.fresh)
+    ask.add_argument("--moments", type=int, nargs="*", help="steps to try other actions at; default: all")
+    ask.add_argument("--follow", type=int, help="steps the model may take in a copy after the tried action")
     given = ask.parse_args()
     if given.seeds.stop > EXAM_SEEDS:
         ask.error(f"seeds from {EXAM_SEEDS} up are kept for the exam")
-    plan = Plan(samples=given.samples, fresh=given.fresh, max_steps=given.max_steps)
+    plan = Plan(
+        samples=given.samples,
+        fresh=given.fresh,
+        max_steps=given.max_steps,
+        moments=tuple(given.moments) if given.moments else None,
+        follow=given.follow,
+    )
 
     async with job(given) as (engine, model, tasks, notes, late):
         for one, group, seed in tasks:

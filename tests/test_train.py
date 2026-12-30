@@ -13,8 +13,8 @@ from tokenizers import Tokenizer, decoders, models, pre_tokenizers
 from transformers import PreTrainedTokenizerFast, Qwen2Config, Qwen2ForCausalLM
 
 from turning_point.agent import begin
-from turning_point.dataset import Count, Example
-from turning_point.train import Settings, _pace, _plan, _update, _with_lora, encode, train
+from turning_point.dataset import Count, Example, write_jsonl
+from turning_point.train import Settings, _pace, _plan, _update, _with_lora, encode, main, train
 
 TEMPLATE = (
     "{% for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{% endfor %}"
@@ -112,6 +112,69 @@ def test_saving_memory_does_not_change_the_result(base, tmp_path):
     plain = train(examples, base, tmp_path / "plain", settings, device="cpu")
     saving = train(examples, base, tmp_path / "saving", settings, device="cpu", save_memory=True)
     assert saving["losses"] == pytest.approx(plain["losses"], abs=1e-3)
+
+
+def test_an_interrupted_run_goes_on_and_ends_the_same(base, tmp_path, monkeypatch):
+    settings = Settings(rank=4, alpha=8, learning_rate=0.01, epochs=4, batch=2)
+    examples = [example(i, f"svc show {i}") for i in range(4)]
+    whole = train(examples, base, tmp_path / "whole", settings, device="cpu")
+
+    calls = 0
+
+    def power_cut(*args):
+        nonlocal calls
+        calls += 1
+        if calls == 6:
+            raise KeyboardInterrupt
+        return _update(*args)
+
+    monkeypatch.setattr("turning_point.train._update", power_cut)
+    with pytest.raises(KeyboardInterrupt):
+        train(examples, base, tmp_path / "cut", settings, device="cpu", save_every=2)
+    assert not (tmp_path / "cut/report.json").exists()
+    resumed = train(examples, base, tmp_path / "cut", settings, device="cpu", save_every=2)
+    assert calls == 6 + 4  # updates 5 to 8; the save was after update 4
+    assert resumed["losses"] == whole["losses"]
+    one, two = ((tmp_path / name / "adapter.gguf").read_bytes() for name in ("whole", "cut"))
+    assert one == two
+    assert not (tmp_path / "cut/checkpoint.pt").exists()
+
+    assert train(examples, base, tmp_path / "cut", settings, device="cpu") == resumed
+    assert calls == 10  # a finished run is not done again
+
+
+def test_saved_progress_of_other_examples_is_not_used(base, tmp_path, capsys):
+    settings = Settings(rank=4, alpha=8, epochs=1, batch=1)
+    train([example(1, "ls"), example(2, "ls")], base, tmp_path, settings, device="cpu", save_every=1)
+    torch.save(
+        {"run": "other", "weights": {}, "optimizer": {}, "progress": ([1.0], 1, 1.0)},
+        tmp_path / "checkpoint.pt",
+    )
+    report = train([example(3, "ls"), example(4, "ls")], base, tmp_path, settings, device="cpu")
+    assert len(report["losses"]) == 2
+    assert "from another run" in capsys.readouterr().out
+
+
+def test_the_command_trains_the_arms_one_after_another(base, tmp_path, monkeypatch):
+    files = [tmp_path / f"{arm}.jsonl" for arm in ("whole", "files")]
+    for number, file in enumerate(files):
+        write_jsonl(file, [example(number, "ls")])
+    words = [
+        "--examples",
+        *map(str, files),
+        "--base",
+        base,
+        "--out",
+        str(tmp_path / "out"),
+        "--device",
+        "cpu",
+    ]
+    monkeypatch.setattr("sys.argv", ["train", *words])
+    main()
+    assert all((tmp_path / "out" / arm / "adapter.gguf").is_file() for arm in ("whole", "files"))
+    files[1].write_text("")
+    with pytest.raises(SystemExit):
+        main()
 
 
 def test_long_examples_are_counted_not_cut(base, tmp_path):

@@ -6,7 +6,9 @@ on:
       model-url: { description: GGUF file of the student, required: true }
       seeds: { description: "first:last+1", default: "0:4" }
       shards: { description: JSON list of shard numbers, default: "[0,1,2,3]" }
-      samples: { description: actions tried per moment, default: "4" }
+      samples: { description: actions drawn from the student per moment, default: "3" }
+      moments: { description: steps to try other actions at, default: "1 2" }
+      follow: { description: steps the student may take after the tried action, default: "4" }
       fresh: { description: fresh copies per checked action, default: "4" }
       minutes: { description: start no new problem after this long, default: "60" }
 jobs:
@@ -26,7 +28,7 @@ jobs:
         run: >
           uv run python -m turning_point.collect --model models/student.gguf
           --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-          --samples ${{ inputs.samples }} --fresh ${{ inputs.fresh }} --minutes ${{ inputs.minutes }}
+          --samples ${{ inputs.samples }} --moments ${{ inputs.moments }} --follow ${{ inputs.follow }} --fresh ${{ inputs.fresh }} --minutes ${{ inputs.minutes }}
           --out runs/practice
       - uses: actions/upload-artifact@v4
         if: always()
