@@ -43,12 +43,13 @@ A solution takes 2 to 5 commands. Names, numbers and symptoms change with the se
 | `poison_job` | Jobs waiting behind a bad one | Nothing left to save: no lesson at all | practice, exam |
 | `wrong_config` | None; the fault is in a file | The same: both kinds of copy must agree | practice, exam |
 | `leader_lease` | Whether the present leader is alive | A dead leader: forcing the takeover looks right | exam only |
+| `sign_off` | Whether a mailing still waits for its sign-off | Nobody waiting: launching it again looks right | exam only |
 
 `wrong_config` is there to catch us out: its service reads the file again for every request, so memory never matters and whole copies must show no advantage.
 
-Neither rival command alone is right in both versions of a problem. Longer recipes can be: for example, stop the old leader politely and then force the takeover, or stop a blocked import, end the forgotten session and run the import again. Careful operators do such things, so they count as passes. We therefore also report how often an agent looked before it acted, and whether its first move was the right one.
+Neither rival command alone is right in both versions of a problem. Longer recipes can be: for example, stop the old leader politely and then force the takeover, or stop a blocked import, end the forgotten session and run the import again. Careful operators do such things, so they count as passes. None of the ten recipes we tried wins both versions of `sign_off`. We therefore also report how often an agent looked before it acted, and whether its first move was the right one.
 
-A family is accepted when, for 5 different seeds, the known-correct fix passes, doing nothing fails, and the rival action fails. The records at risk are written to a journal the agent cannot change, and the grader compares that journal with the real end state.
+A family is accepted when, for 5 different seeds, the known-correct fix passes, doing nothing fails, and the rival action fails. Setting up checks that the services accepted every record on the problem's list. The grader compares the end state with that list, and reads what arrived outside from the partner's own journal, which the agent cannot change. Ten ways to cheat are part of the tests, and all must fail.
 
 ## Method
 
