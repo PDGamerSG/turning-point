@@ -20,7 +20,7 @@ mkdir -p models
 uvx --from huggingface_hub hf download "$REPO" --revision "$REVISION" --local-dir "$WEIGHTS"
 if [ ! -f "$SMALL" ]; then
   [ -d models/llama.cpp ] || git clone -q --depth 1 --branch "$CONVERTER" https://github.com/ggml-org/llama.cpp models/llama.cpp
-  uv run --group train python models/llama.cpp/convert_hf_to_gguf.py "$WEIGHTS" --outtype f16 --outfile "$FULL"
+  uv run --group train --with sentencepiece python models/llama.cpp/convert_hf_to_gguf.py "$WEIGHTS" --outtype f16 --outfile "$FULL"
   llama-quantize "$FULL" "$SMALL" Q4_K_M
   rm "$FULL"
 fi
