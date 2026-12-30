@@ -121,7 +121,14 @@ async def main() -> int:
     finally:
         await engine.close()
     print(json.dumps(asdict(findings(tables))))
-    return 0 if tables and all(one.complete and not one.audit.get("different") for one in tables) else 1
+    return (
+        0
+        if tables
+        and all(
+            one.complete and not (one.audit.get("different") or one.audit.get("repaired")) for one in tables
+        )
+        else 1
+    )
 
 
 if __name__ == "__main__":

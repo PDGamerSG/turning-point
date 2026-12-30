@@ -64,7 +64,7 @@ class Position:
     wins_in: int | None = None
     """Fewest commands to a position that passes."""
     proven_lost: bool = False
-    """No sequence of the commands wins, and nothing on the way was left untried."""
+    """No sequence of the commands wins. Every way ends in a position that is beyond repair."""
 
 
 @dataclass
@@ -156,6 +156,8 @@ class Solver:
                 line = sorted({new for some in found for new in some})
             work_backwards(self.table.positions)
             await self._audit(audits, random.Random(seed))
+            if audits:
+                await self._check_lost()
             return self.table
         finally:
             await asyncio.gather(*(self.engine.drop(one) for one in self.moments.values()))
@@ -308,6 +310,32 @@ class Solver:
                     report["different"] += got != wanted
         self.table.audit = report
 
+    async def _check_lost(self) -> None:
+        """Is lost really lost? `beyond_repair` is a rule we wrote, so make every move from every lost position.
+
+        The rule must still hold for each result. By induction no sequence of these commands then repairs it.
+        """
+        lost = [one for one in self.table.positions if one.lost_because and one.id in self.moments]
+        report = {"lost_checked": len(lost), "moves_from_lost": 0, "repaired": 0}
+
+        async def still_lost(at: int, move: str) -> bool | None:
+            try:
+                room = await self._open(self.moments[at], move)
+                try:
+                    return self.incident.beyond_repair(await self.incident.state(room)) is not None
+                finally:
+                    await room.close()
+            except EngineError as error:
+                log.warning("%s: lost position %d, %s: %s", self.incident.name, at, move, error)
+                return None
+
+        jobs = [(one.id, move) for one in lost for move in self.table.moves]
+        for answer in await asyncio.gather(*(still_lost(*job) for job in jobs)):
+            report["moves_from_lost"] += answer is not None
+            report["repaired"] += answer is False
+        report["repaired"] += sum(bool(one.passes) for one in lost)
+        self.table.audit |= report
+
     async def _peek(self, moment: Moment, move: str) -> int | None:
         room = await self._open(moment, move)
         try:
@@ -318,21 +346,26 @@ class Solver:
 
 @dataclass
 class Findings:
-    """What files-only copies would have made of the positions where a decision is still to be taken."""
+    """What files-only copies would have made of the positions where a command is still needed."""
 
     positions: int = 0
     won: int = 0
-    proven_lost: int = 0
+    lost: int = 0
     decisions: int = 0
     """Positions reached without a power cut that can be won, but not by stopping now."""
     files_right: int = 0
+    """All they call best is among the best."""
+    files_detour: int = 0
+    """The win stays possible, but takes more commands than it had to."""
+    extra_commands: int = 0
     files_split: int = 0
     """Some of the commands they call best win, others lose."""
     files_wrong: int = 0
     """Every command they call best throws the win away."""
     files_silent: int = 0
+    """They see no way to win where there is one."""
     files_say_stop: int = 0
-    """They show a problem that is already solved, where in truth it is not."""
+    """They show the problem as solved. Often only because a reboot starts a stopped service again."""
 
 
 def findings(tables: Iterable[Table]) -> Findings:
@@ -343,7 +376,7 @@ def findings(tables: Iterable[Table]) -> Findings:
                 continue
             out.positions += 1
             out.won += one.wins_in is not None
-            out.proven_lost += one.proven_lost
+            out.lost += one.proven_lost
             if one.wins_in in (None, 0) or one.after_cut is None:
                 continue
             out.decisions += 1
@@ -354,8 +387,15 @@ def findings(tables: Iterable[Table]) -> Findings:
             if not believed:
                 out.files_silent += 1
                 continue
-            right = sum(move in good for move in believed)
-            out.files_right += right == len(believed)
-            out.files_wrong += right == 0
-            out.files_split += 0 < right < len(believed)
+            keeps = [move for move in believed if move in good]
+            if not keeps:
+                out.files_wrong += 1
+            elif len(keeps) < len(believed):
+                out.files_split += 1
+            else:
+                # Judge them by the worst of the commands they call equally good.
+                extra = max(good[move] for move in keeps) + 1 - one.wins_in
+                out.files_right += extra == 0
+                out.files_detour += extra > 0
+                out.extra_commands += extra
     return out

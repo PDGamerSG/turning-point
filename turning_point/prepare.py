@@ -121,6 +121,8 @@ def prepare(folders: Iterable[Path]) -> tuple[dict[str, list[Example]], dict]:
         "merges_audited": sum(table.audit.get("merges_checked", 0) for table in tables.values()),
         "moves_compared": sum(table.audit.get("moves_compared", 0) for table in tables.values()),
         "moves_different": sum(table.audit.get("different", 0) for table in tables.values()),
+        "moves_from_lost": sum(table.audit.get("moves_from_lost", 0) for table in tables.values()),
+        "lost_but_repaired": sum(table.audit.get("repaired", 0) for table in tables.values()),
         "attempts": len({(family, seed, attempt) for family, seed, attempt, *_ in looked}),
         "turns": asdict(tally((table, turn, one) for *_, table, turn, one in looked)),
         "examples": {arm: len(rows) for arm, rows in sets.items()},

@@ -6,7 +6,7 @@ import pytest
 
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
-from turning_point.solve import Incident, Solver, Table, findings
+from turning_point.solve import Incident, Position, Solver, Table, findings, work_backwards
 
 MOVES = ["resume", "resubmit", "kill"]
 
@@ -93,6 +93,30 @@ async def test_a_power_cut_turns_the_best_move_into_a_losing_one():
     assert "resubmit" not in table.good(0)
     seen = findings([table])
     assert (seen.decisions, seen.files_wrong, seen.files_right) == (2, 1, 1)
+
+
+async def test_advice_that_only_costs_time_is_a_detour_not_right():
+    """Files-only copies say `resubmit`. While the work is alive that only fills a line one has to clear."""
+    places = [Position(n, {"at": n}, 0) for n in range(5)]
+    start, solved, longer, cut, almost = places
+    solved.passes = True
+    start.after, start.after_cut = {"resume": 1, "resubmit": 2}, 3
+    longer.after, almost.after = {"clear": 4}, {"resume": 1}
+    cut.after = {"resubmit": 1}
+    longer.after_cut = almost.after_cut = 1
+    work_backwards(places)
+    seen = findings([Table("toy", ["resume", "resubmit", "clear"], places)])
+    assert (seen.files_right, seen.files_detour, seen.extra_commands) == (0, 1, 2)
+
+
+async def test_a_rule_that_gives_up_too_early_is_caught():
+    table = await Solver(
+        FakeEngine(boot, shell),
+        incident(beyond_repair=lambda state: "gone" if state["work"] == "none" else None),
+    ).solve(audits=1)
+    assert table.audit["repaired"] > 0
+    honest = await Solver(FakeEngine(boot, shell), incident()).solve(audits=1)
+    assert honest.audit["repaired"] == 0 and honest.audit["moves_from_lost"] > 0
 
 
 async def test_a_table_survives_being_written_down():
