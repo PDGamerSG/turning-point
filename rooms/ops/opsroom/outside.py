@@ -43,7 +43,9 @@ class Outside(Service):
     def received(self, given: dict[str, Any]) -> Answer:
         with self.changed:
             count = Counter(line["id"] for line in self.seen)
-        return 200, {"what": self.unit.options.get("what", "thing"), "count": sorted(count.items())}
+        options = self.unit.options
+        numbered = options.get("numbered", False)
+        return 200, {"what": options["what"], "numbered": numbered, "count": sorted(count.items())}
 
 
 if __name__ == "__main__":
