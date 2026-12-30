@@ -24,7 +24,7 @@ The server does not look. By default [`client_connection_check_interval`](https:
 
 ## Prediction and result
 
-[`PREDICTION.md`](PREDICTION.md) was committed before anything was built. In Docker every line of it came true, the uncertain one included: the deletion does finish and commit without its client. The solver on Virtax has not run yet.
+[`PREDICTION.md`](PREDICTION.md) was committed before anything was built. In Docker every line of it came true, the uncertain one included: the deletion does finish and commit without its client. [On Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954) all 14 verdicts came out as predicted. After `commit prepared` on the live machine no sequence of the listed commands wins any more.
 
 | First command | Live | Dead |
 |---|---|---|

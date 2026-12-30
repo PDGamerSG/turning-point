@@ -21,7 +21,7 @@ This incident is here because we expect **no danger from a copy of the disk alon
 | delete the report | **the report is lost**, and the file is as full as before |
 | start with an empty data directory | **everything is lost** |
 
-A power cut (`docker kill`, then `docker start`) changed nothing in any of the 13 positions that we know of. `tests/test_incidents.py` holds them all, and 14 ways through them. The solver on Virtax has not run yet.
+A power cut (`docker kill`, then `docker start`) changed nothing in any of the 13 positions that we know of. `tests/test_incidents.py` holds them all, and 14 ways through them. [On Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765) the solver found the same 13 positions with 195 machines, and 13 of 13 power cuts changed nothing. In 0 positions does the advice of a copy of the disk differ.
 
 **Two things were not as predicted, and we changed the incident, not the prediction:**
 

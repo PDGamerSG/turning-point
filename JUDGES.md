@@ -20,7 +20,7 @@ uv run pytest -q                                                                
 
 The tests should end with about 250 passed and 87 skipped: 85 of the skipped ones need Docker and the practice room's image, one needs Virtax's client, and one the training packages.
 
-These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves all incidents in stock PostgreSQL, etcd and Graphile Worker (the last one needs up to an hour).
+These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves all incidents in stock PostgreSQL, etcd and Graphile Worker (the last one needs about 35 minutes).
 
 Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
 
@@ -39,5 +39,5 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 
 - We arranged all incidents. PostgreSQL, Graphile Worker and etcd in them are stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
 - "Lost" holds for the listed commands and for what we record of a machine. The audits are samples.
-- Files-only advice never lost where no unfinished work was in memory, over 388 positions of our own incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). It is right when the work is already dead, and when the fault is in a file.
+- Files-only advice never lost where no unfinished work was in memory, over 401 positions of our own incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). It is right when the work is already dead, and when the fault is in a file.
 - Whether a model learns something worse from copies without memory is **not answered yet**. Training is running. [The exam](docs/exam-plan.md) and [what each outcome would mean](docs/exam-result.md) were fixed before any score was opened. If it is not completed in time, the README will say so.

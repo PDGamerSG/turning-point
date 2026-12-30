@@ -20,7 +20,7 @@ The right command on the dead machine leads to exactly the state in which the li
 
 ## Prediction and result
 
-[`PREDICTION.md`](PREDICTION.md) was committed before anything was built. In Docker, every line of it came true: each command, live and dead, and 17 longer ways, some through a power cut (`docker kill`, then `docker start`: the disk stays, the memory is gone). `tests/test_incidents.py` holds them all. Docker cannot copy a running machine, so "no sequence wins any more" was tried there only for a few sequences. The solver on Virtax has to try all of them, and has not run yet.
+[`PREDICTION.md`](PREDICTION.md) was committed before anything was built. In Docker, every line of it came true: each command, live and dead, and 17 longer ways, some through a power cut (`docker kill`, then `docker start`: the disk stays, the memory is gone). `tests/test_incidents.py` holds them all. Docker cannot copy a running machine, so "no sequence wins any more" was tried there only for a few sequences. The solver on Virtax tried all of them: 30 positions for each machine, 366 and 367 machines, no difference in the audits, and every verdict as predicted ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52856367054)). After force-unlocking on the live machine, no sequence of the listed commands wins any more.
 
 | First command | Live | Dead |
 |---|---|---|
