@@ -1,0 +1,47 @@
+# One button, no keys: solve one kind of incident twice, once with the work still alive in memory and once with
+# it already dead. Then open the start again as a real machine and run what each kind of copy recommends.
+name: try
+on:
+  workflow_dispatch:
+concurrency:
+  group: try-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  try:
+    name: the work is ${{ matrix.work }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { work: still alive, seed: 1 }
+          - { work: already dead, seed: 0 }
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    env:
+      TABLE: runs/try/export_job-${{ matrix.seed }}.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - name: Build the room
+        run: ./scripts/room-image.sh
+      - name: Install Virtax
+        run: ./scripts/install-virtax.sh
+      - name: Solve the incident and print the map
+        run: >
+          uv run python -m turning_point.play --family export_job --seed ${{ matrix.seed }}
+          --out runs/try --summary "$GITHUB_STEP_SUMMARY"
+      - name: Open the start again, run what files-only copies recommend, then what the table recommends
+        run: >
+          uv run python -m turning_point.play --table "$TABLE" --at 0 --then @files --then @best
+          --summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: table-${{ matrix.seed }}
+          path: runs/try
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager
