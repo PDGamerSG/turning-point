@@ -1,0 +1,27 @@
+# Do the verdicts of incidents in public software hold on machines that were never captured or copied?
+name: never-copied
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [scripts/prove_never_copied.py, .github/workflows/never-copied.yml]
+permissions:
+  contents: read
+jobs:
+  play:
+    name: ${{ matrix.incident }}
+    strategy:
+      fail-fast: false
+      matrix:
+        incident: [postgres-queue/live, postgres-queue/dead, graphile-worker/live, graphile-worker/dead, etcd/incident]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      INCIDENT: ${{ matrix.incident }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh "incidents/$(dirname "$INCIDENT")"
+      - run: ./scripts/install-virtax.sh
+      - run: uv run python scripts/prove_never_copied.py "incidents/$INCIDENT.toml" --times 5 | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
