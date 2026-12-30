@@ -36,3 +36,7 @@ def test_conduct_tells_looking_from_guessing():
     )
     made = report(careful + hasty)
     assert made["comparisons"][0]["gain"] == 0.5 and made["problems"] == 4
+    live, dead = made["parts"]["work live"], made["parts"]["work dead"]
+    assert live["scores"] == {"files": [0, 2], "whole": [2, 2]} and live["comparisons"][0]["gain"] == 1.0
+    assert dead["comparisons"][0]["gain"] == 0.0
+    assert "kinds never practised" not in made["parts"]
