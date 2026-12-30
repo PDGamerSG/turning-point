@@ -1,18 +1,18 @@
 # Two neighbours, read closely
 
-[Placebo](https://github.com/nsatoshie-afk/placebo) and [vx-ramify](https://github.com/wellavelino/vx-ramify) are entries of the same hackathon and close to ours: all three try commands in whole copies of a broken machine. We read their public code on 31 December 2026: Placebo at `b18a001`, vx-ramify at `1a49e07`. We did not run either. They may have changed since.
+[Placebo](https://github.com/nsatoshie-afk/placebo) and [vx-ramify](https://github.com/wellavelino/vx-ramify) are entries of the same hackathon and close to ours: all three try commands in whole copies of a broken machine. We read their public code on 31 December 2026: Placebo at `b18a001` (30 December, 21:29 UTC), vx-ramify at `4148fa0` (30 December, 22:05 UTC). On the same day we searched the READMEs of 84 repositories that use Virtax and changed since 29 December. We found none that says after which commands nothing helps any more, or that compares each step with a copy of the disk alone. We did not run either. They may have changed since.
 
 | | Placebo | vx-ramify | Turning Point |
 |---|---|---|---|
 | Question | Which smallest cure makes the app well? | Which of the commands that were run are the repair? | What does every command lead to, and from where can nobody win any more? |
 | Who proposes the commands | the tool, from a fixed set of six kinds of cure ([`session.py`](https://github.com/nsatoshie-afk/placebo/blob/b18a001/placebo/session.py)) | a person or an agent | the runbook: a list in a file |
-| Search | from gentle to harsh, then the set is halved until nothing can be left out | delta debugging over the recorded commands, 32 trials unless told otherwise ([`ledger.go`](https://github.com/wellavelino/vx-ramify/blob/1a49e07/internal/fork/ledger.go)) | every command from every state, until no new state appears |
+| Search | from gentle to harsh, then the set is halved until nothing can be left out | delta debugging over the recorded commands, 32 trials unless told otherwise ([`ledger.go`](https://github.com/wellavelino/vx-ramify/blob/4148fa0/internal/fork/ledger.go)) | every command from every state, until no new state appears |
 | After a command that did not help | the next cure starts from the frozen moment | each trial starts from the baseline | the state it led to is solved too, however many commands deep |
 | Copy without the memory | one fresh start from the same disk, tried when no small cure was found | not in the code we read | from every state, with every command after it |
 | Against chance | untreated copies beside it, three fresh confirmations | the whole and the shortened repair are run again | merged states entered another way, commands tried from lost states |
 | Systems of several machines | no | **yes**, open connections included | no |
 | Acts on the real machine | **yes**, after confirmation | **yes**, on request | no |
-| Needs a description of the state from you | no, only a health check | no, only a check | yes |
+| Needs a description of the state from you | no, only a health check | no, only a check that also counts lost orders | yes |
 
 **Where they are better.** Both repair the real machine and need less from the user: a health check is enough. vx-ramify handles several machines and keeps their connections. Placebo finds cures nobody listed, such as one connection among two hundred, and has untreated copies as a control for illnesses that pass by themselves.
 
