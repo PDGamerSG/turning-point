@@ -54,7 +54,7 @@ A family is accepted when, for 5 different seeds, the known-correct fix passes, 
 ## Method
 
 1. Record one attempt by the student model. Before every step: flush files, hold the machine still, save.
-2. At every saved moment, draw several next actions from the student. Play each to its end in its own copy and grade it.
+2. At a few saved moments, try several next actions: some drawn from the student, and the next command of each rival way. The rival commands are the same whether the work is alive or dead, and are offered only once the student has looked and has seen every number they contain. We never tell the search which is right: each action is played on in its own copy, by the student, and graded.
 3. Check the best action in either kind of copy, and the one really taken, on fresh copies of both kinds that were not used for choosing.
 4. Keep the next action, and only that, when the fresh copies confirm it.
 5. Fine-tune a LoRA adapter on those actions. Only the action's own tokens count in the loss.
@@ -76,7 +76,7 @@ The step a failed attempt was lost at is named only when the counts carry it, wi
 
 ## Rules
 
-- No output of a commercial model is used as training data. The student makes its own attempts.
+- No output of a commercial model is used as training data. The student makes its own attempts, and the offered commands come from the problems themselves. The `outcome` arm gets no such offers; it learns from the student's own passes only.
 - A machine or model error is "no result", never "the agent failed". It is counted and reported.
 - The next action is decided before its copy exists, so a copy does not run on while a model thinks.
 - A copy repeats random numbers that programs generate themselves (Virtax gives the kernel new ones). Attempts differ through the model's sampling.
