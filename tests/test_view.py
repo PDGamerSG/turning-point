@@ -53,3 +53,14 @@ def test_every_loss_has_unfinished_work_in_memory():
     losing = {case for case, count in cases.items() if count.get("loses") or count.get("partly loses")}
     assert losing == {"unfinished work in memory"}
     assert set(cases["neither"]) == {"right"}
+
+
+def test_the_ways_for_machines_that_were_never_copied():
+    from prove_never_copied import ways
+
+    from turning_point.play import load
+
+    found = ways(load(ROOT / "results" / "incidents" / "postgres-queue-live.json"))
+    assert found["the table's way"][1] and "commit prepared" in found["the table's way"][0][-1]
+    (way, solved) = found["the disk copy's way 1"]
+    assert len(way) == 1 and "commit prepared" in way[0] and not solved

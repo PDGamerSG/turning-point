@@ -14,6 +14,7 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and is s
 |---|---|---|
 | a whole copy: memory, processes and disk | **0 of 436 orders are left**, and no listed command brings them back | **solves it** |
 | a copy of the disk alone | **solves it** | **solves it** |
+| machines that were never copied | **0 of 436 orders are left**, [5 of 5](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) | **solves it**, 5 of 5 |
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk recommends exactly the command that sets it free. [Solved on real Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md), and [what we expected, committed before anything was built](incidents/postgres-queue/PREDICTION.md).
 
@@ -27,7 +28,9 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk r
 | [Graphile Worker, a locked job](incidents/graphile-worker/README.md) | force-unlock the worker, the documented command for a dead one | **the partner gets the order twice** | yes |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** | the advice yes, two details no |
 
-These are mistakes of an operator, not faults of the software. In both losing incidents the control with dead work turns out right on both kinds of copy. A look at the list of sessions shows the waiting delete, a backup would restore the orders, and a partner that recognises a repeated order would not pay twice. The scripts and the checks around the software are ours.
+All of it holds without any copying too: we armed fresh machines on Virtax, took no point of them, and gave each once what the table or the copy of the disk says. [55 of 55](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) ended as the solved tables predict.
+
+These are mistakes of an operator, not faults of the software. PostgreSQL here has prepared transactions switched on (they are off by default), and `client_connection_check_interval` at its default of 0, so the server does not notice the closed terminal. Set to `1s`, the harm is gone. In both losing incidents the control with dead work turns out right on both kinds of copy. A look at the list of sessions shows the waiting delete, a backup would restore the orders, and a partner that recognises a repeated order would not pay twice. The scripts and the checks around the software are ours.
 
 **What "proven lost" means here.** None of the listed commands, in any order and number, leads to a machine that passes. It holds for those commands, for positions that we did not leave open, and for machines at rest: we wait until nothing goes on by itself, and a machine that would heal later is not seen. It also rests on our description of the state and on our rules for what is beyond repair. Both are tested on real machines, not proven.
 
