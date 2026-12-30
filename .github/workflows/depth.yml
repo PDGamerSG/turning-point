@@ -1,5 +1,5 @@
 # What a search tree of live machines costs, how much noise is in it, and whose memory decides.
-# The three parts run one after another, three jobs at a time.
+# The parts run one after another, three jobs at a time. A push only measures the cost; ask for the others by hand.
 name: depth
 on:
   workflow_dispatch:
@@ -9,13 +9,15 @@ on:
       seeds: { description: "blame: first:last+1", default: "0:4" }
   push:
     branches: [feat/depth]
-    paths: ["scripts/tree.py", "scripts/blame.py", "turning_point/blame.py", ".github/workflows/depth.yml"]
+    paths: ["scripts/tree.py", ".github/workflows/depth.yml"]
+permissions:
+  contents: read
 concurrency:
   group: depth-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   cost:
-    if: contains(fromJSON('["cost", "all"]'), inputs.part || 'all')
+    if: contains(fromJSON('["cost", "all"]'), inputs.part || 'cost')
     name: cost, ${{ matrix.label }}
     strategy:
       fail-fast: false
@@ -41,7 +43,9 @@ jobs:
           grep -A6 '^\[cluster.worker\]' cluster.toml
           ./virtax-install-linux-x86_64 up cluster.toml
       - run: df -h / && sudo ls -lsh /var/lib/virtax/
-      - run: uv run python scripts/tree.py --out runs/depth cost --label ${{ matrix.label }} --depths 1 4 8 16 32 48 72
+      - run: >
+          uv run python scripts/tree.py --out runs/depth cost --label ${{ matrix.label }}
+          --depths 1 4 8 16 32 48 72
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -50,12 +54,11 @@ jobs:
       - name: Virtax logs
         if: always()
         run: |
-          grep -m1 'model name' /proc/cpuinfo
           sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) |merged into one|put away' | tail -n 80 || true
           sudo dmesg | grep -iE 'kvm|oom' | tail -n 20 || true
   noise:
     needs: cost
-    if: ${{ !cancelled() && contains(fromJSON('["noise", "all"]'), inputs.part || 'all') }}
+    if: ${{ !cancelled() && contains(fromJSON('["noise", "all"]'), inputs.part || 'cost') }}
     name: noise, ${{ matrix.family }}
     strategy:
       fail-fast: false
@@ -63,15 +66,18 @@ jobs:
         family: [export_job leader_lease, unsent_buffer sign_off, held_lock poison_job wrong_config]
     runs-on: ubuntu-26.04
     timeout-minutes: 120
+    env:
+      FAMILIES: ${{ matrix.family }}
+      COPIES: ${{ inputs.copies || '60' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --extra virtax
       - run: ./scripts/room-image.sh
       - run: ./scripts/install-virtax.sh
-      - run: >
-          uv run python scripts/tree.py --out runs/depth noise --families ${{ matrix.family }}
-          --copies ${{ inputs.copies || '60' }}
+      - run: |
+          read -ra families <<< "$FAMILIES"
+          uv run python scripts/tree.py --out runs/depth noise --families "${families[@]}" --copies "$COPIES"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -80,11 +86,10 @@ jobs:
       - name: Virtax logs
         if: always()
         run: |
-          grep -m1 'model name' /proc/cpuinfo
           sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) ' | tail -n 80 || true
   blame:
     needs: [cost, noise]
-    if: ${{ !cancelled() && contains(fromJSON('["blame", "all"]'), inputs.part || 'all') }}
+    if: ${{ !cancelled() && contains(fromJSON('["blame", "all"]'), inputs.part || 'cost') }}
     name: blame, ${{ matrix.family }}
     strategy:
       fail-fast: false
@@ -92,13 +97,18 @@ jobs:
         family: [export_job leader_lease, unsent_buffer sign_off, held_lock poison_job wrong_config]
     runs-on: ubuntu-26.04
     timeout-minutes: 180
+    env:
+      FAMILIES: ${{ matrix.family }}
+      SEEDS: ${{ inputs.seeds || '0:4' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --extra virtax
       - run: ./scripts/room-image.sh
       - run: ./scripts/install-virtax.sh
-      - run: uv run python scripts/blame.py --families ${{ matrix.family }} --seeds ${{ inputs.seeds || '0:4' }} --out runs/blame
+      - run: |
+          read -ra families <<< "$FAMILIES"
+          uv run python scripts/blame.py --families "${families[@]}" --seeds "$SEEDS" --out runs/blame
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -107,5 +117,4 @@ jobs:
       - name: Virtax logs
         if: always()
         run: |
-          grep -m1 'model name' /proc/cpuinfo
           sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) ' | tail -n 80 || true

@@ -618,7 +618,7 @@ async def outcome(engine: Engine, one: Incident, moment: Moment, move: str) -> S
             if move == CUT:
                 await one.ready(room)
             elif move != NOTHING:
-                await room.run(move)
+                await room.run(move, user=one.user, timeout=one.move_seconds)
             return await one.state(room)
         finally:
             await room.close()
