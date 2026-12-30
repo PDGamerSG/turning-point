@@ -1,0 +1,212 @@
+"""The agent loop: every turn the model gives one shell command, or says it is done."""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass, field
+from typing import Literal
+
+from turning_point.engine import Result, Room, shorten
+from turning_point.model import Message, Model
+
+SYSTEM = """\
+You operate a live Linux machine to solve a problem. You are the user `ops`.
+
+Every answer is exactly one shell command in a bash block and nothing else:
+
+```bash
+ls -la /srv
+```
+
+You then see its exit code and output, and give the next command. Each command runs in a new shell, \
+so `cd` does not last. Commands must finish by themselves: no editors, pagers or prompts.
+
+Look before you change anything. When the problem is solved and you have checked it, answer only:
+
+DONE"""
+
+SEEN_OUTPUT = 2000
+"""Characters of a command's output the model gets to see. Long conversations are slow on a CPU."""
+
+
+@dataclass(frozen=True)
+class Action:
+    """One decision. `text` is its tidy form: it goes into the conversation and into training data."""
+
+    kind: Literal["run", "done", "invalid"]
+    text: str
+    command: str = ""
+    error: str = ""
+
+
+@dataclass(frozen=True)
+class Step:
+    """One finished turn. `code` and `output` are None when no command ran."""
+
+    action: Action
+    code: int | None = None
+    output: str | None = None
+
+
+@dataclass
+class Attempt:
+    """A conversation so far. It is plain data: save it, load it, continue it later."""
+
+    messages: list[Message]
+    steps: list[Step] = field(default_factory=list)
+    done: bool = False
+
+    def copy(self) -> Attempt:
+        return Attempt([dict(message) for message in self.messages], list(self.steps), self.done)
+
+    def to_dict(self) -> dict:
+        steps = [{**vars(step), "action": vars(step.action)} for step in self.steps]
+        return {"messages": self.messages, "steps": steps, "done": self.done}
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Attempt:
+        steps = [Step(**{**step, "action": Action(**step["action"])}) for step in data["steps"]]
+        return cls([dict(message) for message in data["messages"]], steps, data["done"])
+
+
+OnStep = Callable[[Attempt], Awaitable[bool | None]]
+"""Called after every step, for example to save the machine. Return False to stop the attempt here."""
+
+
+def begin(problem_prompt: str) -> Attempt:
+    return Attempt([{"role": "system", "content": SYSTEM}, {"role": "user", "content": problem_prompt}])
+
+
+async def next_action(
+    model: Model, messages: Sequence[Message], *, seed: int, temperature: float, max_tokens: int = 256
+) -> Action:
+    reply = await model.reply(messages, seed=seed, temperature=temperature, max_tokens=max_tokens)
+    return parse(reply.text, cut=reply.cut)
+
+
+async def take(room: Room, attempt: Attempt, action: Action, *, timeout: float = 20) -> Step:
+    """Carry out one action and add it to the attempt."""
+    if action.kind == "run":
+        result = await room.run(action.command, timeout=timeout)
+        step, answer = Step(action, result.code, result.output), _shown(result)
+    else:
+        step, answer = Step(action), action.error
+    attempt.messages.append({"role": "assistant", "content": action.text})
+    if action.kind == "done":
+        attempt.done = True
+    else:
+        attempt.messages.append({"role": "user", "content": answer})
+    attempt.steps.append(step)
+    return step
+
+
+async def run_attempt(
+    room: Room,
+    model: Model,
+    problem_prompt: str,
+    *,
+    start: Attempt | None = None,
+    max_steps: int = 10,
+    on_step: OnStep | None = None,
+    seed: int = 0,
+    temperature: float = 0.7,
+) -> Attempt:
+    """Work until the model says it is done or `max_steps` is reached, counting the steps in `start`.
+
+    `start` itself is not changed. The room stands still while the model thinks.
+    """
+    attempt = start.copy() if start else begin(problem_prompt)
+    while not attempt.done and len(attempt.steps) < max_steps:
+        await room.hold()
+        try:
+            action = await next_action(
+                model, attempt.messages, seed=seed + len(attempt.steps), temperature=temperature
+            )
+        finally:
+            await room.go()
+        await take(room, attempt, action)
+        if on_step and await on_step(attempt) is False:
+            break
+    return attempt
+
+
+def _shown(result: Result) -> str:
+    output = shorten(result.output.strip(), SEEN_OUTPUT) or "(no output)"
+    note = " (stopped by the time limit)" if result.code == 124 else ""
+    return f"exit code {result.code}{note}\n{output}"
+
+
+_THINKING = re.compile(r"<think>.*?(</think>|\Z)", re.DOTALL)
+_BLOCK = re.compile(r"```[ \t]*(?:\w*[ \t]*\n|(?:bash|sh|shell)\b)?(.*?)(?:```|\Z)", re.DOTALL)
+_JSON_COMMAND = re.compile(r'"(?:command|cmd)"\s*:\s*("(?:[^"\\]|\\.)*")', re.DOTALL)
+_DONE = re.compile(r"\W*DONE\W*", re.IGNORECASE)
+_LABEL = re.compile(r"^(?:\$ |(?:RUN|COMMAND|CMD|BASH)\s*:\s*)", re.IGNORECASE)
+_COMPOUND = re.compile(r"^(?:for|while|until|if|case|select|function|\{|\(|[\w-]+\s*\(\))(?=\W|$)|<<")
+
+
+def parse(text: str, *, cut: bool = False) -> Action:
+    """Read one action from a model's answer. Bad answers become an action too, never an exception."""
+    text = _THINKING.sub("", text).strip()
+    if _DONE.fullmatch(text):
+        return Action("done", "DONE")
+    if cut and text.count("```") < 2:
+        return _invalid(text, "Your answer was too long and was cut off.")
+    if block := _BLOCK.search(text):
+        body = block[1]
+        if _DONE.fullmatch(body):
+            return Action("done", "DONE")
+    elif found := _JSON_COMMAND.search(text):
+        body = json.loads(found[1], strict=False)
+    elif len(text.splitlines()) == 1 and _looks_like_command(text):
+        body = text
+    elif _DONE.fullmatch(text.splitlines()[-1] if text else ""):
+        return Action("done", "DONE")
+    else:
+        return _invalid(text, "No command found.")
+    command = _first_command(body)
+    if not command:
+        return _invalid(text, "The command was empty.")
+    return Action("run", f"```bash\n{command}\n```", command)
+
+
+def _invalid(text: str, problem: str) -> Action:
+    hint = "Answer with exactly one shell command in a ```bash block, or with DONE."
+    return Action("invalid", shorten(text, 300) or "(empty answer)", error=f"{problem} {hint}")
+
+
+def _looks_like_command(line: str) -> bool:
+    """A bare line is a command if it is labelled, or does not read like a sentence."""
+    if _LABEL.match(line):
+        return True
+    return bool(re.match(r"[a-z./~_][\w./~-]*(\s|$)", line)) and not re.search(r"[a-z][.!?:]$", line)
+
+
+def _first_command(block: str) -> str:
+    """The first complete command of a block, so that one step stays one decision.
+
+    Small models like to write several lines at once. The model sees the result of the first line and
+    can still give the others. Loops, functions and here-documents are kept whole.
+    """
+    rows = block.strip().splitlines()
+    while rows and (not rows[0].strip() or rows[0].lstrip().startswith("#")):
+        rows.pop(0)
+    if not rows:
+        return ""
+    rows[0] = _LABEL.sub("", rows[0].strip())
+    if _COMPOUND.search(rows[0]):
+        return "\n".join(rows).strip()
+    ends = (end for end in range(1, len(rows)) if _complete("\n".join(rows[:end])))
+    return "\n".join(rows[: next(ends, len(rows))]).strip()
+
+
+def _complete(command: str) -> bool:
+    if re.search(r"(\\|\||&&)\s*$", command):
+        return False
+    try:
+        shlex.split(command)
+    except ValueError:  # an open quote
+        return False
+    return True
