@@ -1,6 +1,10 @@
 # Turning Point
 
-Turning Point solves a live incident completely. It starts from a real machine with a fault that exists partly in memory, such as a payout that stopped halfway. It tries every command of the runbook in its own whole [Virtax](https://virtax.dev) copy, treats copies that reached the same state as one position, grades each position in a throwaway copy, and then works backwards. Every position ends up as won in N commands, proven lost, or marked open where we chose not to look further. A files-only copy, which many agent sandboxes use, is one more move in the same table: the power is cut. So the table also shows where the command that looks best in files-only copies loses on the real machine. We use the tables to teach a small open model, and to measure what it learns when the copies forget the memory.
+Turning Point solves a live incident completely. It starts from a real machine with a fault that exists partly in memory, such as a payout that stopped halfway. It tries every command of the runbook in its own whole [Virtax](https://virtax.dev) copy, treats copies that reached the same state as one position, grades each position in a throwaway copy, and then works backwards. Every position ends up as won in N commands, proven lost, or open. A files-only copy is one more move in the same table: the power is cut. So the table also shows where the command that looks best in plain copies of the disk loses on the real machine. We use the tables to teach a small open model, and to measure what it learns when the copies forget the memory.
+
+**What "proven lost" means here.** None of the listed commands, in any order and number, leads to a machine that passes. It holds for those commands, for positions that we did not leave open, and for machines at rest: we wait until nothing goes on by itself, and a machine that would heal later is not seen. It also rests on our description of the state, which we audit on samples.
+
+**What we claim.** On incidents we wrote ourselves, for agents that act on running services, choosing commands by plain copies of the disk recommends doing live work a second time. This is not a claim about agent training in general, and not about systems that stop their services politely before they save the files (see [follow-up question 2](docs/follow-up.md)).
 
 ## One incident, solved
 
@@ -42,7 +46,7 @@ export_job-1: 14 positions, 11 can be won, 3 proven lost, 0 open
 
 `-> 6` means "leads to position 6". In a files-only copy (position 5) the run is gone, so sending the file again is right there. On the machine that was copied, the same command makes the insurer book the claims twice.
 
-The table comes from [this public run](https://github.com/PDGamerSG/turning-point/actions/runs/52832863192) and is saved in [docs/example](docs/example/export_job-1.json). Reading all of it needs only [uv](https://docs.astral.sh/uv/), no Virtax:
+The table comes from [this public run](https://github.com/PDGamerSG/turning-point/actions/runs/52832863192) and is saved in [docs/example](docs/example/export_job-1.json). It was made before the solver also checked every lost position on real machines, and will be replaced. Reading all of it needs only [uv](https://docs.astral.sh/uv/), no Virtax:
 
 ```sh
 uv run python -m turning_point.play --table docs/example/export_job-1.json
@@ -62,9 +66,9 @@ uv run python -m turning_point.play --table docs/example/export_job-1.json
 
 We wrote these problems, and chose five of the six kinds because memory matters in them. The totals describe this set. They do not say how often files-only copies are wrong in general.
 
-**Solved tables, all kinds.** *GAP: positions, machines, audited merges and files-only advice over all solved incidents. Not in `results/` yet.*
+**Solved tables, all kinds.** *GAP: positions, machines, audits and files-only advice over all solved incidents. The tables will be in `results/tables/`, and `scripts/numbers.py` will print every number of this page from committed files.*
 
-**Training.** *GAP: exam scores of the untrained model and of the models taught from whole and from files-only tables. No result yet. It will be published whichever way it goes.*
+**Training.** The exam is fixed in [docs/exam-plan.md](docs/exam-plan.md); it has not been sat yet.
 
 ## How it uses Virtax
 
@@ -72,11 +76,12 @@ All calls are in [`turning_point/engine/virtax.py`](turning_point/engine/virtax.
 
 - **A point for every position.** When a machine reaches a state for the first time, we flush its files, pause it, and capture a point: memory, processes and disk of one instant.
 - **Copies of copies.** Each command runs in a new machine, started from that point and from its own copy of the point's disk. New positions found there are captured and copied in turn. No path is replayed: the first machine is armed once, saved and closed.
-- **Files-only control from the same frozen disk.** For the power cut we copy the same disk of the same point, but start the machine from the disk alone, with the same image settings. The two kinds of copy differ only in what was in memory. Because files were flushed first, this is a fair crash recovery.
+- **Files-only control from the same frozen disk.** For the power cut we copy the same disk of the same point, but start the machine from the disk alone, with the same image settings. The two kinds of copy differ only in what was in memory. Files were flushed first, but the services were not told. That is a plain copy of the disk, not a polite stop.
 - **Grading in a throwaway copy.** The grader tries the service once more and so changes the machine. It only ever gets a copy.
 - **Holding a machine while a model thinks.** When the student model works on a machine, the machine is paused until the next command is there. Its services do not run ahead of a slow model.
-- **An audit of the merges.** Merging is only right if our description of a state leaves nothing out. So for a sample of merges we enter the position by the other path, run every command there too, and count results that differ from the table.
-- **Clean-up.** Every machine, point, disk and registry sign-in carries the label of its run. At the end we sweep by that label until a sweep finds nothing, so a half-made copy is removed too.
+- **An audit of the merges.** Merging is only right if our description of a state leaves nothing out. So for a sample of merges we enter the position by the other path, make every move there too, the power cut included, and count results that differ from the table.
+- **An audit of the losses.** That a position is beyond repair is a rule we wrote. So we run every command from every such position on real copies, and check that the result is still beyond repair.
+- **Clean-up.** Every machine, point, disk, network and registry sign-in carries the label of its run. At the end we sweep by that label until a sweep finds nothing, so a half-made copy is removed too.
 
 A failed Virtax call is "no result". It is tried again, and if it keeps failing the position is marked open, never lost.
 
@@ -103,29 +108,78 @@ uv run python -m turning_point.play --table runs/play/export_job-1.json --at 3 -
 
 How it is built, and the rules of the comparison: [docs/design.md](docs/design.md).
 
+## Check your own runbook
+
+*Not yet run on real Virtax. The logic is tested on a toy engine.*
+
+`turning_point/check.py` solves an incident of yours and says which commands of your runbook are safe right now. You describe the incident in a file:
+
+```toml
+name = "stuck-queue"
+image = "docker.io/library/debian:trixie-slim"  # not needed with --machine
+user = "root"                                   # who gives the commands
+ready = "test -e /run/ready"                    # succeeds when the machine is up
+arm = ["..."]                                   # breaks it; not needed with --machine
+moves = ["queue flush", "systemctl restart worker"]
+state = "/opt/state.sh"                         # prints JSON: all that can still matter
+passes = "/opt/solved.sh"                       # succeeds when the incident is solved
+wait_seconds = 60                               # optional: also try doing nothing for a minute
+```
+
+```sh
+uv run python -m turning_point.check incident.toml                 # a broken machine made from the file
+uv run python -m turning_point.check incident.toml --machine ID    # a running machine of yours, as it is now
+```
+
+For each command it prints `SAFE`, `WIN KEPT`, `NO EFFECT`, `DANGER` (a win was possible before it and is not after it) or `UNKNOWN`, with the reason, and then the shortest way out. The answer is as good as your `state` command: if that leaves something out, different machines count as one. The audits can show this, but only on samples.
+
+What it does to your machine: it captures a point, which holds the machine still for a moment. It never pauses, stops, changes or removes it, and it runs no command in it. The one exception is `--compare`, which you have to ask for: it runs your `state` command there once, and refuses to answer if a first copy says something else.
+
+Every copy of your machine gets its network devices on a private network of its own, with no way out. A command that pays or mails somebody reaches nobody. For the same reason a command that needs an outside service fails in the copies.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | no command is a `DANGER` right now (some may be `UNKNOWN`) |
+| 1 | at least one command is |
+| 2 | no answer: a mistake in the file, a failure, or an audit that found the `state` command incomplete |
+
+`--table FILE` saves the whole table, and `turning_point.play --table FILE` prints it as a map.
+
 ## What is new, and what is not
 
-Not new:
+Our searches were broad but not complete. "We have not found" does not mean that it does not exist.
 
-- **Forking a live machine for every action and merging equal states.** [Parly](https://github.com/tinotendamaisiri/parly), another entry in this hackathon, does exactly this for a simulated mix of ingredients. Skipping known states is older still: it is the standard method of model checking.
-- **Working backwards from the end** is how chess endgame tables are made.
-- **Restarting an agent from its middle to judge a step.** [VinePPO](https://arxiv.org/abs/2410.01679), the pivotal token search of [Phi-4](https://arxiv.org/abs/2412.08905), [BPO](https://arxiv.org/abs/2607.14171) and [SPROUT](https://arxiv.org/abs/2610.14405) do it for training. [DeltaBox](https://arxiv.org/abs/2605.22781) makes the saving and going back fast. In this hackathon, [Snapreacher](https://github.com/Lambersonistaken/snapreacher) restarts an agent from any step, and [Interleave](https://github.com/justrach/hackerman) restarted agents from single steps and trained a small model on hidden checks in Virtax forks.
-- **Exploring many futures of one Virtax point.** [badluck](https://github.com/skillmerc/badluck) does it to find rare failures and repeat them exactly.
+**Trying commands in copies of a broken machine** is not new.
 
-What we add, and have not found together elsewhere:
+- [Placebo](https://github.com/nsatoshie-afk/placebo), in this hackathon, tries small cures in whole copies of a stuck machine, compares them with an untreated copy, confirms the cure on fresh copies and applies it to the real machine. It also asks whether a reboot would have cured it. [vx-ramify](https://github.com/wellavelino/vx-ramify) does it for systems of several machines, rejects repairs that lose orders held in memory, and cuts the winning repair down to the fewest commands. Both act on the real machine. We do not.
+- [Parly](https://github.com/tinotendamaisiri/parly), also in this hackathon, forks a live machine for every action and merges branches that reach the same state, for a simulated mix of ingredients. [badluck](https://github.com/skillmerc/badluck) searches many futures of one point for rare failures and repeats them exactly.
+- [FiSC](https://www.usenix.org/legacy/event/osdi04/tech/yang.html) (2004) ran a whole kernel this way: every operation from a restored copy, known states skipped, and recovery from the disk alone after a crash. It looked for bugs in file systems. Working backwards from the end is how chess endgame tables are made.
 
-- incidents in running services solved to the end, with a proof for every position instead of an estimated chance;
-- the files-only copy as a move in the same table, which gives the right command and the misleading one for the same position;
-- an audit that enters merged positions by the other path and compares every command;
-- lessons for a model that differ only in what the copy remembered.
+**Saving and copying live environments** is not new either. [Crab](https://arxiv.org/abs/2604.28138), [TimeTravelContainer](https://arxiv.org/abs/2611.32255), [PicoVMs](https://arxiv.org/abs/2612.16603) and [DeltaBox](https://arxiv.org/abs/2605.22781) make it fast. That files alone are not always enough is measured: in Crab's tests on Terminal-Bench, agents recovered correctly from a crash in 28 to 42% of cases with chat and files, and in all cases with the processes too. That is about recovery on public tasks, and cannot be compared with our numbers.
+
+**Judging a step by what follows from it** is known from [VinePPO](https://arxiv.org/abs/2410.01679), the pivotal token search of [Phi-4](https://arxiv.org/abs/2412.08905), [BPO](https://arxiv.org/abs/2607.14171) and [SPROUT](https://arxiv.org/abs/2610.14405). In this hackathon, [Snapreacher](https://github.com/Lambersonistaken/snapreacher) restarts an agent from any step, and [Interleave](https://github.com/justrach/hackerman) restarted agents from single steps and trained a small model on hidden checks in Virtax forks.
+
+**Our training method is one round of [DAgger](https://arxiv.org/abs/1011.0686) with an exact planner as the teacher.** The student acts, and the table labels the states it visited. [Revisiting DAgger](https://arxiv.org/abs/2605.12913) does this for language agents with a larger model as the teacher, in several rounds. [CAST](https://arxiv.org/abs/2607.25308) asks exact game solvers about the states that a Qwen3-4B agent visited, and uses the values for reinforcement learning. [LEAP](https://arxiv.org/abs/2410.05434) limits a teacher that sees more than the student to advice the student can follow. We do the same: we teach a look until the student can know which command is right.
+
+What we have not found elsewhere:
+
+- one live position labelled twice, by whole copies and by files-only copies, for every command that can be given there;
+- two students taught from the same conversations with the same settings, where the only difference is whether the teacher's copies kept the memory;
+- a runbook solved to the shortest winning sequence on running services, with the audits above.
+
+## Do sandboxes save only files?
+
+Some do, some do not (documentation read on 31 December 2026). [Runloop](https://docs.runloop.ai/docs/devboxes/snapshots) has only disk snapshots, a [Fly Sprites](https://docs.fly.io/sprites/concepts/checkpoints.md) checkpoint "captures the filesystem, not memory", and [Vercel Sandbox](https://vercel.com/docs/sandbox/concepts/snapshots) saves the filesystem and ends running processes. [E2B](https://docs.e2b.dev/sandbox/filesystem-only-snapshots) keeps the memory by default and offers a files-only mode that boots again from the disk, which is what our power cut does. Among training systems, SPROUT saves only files and forbids background processes, so nothing alive can be lost. Our result matters where that is not possible, because the thing to repair is a running service.
 
 ## Limits
 
-- "Proven" holds for the listed commands of the runbook, on our description of the state. The audit samples merges. It does not prove that the description is complete.
+- "Proven" has the limits given at the top: the listed commands, positions not left open, machines at rest, and our description of the state. The audits are samples. They can find a mistake, not rule one out.
 - We assume that a command does the same thing each time from the same state. A race inside a service would break that.
-- We wrote the incidents, and their state is small enough to read in one command. A real system would need its own reader and its own list of commands.
+- We wrote the incidents, and their state is small enough to read in one command. A real system needs its own reader and its own list of commands.
 - Some positions are left open on purpose, for example when more and more runs wait in one line.
 - Files-only advice is not always wrong. If the work is already dead, both kinds of copy agree. For a pure code bug, saving files is enough.
+- If services are stopped politely before the copy, two of our kinds of problem do not give the wrong advice at all: the stop itself finishes the work ([follow-up question 2](docs/follow-up.md)).
 - A files-only copy boots again, and that also starts services somebody had stopped. Such a copy can look solved when the original machine still needs a start command. We count these cases apart ("too early") and not as lost.
+- The exam has one model and one training run per arm.
 
 License: [Apache-2.0](LICENSE).
