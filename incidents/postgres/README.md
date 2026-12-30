@@ -26,7 +26,9 @@ The customers of `shop` are the ones who call, and `payouts` is what stands in t
 
 ## Is it still running? (`batch-*.toml`)
 
-Run 417 has not been booked, and every line pays money. The table shows no line of it, whether the batch is still waiting or died an hour ago. If it lives, end the console and it finishes by itself; run the file again and 872 lines are booked instead of 436. If it is dead, running it again is right.
+Run 417 has not been booked, and every line pays money. The table shows no line of it, whether the batch is still waiting or died an hour ago. If it lives, end the console and it finishes by itself. If you run the file again as well, before or after, 872 lines are booked instead of 436 once the console is gone. If the batch is dead, running it again is right.
+
+A copy that keeps only the disk recommends running the file again, dead or alive. On the live machine that is not yet the damage: the second run waits behind the first, and both can still be ended. The damage comes with the obvious next step, ending the console, which lets both through.
 
 `batch-prepared.toml` is the control. It uses the same image and the same lines, but the finished work is a prepared transaction, which survives a crash. So a copy that keeps only the disk must recommend the same first command as a whole copy: `commit prepared`.
 
