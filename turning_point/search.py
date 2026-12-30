@@ -96,16 +96,6 @@ class Choice:
     def copies(self) -> int:
         return sum(one.copies for one in self.candidates)
 
-    def to_dict(self) -> dict:
-        return {
-            "task": self.task,
-            "step": self.step,
-            "keep": self.keep,
-            "messages": self.talk.messages,
-            "taken": self.taken.text,
-            "candidates": [{**vars(one), "action": one.action.text} for one in self.candidates],
-        }
-
 
 @dataclass
 class Findings:
@@ -257,17 +247,28 @@ async def _draw(model: Model, talk: Attempt, plan: Plan, seed: int) -> list[Acti
     )
 
 
-def _group(taken: Action, drawn: Sequence[Action]) -> dict[str, Candidate]:
-    return {one.text: Candidate(one) for one in (taken, *drawn)}
+def decision(action: Action) -> tuple[str, str]:
+    """What an action does, however the model explained it."""
+    return action.kind, action.command
 
 
-def _count(found: Findings, table: dict[tuple[int, Keep], dict[str, Candidate]], trials: list[Trial]) -> None:
+def _group(taken: Action, drawn: Sequence[Action]) -> dict[tuple[str, str], Candidate]:
+    rows: dict[tuple[str, str], Candidate] = {}
+    for one in (taken, *drawn):
+        rows.setdefault(decision(one), Candidate(one))
+    return rows
+
+
+Table = dict[tuple[int, Keep], dict[tuple[str, str], Candidate]]
+
+
+def _count(found: Findings, table: Table, trials: list[Trial]) -> None:
     for trial in trials:
         found.cost[trial.keep] += trial.cost
         if trial.passed is None:
             found.no_result[trial.keep] += 1
             continue
-        one = table[trial.step, trial.keep][trial.action.text]
+        one = table[trial.step, trial.keep][decision(trial.action)]
         if trial.fresh:
             one.fresh_copies += 1
             one.fresh_passes += trial.passed
@@ -284,7 +285,7 @@ def worth_checking(candidates: list[Candidate], taken: Action) -> list[Candidate
     best = max(candidates, key=lambda one: (one.passes / one.copies if one.copies else 0.0, one.copies))
     if best.passes == 0:
         return []
-    others = [one for one in candidates if one.action.text == taken.text and one is not best]
+    others = [one for one in candidates if decision(one.action) == decision(taken) and one is not best]
     return [best, *others]
 
 

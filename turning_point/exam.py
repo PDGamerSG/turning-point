@@ -1,10 +1,14 @@
-"""The exam: the same unseen problems for every version of the model, always on whole machines."""
+"""The exam: the same unseen problems for every version of the model, always on whole machines.
+
+python -m turning_point.exam --model student.gguf --adapter whole.gguf --arm whole --seeds 1000:1072
+"""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import random
+import time
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -127,3 +131,35 @@ def compare(answers: Iterable[Answer], first: str, second: str, *, draws: int = 
         drawn[int(0.975 * draws) - 1],
         mcnemar(ahead, behind),
     )
+
+
+async def main() -> None:
+    from .jobs import job, job_options
+
+    ask = job_options(__doc__.splitlines()[0])
+    ask.add_argument("--arm", required=True, help="name of this version of the model")
+    ask.add_argument("--temperature", type=float, default=0.2)
+    given = ask.parse_args()
+    plan = Plan(max_steps=given.max_steps, temperature=given.temperature)
+
+    async with job(given) as (engine, model, tasks, notes, late):
+
+        async def one(task: Task, group: str, seed: int) -> None:
+            async with places:
+                if late():
+                    print("out of time:", task.name)
+                    return
+                answer = await sit(
+                    engine, model, task, arm=given.arm, group=group, plan=plan, seed=1_000_000 * seed
+                )
+                notes.add("answers", vars(answer))
+                print(answer.passed, answer.steps, answer.task, flush=True)
+
+        places = asyncio.Semaphore(given.parallel)
+        began = time.monotonic()
+        await asyncio.gather(*(one(*row) for row in tasks))
+        print(f"{len(tasks)} problems in {time.monotonic() - began:.0f} s")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
