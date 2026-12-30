@@ -16,6 +16,9 @@ concurrency:
   # A newer push replaces the quick check of an older one. Runs that somebody asked for are never cut short.
   group: solve-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read  # the solved tables of an earlier run
 jobs:
   solve:
     name: shard ${{ matrix.shard }}
@@ -25,6 +28,15 @@ jobs:
         shard: ${{ fromJSON(inputs.shards || '[0]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 350
+    env:
+      # What somebody typed reaches the scripts as values, never as a part of their text.
+      FAMILIES: ${{ inputs.families || 'export_job' }}
+      SEEDS: ${{ inputs.seeds || '0:2' }}
+      ROOMS: ${{ inputs.rooms || '12' }}
+      ATTEMPTS: ${{ inputs.attempts || '6' }}
+      MODEL_URL: ${{ inputs.model-url }}
+      TABLES_RUN: ${{ inputs.tables-run }}
+      SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -33,23 +45,23 @@ jobs:
       - run: ./scripts/install-virtax.sh
       - name: Get the student
         if: ${{ inputs.model-url }}
-        run: ./scripts/get-llama.sh "${{ inputs.model-url }}" models/student.gguf
+        run: ./scripts/get-llama.sh "$MODEL_URL" models/student.gguf
       - name: Guide the student
         if: ${{ inputs.tables-run }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download '${{ inputs.tables-run }}' -D runs/solved
+          read -ra families <<< "$FAMILIES"
+          gh run download "$TABLES_RUN" -D runs/solved
           uv run python -m turning_point.guide_job --tables runs/solved --model models/student.gguf \
-            --families ${{ inputs.families }} \
-            --shard ${{ matrix.shard }}/${{ strategy.job-total }} --attempts ${{ inputs.attempts }} --out runs/tables
+            --families "${families[@]}" --shard "$SHARD" --attempts "$ATTEMPTS" --out runs/tables
       - name: Solve
         if: ${{ !inputs.tables-run }}
-        run: >
-          uv run python -m turning_point.solve_job --families ${{ inputs.families || 'export_job' }}
-          --seeds ${{ inputs.seeds || '0:2' }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
-          --rooms ${{ inputs.rooms || '12' }} --out runs/tables --attempts ${{ inputs.attempts || '6' }}
-          ${{ inputs.model-url && '--model models/student.gguf' || '' }}
+        run: |
+          read -ra families <<< "$FAMILIES"
+          uv run python -m turning_point.solve_job --families "${families[@]}" --seeds "$SEEDS" --shard "$SHARD" \
+            --rooms "$ROOMS" --out runs/tables --attempts "$ATTEMPTS" \
+            ${MODEL_URL:+--model models/student.gguf}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

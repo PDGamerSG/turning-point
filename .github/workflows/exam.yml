@@ -10,6 +10,8 @@ on:
       shards: { description: JSON list of shard numbers, default: "[0,1,2,3,4,5]" }
       minutes: { description: start no new problem after this long, default: "300" }
       tell-the-rule: { description: "follow-up, not part of exam-1: tell the student the lesson in words", type: boolean, default: false }
+permissions:
+  contents: read
 jobs:
   sit:
     name: ${{ matrix.arm }}, shard ${{ matrix.shard }}
@@ -22,20 +24,30 @@ jobs:
     timeout-minutes: 350
     env:
       GH_TOKEN: ${{ github.token }}
+      # What somebody typed reaches the scripts as values, never as a part of their text.
+      ARM: ${{ matrix.arm }}
+      RELEASE: ${{ inputs.release }}
+      SEEDS: ${{ inputs.seeds }}
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ inputs.shards }}
+      MINUTES: ${{ inputs.minutes }}
+      TELL: ${{ inputs.tell-the-rule }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/room
         with: { model-url: "${{ inputs.model-url }}" }
       - name: Get the adapter
         if: matrix.arm != 'base'
-        run: gh release download "${{ inputs.release }}" -p "${{ matrix.arm }}.gguf" -O models/adapter.gguf
+        run: gh release download "$RELEASE" -p "$ARM.gguf" -O models/adapter.gguf
       - name: Sit the exam
-        run: >
-          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }}${{ inputs.tell-the-rule && '-told' || '' }}
-          ${{ matrix.arm != 'base' && '--adapter models/adapter.gguf' || '' }}
-          --families export_job unsent_buffer held_lock wrong_config poison_job leader_lease sign_off
-          ${{ inputs.tell-the-rule && '--tell-the-rule' || '' }} --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
-          --minutes ${{ inputs.minutes }} --out runs/exam
+        run: |
+          options=()
+          name=$ARM
+          if [ "$ARM" != base ]; then options+=(--adapter models/adapter.gguf); fi
+          if [ "$TELL" = true ]; then options+=(--tell-the-rule); name=$ARM-told; fi
+          uv run python -m turning_point.exam --model models/student.gguf --arm "$name" "${options[@]}" \
+            --families export_job unsent_buffer held_lock wrong_config poison_job leader_lease sign_off \
+            --seeds "$SEEDS" --shard "$SHARD/$(jq length <<< "$SHARDS")" --minutes "$MINUTES" --out runs/exam
       - uses: actions/upload-artifact@v4
         if: always()
         with:
