@@ -18,14 +18,16 @@ from turning_point.train import Settings, _pace, _plan, _update, _with_lora, enc
 
 TEMPLATE = (
     "{% for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{% endfor %}"
-    "{% if add_generation_prompt %}<|im_start|>assistant\n{% endif %}"
+    "{% if add_generation_prompt %}<|im_start|>assistant\n"
+    "{% if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>\n\n{% endif %}"
+    "{% endif %}"
 )
 
 
 def example(seed: int, command: str) -> Example:
     messages = begin(f"problem {seed}").messages[1:]
     action = f"I look.\n```bash\n{command}\n```"
-    return Example("whole", "a", seed, 0, messages, action, Count(4, 4), Count(4, 4), 0.0)
+    return Example("whole", "a", seed, 0, messages, action, Count(4, 4), Count(4, 4))
 
 
 @pytest.fixture(scope="module")
@@ -59,7 +61,8 @@ def test_encoding_splits_the_prompt_from_the_action(base):
 
     tokenizer = AutoTokenizer.from_pretrained(base)
     one = encode(tokenizer, example(1, "svc status"))
-    assert tokenizer.decode(one.prompt).endswith("problem 1<|im_end|>\n<|im_start|>assistant\n")
+    no_thinking = "<think>\n\n</think>\n\n"  # exactly what the server adds when thinking is off
+    assert tokenizer.decode(one.prompt).endswith("problem 1<|im_end|>\n<|im_start|>assistant\n" + no_thinking)
     assert tokenizer.decode(one.action) == "I look.\n```bash\nsvc status\n```<|im_end|>"
 
 
@@ -101,6 +104,14 @@ def test_the_same_seed_gives_the_same_adapter(base, tmp_path):
         train(examples, base, tmp_path / name, settings, device="cpu")
     one, two = ((tmp_path / name / "adapter.gguf").read_bytes() for name in ("one", "two"))
     assert one == two
+
+
+def test_saving_memory_does_not_change_the_result(base, tmp_path):
+    settings = Settings(rank=4, alpha=8, learning_rate=0.01, epochs=3, batch=2)
+    examples = [example(i, f"svc show {i}") for i in range(4)]
+    plain = train(examples, base, tmp_path / "plain", settings, device="cpu")
+    saving = train(examples, base, tmp_path / "saving", settings, device="cpu", save_memory=True)
+    assert saving["losses"] == pytest.approx(plain["losses"], abs=1e-3)
 
 
 def test_long_examples_are_counted_not_cut(base, tmp_path):
