@@ -29,12 +29,19 @@ def tree():
 
 
 def reading(tree, **changes):
-    given = dict(available=9000.0, held=0.0, put_away=0.0, layers=1, regions=0, vmms=2, pool=500.0)
+    given = dict(available=9000.0, held=0.0, put_away=0.0, layers=1, regions=0, vmms=2, links=3, pool=500.0)
     return tree.Reading(**(given | changes))
 
 
 def test_the_question_to_the_host_module_is_the_one_in_its_abi(tree):
     assert tree.HELD.size == 40 and tree.HELD_CALL == 0xC028780C
+
+
+def test_the_api_s_own_figures_are_kept(tree):
+    error = tree.EngineError("start: no room")
+    assert tree.reason(error) == "start: no room"
+    error.__cause__ = type("Failed", (Exception,), {"failure": {"given": 3}})()
+    assert tree.reason(error) == "start: no room: {'given': 3}"
 
 
 def test_what_is_left_counts_only_what_is_new(tree):

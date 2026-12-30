@@ -59,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        family: [export_job, unsent_buffer, held_lock]
+        family: [export_job leader_lease, unsent_buffer sign_off, held_lock poison_job wrong_config]
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     steps:
@@ -74,7 +74,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: noise-${{ matrix.family }}
+          name: noise-${{ strategy.job-index }}
           path: runs/depth
       - name: Virtax logs
         if: failure()
@@ -86,7 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        family: [export_job, unsent_buffer, held_lock]
+        family: [export_job leader_lease, unsent_buffer sign_off, held_lock poison_job wrong_config]
     runs-on: ubuntu-26.04
     timeout-minutes: 180
     steps:
@@ -99,7 +99,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: blame-${{ matrix.family }}
+          name: blame-${{ strategy.job-index }}
           path: runs/blame
       - name: Virtax logs
         if: failure()

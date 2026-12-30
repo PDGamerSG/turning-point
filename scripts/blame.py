@@ -38,7 +38,7 @@ async def one(engine: Engine, family: str, seed: int, given: argparse.Namespace)
 async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), required="ROOM_IMAGE" not in os.environ)
-    ask.add_argument("--families", nargs="*", default=["export_job", "unsent_buffer", "held_lock"])
+    ask.add_argument("--families", nargs="*", default=list(problems.FAMILIES))
     ask.add_argument("--seeds", type=span, default=range(0, 4), help="first:last+1")
     ask.add_argument("--shard", default="0/1")
     ask.add_argument("--rooms", type=int, default=12)
@@ -69,7 +69,10 @@ async def main() -> int:
     finally:
         await engine.close()
     print(report(found))
-    good = [one.steady and not one.table.audit.get("different") for one in found]
+    good = [
+        one.steady and not (one.table.audit.get("different") or one.table.audit.get("repaired"))
+        for one in found
+    ]
     return 0 if good and all(good) and not failed else 1
 
 

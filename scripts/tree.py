@@ -1,6 +1,7 @@
 """What does a search tree of live machines cost on one host, and how sure are its answers? No AI involved.
 
-    tree.py cost     one saved room: 1, 8, 32 and as many whole copies as fit, then copies of copies of copies
+    tree.py cost     one saved room: 1, 8, 32 and as many whole copies as fit, with and without a network of
+                     its own for each copy, then copies of copies of copies
     tree.py noise    the same command from the same saved moment, many times: does it end in the same state?
 
 Memory is read from the host's kernel and from Virtax's own host module (`held`, a read-only question). It is
@@ -22,7 +23,7 @@ import sys
 import time
 from collections import Counter, defaultdict
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import partial
 from itertools import pairwise
 from pathlib import Path
@@ -51,6 +52,10 @@ ASK_MODULE = (
 ABI = Path("/sys/module/virtax_host/parameters/abi")
 
 
+COUNTED = ("layers", "regions", "vmms", "links", "pool")
+"""What must be as it was once copies are gone. Free memory proves nothing, so it is not here."""
+
+
 # What the host says
 
 
@@ -66,6 +71,8 @@ class Reading:
     regions: int
     vmms: int
     """Running machine processes, with the few that Virtax keeps started in advance."""
+    links: int
+    """Network devices of the host. A machine on a network has one here."""
     pool: float
     """MiB of the storage pool that disks and saved memory take."""
 
@@ -109,6 +116,7 @@ async def read(client: virtax.AsyncClient) -> Reading:
         layers=said["layers"],
         regions=said["regions"],
         vmms=vmm_count(),
+        links=len(list(Path("/sys/class/net").iterdir())),
         pool=round(await pool_mib(client), 1),
     )
 
@@ -120,12 +128,9 @@ async def quiet(client: virtax.AsyncClient, seconds: float = 30) -> Reading:
     while time.monotonic() < limit:
         await asyncio.sleep(1.5)
         now = await read(client)
-        if (now.layers, now.regions, now.vmms, now.pool) == (
-            before.layers,
-            before.regions,
-            before.vmms,
-            before.pool,
-        ) and abs(now.held - before.held) < 2:
+        if all(getattr(now, name) == getattr(before, name) for name in COUNTED) and (
+            abs(now.held - before.held) < 2
+        ):
             return now
         before = now
     return before
@@ -140,6 +145,8 @@ class Times:
 
     disk: float
     """Copy the saved disk."""
+    network: float
+    """Make a private network for this copy. Zero when the machine has no net device."""
     start: float
     """Until the cluster says that the machine runs."""
     answer: float
@@ -160,9 +167,10 @@ class Tree:
         """Disks we copied. Not every one of them gets a machine."""
 
     async def ask(self, room: Room) -> bool:
-        return self.alive in (await room.run(self.look, timeout=60)).output
+        done = await room.run(self.look, timeout=60)
+        return done.code == 0 and self.alive in done.output
 
-    async def open(self, moment: Moment) -> Copy:
+    async def open(self, moment: Moment, *, egress: bool = False) -> Copy:
         """As the engine does it, but timed step by step, and a refusal is an answer and not waited out."""
         await self.engine.places.acquire()
         try:
@@ -174,16 +182,23 @@ class Tree:
             )
             self.spare.add(made.id)
             marks.append(time.monotonic())
+            network, devices = None, None
+            if shape.nets:
+                call = self.client.network.create(labels=self.engine.labels)
+                network = (await limited("network", call)).id
+                devices = [virtax.NetDevice(network=network, name=name, egress=egress) for name in shape.nets]
+            marks.append(time.monotonic())
             came = await limited(
                 "start",
                 self.client.machine.create(
                     virtax.FromPoint(point=point.id, disk=usable("disk copy", made).id),
+                    devices=devices,
                     labels=self.engine.labels,
                     wait=True,
                 ),
             )
             marks.append(time.monotonic())
-            room = VirtaxRoom(self.engine, arrived("start", came), shape)
+            room = VirtaxRoom(self.engine, arrived("start", came), shape, network)
         except BaseException:
             self.engine.places.release()
             raise
@@ -208,6 +223,10 @@ class Tree:
             for device in one.shape.devices
             if hasattr(device, "disk")
         }
+        kept = {one.room.network for one in copies}
+        for network in await limited("list", self.client.network.list(labels=mine)):
+            if network.id not in kept:
+                await self.engine.remove_network(network.id)
         for disk in await limited("list", self.client.disk.list(labels=mine)):
             if disk.id in self.spare and disk.id not in used:
                 await removed("remove disk", partial(self.client.disk.remove, disk.id))
@@ -230,20 +249,26 @@ class Tree:
 
 
 def left(clean: Reading, now: Reading) -> dict[str, float]:
-    """What is still there that was not there before. Free memory proves nothing, so it is not here."""
-    more = {name: getattr(now, name) - getattr(clean, name) for name in ("layers", "regions", "vmms", "pool")}
+    """What is still there that was not there before."""
+    more = {name: getattr(now, name) - getattr(clean, name) for name in COUNTED}
     return {name: round(count, 1) for name, count in more.items() if count > 0}
+
+
+def reason(error: EngineError) -> str:
+    """The API's own failure with its figures, where there is one. Its sentence alone leaves them out."""
+    failure = getattr(error.__cause__, "failure", None)
+    return f"{error}: {failure!r}" if failure else str(error)
 
 
 def spread(copies: Sequence[Copy]) -> dict[str, float]:
     out = {}
-    for name in ("disk", "start", "answer"):
+    for name in ("disk", "network", "start", "answer"):
         seen = [getattr(one.times, name) for one in copies]
         out |= {f"{name}_p50": round(statistics.median(seen), 3), f"{name}_max": round(max(seen), 3)}
-    whole = [one.times.start + one.times.answer for one in copies]
+    whole = [sum(asdict(one.times).values()) for one in copies]
     return out | {
-        "start_to_answer_p50": round(statistics.median(whole), 3),
-        "start_to_answer_max": round(max(whole), 3),
+        "asked_to_answer_p50": round(statistics.median(whole), 3),
+        "asked_to_answer_max": round(max(whole), 3),
     }
 
 
@@ -262,7 +287,7 @@ async def fan(tree: Tree, moment: Moment, count: int) -> dict[str, Any]:
     found = await asyncio.gather(*(tree.open(moment) for _ in range(count)), return_exceptions=True)
     wall = time.monotonic() - began
     copies = [one for one in found if isinstance(one, Copy)]
-    refused = [str(one) for one in found if isinstance(one, EngineError)]
+    refused = [reason(one) for one in found if isinstance(one, EngineError)]
     if wrong := [one for one in found if isinstance(one, BaseException) and not isinstance(one, EngineError)]:
         raise wrong[0]
     row: dict[str, Any] = {"asked": count, "open": len(copies), "all_answered_s": round(wall, 2)}
@@ -290,7 +315,7 @@ async def most(tree: Tree, moment: Moment, at_once: int = 8, limit: int = 400) -
         if errors := [one for one in found if isinstance(one, BaseException)]:
             if not isinstance(errors[0], EngineError):
                 raise errors[0]
-            why = str(errors[0])
+            why = reason(errors[0])
             break
         if available_mib() < ENOUGH_FREE:
             why = f"we stopped with less than {ENOUGH_FREE} MiB free on the host"
@@ -312,6 +337,20 @@ async def most(tree: Tree, moment: Moment, at_once: int = 8, limit: int = 400) -
     return row | await tree.close(copies, clean)
 
 
+async def leaks(tree: Tree, moment: Moment) -> dict[str, bool]:
+    """Can a copy reach the internet? One with egress switched on shows that the question means something."""
+    call = "import socket; socket.create_connection(('1.1.1.1', 443), 5).close()"
+    out = {}
+    for name, egress in (("egress_off", False), ("egress_on", True)):
+        copy = await tree.open(moment, egress=egress)
+        try:
+            done = await copy.room.run(f'/usr/bin/python3 -c "{call}"', user="root", timeout=15)
+            out[name] = done.code == 0
+        finally:
+            await copy.room.close()
+    return out
+
+
 TRAIL = "cat /run/trail; echo /; cat /var/tmp/trail"
 
 
@@ -325,6 +364,7 @@ async def chain(tree: Tree, moment: Moment, move: str, marks: Sequence[int]) -> 
     looked: list[dict[str, Any]] = []
     saved: list[Moment] = []
     out: dict[str, Any] = {"move": move, "links": links, "depths": looked}
+    tree = Tree(tree.engine, tree.look, "")  # the first `move` ends the work that `alive` asks about
     clean = await quiet(tree.client)
     at = moment
     try:
@@ -352,7 +392,7 @@ async def chain(tree: Tree, moment: Moment, move: str, marks: Sequence[int]) -> 
                 looked.append(await visit(tree, at, depth, clean))
                 print("depth", json.dumps(looked[-1]), flush=True)
     except EngineError as error:
-        out["stopped_by"] = f"depth {len(links) + 1}: {error}"
+        out["stopped_by"] = f"depth {len(links) + 1}: {reason(error)}"
     began = time.monotonic()
     await asyncio.gather(*(tree.engine.drop(one) for one in saved))
     out["drop_all_s"] = round(time.monotonic() - began, 2)
@@ -410,35 +450,62 @@ async def cost(engine: VirtaxEngine, given: argparse.Namespace) -> dict[str, Any
         "room_mib": engine.shape.memory // MIB,
         "empty": asdict(empty),
     }
-    room = await engine.start(given.image)
+    root = await prepare(engine, problem, given.image, report)
+    report["saved"] = asdict(await quiet(client))
+    # The same room once more, with a net device. Its copies get a network each, which lets nothing out.
+    wired = VirtaxEngine(
+        replace(engine.shape, nets=("eth0",)),
+        at_once=given.rooms,
+        credentials=engine.credentials,
+        client=client,
+        run_id=engine.labels["turning-point-run"],
+    )
+    linked = await prepare(wired, problem, given.image)
+    alive = f"paused at row {armed['pause_at']}"
+    tree, private = Tree(engine, "batches list", alive), Tree(wired, "batches list", alive)
+    report["reaches_the_internet"] = await leaks(private, linked)
+    print(json.dumps(report), flush=True)
+    report["fan"] = []
+    for count in given.fan:
+        for _ in range(given.rounds):
+            for name, trunk, moment in (("none", tree, root), ("private", private, linked)):
+                report["fan"].append({"network": name} | await fan(trunk, moment, count))
+                print("fan", json.dumps(report["fan"][-1]), flush=True)
+    for name, trunk, moment in (("most", tree, root), ("most_private", private, linked)):
+        report[name] = await most(trunk, moment)
+        print(name, json.dumps(report[name]), flush=True)
+    if given.depths:
+        report["chain"] = await chain(tree, root, f"svc restart {armed['service']}", given.depths)
+    for moment in (root, linked):
+        await engine.drop(moment)
+    return report
+
+
+async def prepare(
+    engine: VirtaxEngine, problem: problems.Problem, image: str, report: dict[str, Any] | None = None
+) -> Moment:
+    """An armed room, saved once and closed. With a report, it then runs on and is saved a few times more."""
+    room = await engine.start(image)
     try:
         await problems.arm(room, problem)
         await room.flush()
-        report["one_room"] = asdict(await quiet(client))
-        saves = [await room.save(f"root-{one}") for one in range(5)]
+        if report is not None:
+            report["one_room"] = asdict(await quiet(engine.client))
         await room.hold()
         root = await room.save("root")
-        for one in saves:
+        if report is None:
+            return root
+        await room.go()
+        again = [await room.save(f"again-{one}") for one in range(5)]
+        report["first_save"] = {name: round(value, 3) for name, value in root.seconds.items()}
+        report["later_saves"] = {
+            name: round(statistics.median(one.seconds[name] for one in again), 3) for name in root.seconds
+        }
+        for one in again:
             await engine.drop(one)
+        return root
     finally:
         await room.close()
-    seconds = [one.seconds for one in saves]
-    report["first_save"] = {name: round(value, 3) for name, value in seconds[0].items()}
-    report["later_saves"] = {
-        name: round(statistics.median(one[name] for one in seconds[1:]), 3) for name in seconds[0]
-    }
-    report["saved"] = asdict(await quiet(client))
-    tree = Tree(engine, "batches list", f"paused at row {armed['pause_at']}")
-    report["fan"] = []
-    for count in given.fan:
-        report["fan"].append(await fan(tree, root, count))
-        print("fan", json.dumps(report["fan"][-1]), flush=True)
-    report["most"] = await most(tree, root)
-    print("most", json.dumps(report["most"]), flush=True)
-    if given.depths:
-        report["chain"] = await chain(tree, root, f"svc restart {armed['service']}", given.depths)
-    await engine.drop(root)
-    return report
 
 
 def processor() -> str:
@@ -541,10 +608,11 @@ def noise_table(rows: dict[str, dict[str, dict[str, Any]]]) -> str:
 async def run_cost(engine: VirtaxEngine, given: argparse.Namespace) -> bool:
     report = await cost(engine, given)
     write(given.out / f"cost-{given.label}.json", report)
-    rows = [*report["fan"], report["most"], report.get("chain", {})]
+    rows = [*report["fan"], report["most"], report["most_private"], report.get("chain", {})]
     depths = report.get("chain", {}).get("depths", [])
     whole = all(one["remembers_every_step"] for one in depths)
-    return whole and not any(one.get("left") for one in [*rows, *depths])
+    shut = not report["reaches_the_internet"]["egress_off"]
+    return whole and shut and not any(one.get("left") for one in [*rows, *depths])
 
 
 async def run_noise(engine: VirtaxEngine, given: argparse.Namespace) -> bool:
@@ -573,10 +641,11 @@ async def main() -> int:
     one = parts.add_parser("cost")
     one.add_argument("--label", default="default", help="the cluster's settings, for the report")
     one.add_argument("--fan", type=int, nargs="*", default=[1, 8, 32])
+    one.add_argument("--rounds", type=int, default=3)
     one.add_argument("--depths", type=int, nargs="*", default=[1, 4, 8, 16])
     one.set_defaults(run=run_cost, rooms=1000)
     two = parts.add_parser("noise")
-    two.add_argument("--families", nargs="*", default=["export_job", "unsent_buffer", "held_lock"])
+    two.add_argument("--families", nargs="*", default=list(problems.FAMILIES))
     two.add_argument("--seeds", type=int, nargs="*", default=[0, 1])
     two.add_argument("--copies", type=int, default=60)
     two.add_argument("--rooms", type=int, default=12)
