@@ -177,7 +177,8 @@ Some do, some do not (documentation read on 31 December 2026). [Runloop](https:/
 
 - "Proven" has the limits given at the top: the listed commands, positions not left open, machines at rest, and our description of the state. The audits are samples. They can find a mistake, not rule one out.
 - We assume that a command does the same thing each time from the same state. A race inside a service would break that.
-- We wrote the incidents. Their mechanisms are documented in public post-mortems, the exact incidents are ours, and for `sign_off` we found no report with its mechanism: [docs/real-incidents.md](docs/real-incidents.md). Their state is small enough to read in one command. A real system needs its own reader and its own list of commands.
+- We wrote the incidents. Their mechanisms are documented in public post-mortems, the exact incidents are ours, and for `sign_off` we found no report with its mechanism: [docs/real-incidents.md](docs/real-incidents.md).
+- The state of our incidents is small enough to read in one command. A real system needs its own reader and its own list of commands.
 - Some positions are left open on purpose, for example when more and more runs wait in one line.
 - Files-only advice is not always wrong. If the work is already dead, both kinds of copy agree. For a pure code bug, saving files is enough.
 - If services are stopped politely before the copy, two of our kinds of problem do not give the wrong advice at all: the stop itself finishes the work ([follow-up question 2](docs/follow-up.md)).
