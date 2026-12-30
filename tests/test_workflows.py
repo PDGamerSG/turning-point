@@ -7,14 +7,13 @@ A_SETTING = re.compile(r"\s*(- )?(?!run:)[\w-]+:\s")
 
 
 def test_nothing_from_outside_is_pasted_into_a_script():
-    """A file name from a pull request, or a typed input, could otherwise end the command and start its own."""
+    """A file name from a pull request, or typed text, could otherwise end the command and start its own."""
     files = [*GITHUB.rglob("*.yml")]
     assert files
     for path in files:
         for number, line in enumerate(path.read_text().splitlines(), 1):
-            assert not FROM_OUTSIDE.search(line) or A_SETTING.match(line), (
-                f"{path.name}:{number}: {line.strip()}"
-            )
+            pasted = FROM_OUTSIDE.search(line) and not A_SETTING.match(line)
+            assert not pasted, f"{path.name}:{number}: {line.strip()}"
 
 
 def test_every_workflow_limits_its_token():
