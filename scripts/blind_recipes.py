@@ -70,7 +70,7 @@ def best(family: str, length: int) -> tuple[int, list[str]]:
 def for_both(family: str, longest: int = 40) -> list[str] | None:
     """A list that wins one live and one dead problem, of any length. None: there is none.
 
-    A way is given up where one of the two is beyond repair. The search ends when no new pair of states appears.
+    A way is given up where one of the two is beyond repair. The search ends when no new states appear.
     """
     pair = {problems.solution_kind(one): one for one in (problems.make(family, seed) for seed in SEEDS)}
     made = [pair["live"], pair["dead"]]
