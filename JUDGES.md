@@ -18,7 +18,7 @@ uv run python scripts/published_numbers.py                                      
 uv run pytest -q                                                                # no Virtax needed
 ```
 
-The tests should end with about 250 passed and 87 skipped: 85 of the skipped ones need Docker and the practice room's image, one needs Virtax's client, and one the training packages.
+The tests should end with no failure. Many are skipped, more than 150: they need Docker and the images of the incidents. One more needs Virtax's client, and one the training packages.
 
 These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves all incidents in stock PostgreSQL, etcd and Graphile Worker (the last one needs about 35 minutes).
 
