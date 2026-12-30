@@ -35,6 +35,37 @@ def tables(folder: Path) -> list[Table]:
     return [Table.from_dict(json.loads(path.read_text())) for path in sorted(folder.glob("*.json"))]
 
 
+def advice(table: Table, at: int) -> str | None:
+    """What the best command according to files-only copies does on the real machine at this position."""
+    here = table.positions[at]
+    if here.wins_in in (None, 0) or here.after_cut is None:
+        return None
+    if table.positions[here.after_cut].passes:
+        return "says it is solved"
+    told, good = table.believed(at), table.good(at)
+    if not told:
+        return "has none"
+    keeps = [move for move in told if move in good]
+    if len(keeps) < len(told):
+        return "partly loses" if keeps else "loses"
+    return "right" if max(good[move] for move in keeps) + 1 == here.wins_in else "wins later"
+
+
+def advice_by_kind(found: list[Table]) -> dict[str, dict[str, dict[str, int]]]:
+    """At the start, and wherever a command is still needed, by kind and by the state of the work."""
+    out: dict[str, dict[str, Counter[str]]] = {}
+    for table in found:
+        family, _, seed = table.name.rpartition("-")
+        known = family in problems.FAMILIES
+        name = f"{family} {problems.solution_kind(problems.make(family, int(seed)))}" if known else table.name
+        row = out.setdefault(name, {"start": Counter(), "everywhere": Counter()})
+        for one in table.positions:
+            if not one.needs_cut and (what := advice(table, one.id)):
+                row["everywhere"][what] += 1
+                row["start"][what] += one.id == 0
+    return {name: {part: dict(+count) for part, count in row.items()} for name, row in sorted(out.items())}
+
+
 def solved(found: list[Table]) -> dict:
     audit: Counter[str] = Counter()
     rows = []
@@ -89,6 +120,7 @@ def main() -> None:
     ask.add_argument("--tables", type=Path, default=RESULTS / "tables")
     given = ask.parse_args()
     made = {"labels": labels(RESULTS / "labels.jsonl"), "solved": solved(tables(given.tables))}
+    made["advice"] = advice_by_kind(tables(given.tables) + tables(RESULTS / "incidents"))
     if (exam := RESULTS / "exam.json").exists():
         made["exam"] = json.loads(exam.read_text())
     if given.json:
@@ -119,6 +151,10 @@ def main() -> None:
     print(f"  machines used: {found['machines']:,}; without merging: {found['without_merging']:,}")
     print("  audit:", ", ".join(f"{name} {count}" for name, count in sorted(found["audit"].items())))
     print("  advice of files-only copies:", ", ".join(f"{k} {v}" for k, v in found["advice"].items()))
+    print("\nwhat the best command according to files-only copies does on the real machine")
+    for name, row in made["advice"].items():
+        parts = (", ".join(f"{what} {count}" for what, count in row[part].items()) for part in row)
+        print("  {:28}at the start: {:24}everywhere: {}".format(name, *parts))
     if "exam" in made:
         print("\nexam (results/exam.json)")
         for one in made["exam"]["scores"]:
