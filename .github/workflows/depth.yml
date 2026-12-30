@@ -7,6 +7,7 @@ on:
       part: { description: "cost, noise, blame or all", default: "all" }
       copies: { description: "noise: copies for each command", default: "60" }
       seeds: { description: "blame: first:last+1", default: "0:2" }
+      families: { description: "blame: JSON list, one job for each entry", default: "" }
   push:
     branches: [feat/depth]
     paths: ["scripts/tree.py", ".github/workflows/depth.yml"]
@@ -95,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        family: [held_lock, unsent_buffer leader_lease sign_off, export_job poison_job wrong_config]
+        family: ${{ fromJSON(inputs.families || '["held_lock", "unsent_buffer leader_lease sign_off", "export_job poison_job wrong_config"]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 180
     env:
