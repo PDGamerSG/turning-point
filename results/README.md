@@ -1,5 +1,7 @@
 # Results
 
+What the copies cost, how deep they go, how much noise there is, and whose memory decides: [depth.md](depth.md).
+
 `tables/` holds the solved incidents of the official run, `incidents/` those in stock PostgreSQL. `uv run python scripts/published_numbers.py` prints every number of the main page from these files; `uv run python -m turning_point.play --table FILE` shows one of them.
 
 ## Labels, without any AI
