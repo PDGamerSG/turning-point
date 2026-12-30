@@ -436,17 +436,13 @@ async def cost(engine: VirtaxEngine, given: argparse.Namespace) -> dict[str, Any
     armed = problem.spec["arm"]
     client = engine.client
     empty = await quiet(client)
-    worker = next(one for one in (await client.cluster.nodes()).members if one.kind == "worker")
     report: dict[str, Any] = {
         "settings": given.label,
         "host": {
             "kernel": platform.release(),
             "processors": os.cpu_count(),
             "processor": processor(),
-            "memory_mib": round((worker.memory_total or 0) / MIB),
         },
-        "overcommit": worker.overcommit,
-        "put_away_room_mib": round((worker.put_away_room or 0) / MIB),
         "room_mib": engine.shape.memory // MIB,
         "empty": asdict(empty),
     }
@@ -478,6 +474,13 @@ async def cost(engine: VirtaxEngine, given: argparse.Namespace) -> dict[str, Any
         report["chain"] = await chain(tree, root, f"svc restart {armed['service']}", given.depths)
     for moment in (root, linked):
         await engine.drop(moment)
+    # Asked last: a worker that has just started again takes a while to tell its new settings.
+    worker = next(one for one in (await client.cluster.nodes()).members if one.kind == "worker")
+    report["worker"] = {
+        "memory_mib": round((worker.memory_total or 0) / MIB),
+        "overcommit": worker.overcommit,
+        "put_away_room_mib": round((worker.put_away_room or 0) / MIB),
+    }
     return report
 
 

@@ -24,7 +24,7 @@ jobs:
           - { label: default, worker: "" }
           - { label: overcommit, worker: "overcommit = 8.0" }
           - label: put-away
-            worker: 'overcommit = 8.0\nput_away = { file = "/var/lib/virtax/put-away", size = "24GiB", keep = "2GiB" }'
+            worker: 'overcommit = 8.0\nput_away = { file = "/var/lib/virtax/put-away", size = "25GiB", keep = "1GiB" }'
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     steps:
