@@ -156,6 +156,7 @@ _BLOCK = re.compile(r"```[ \t]*(?:\w*[ \t]*\n|(?:bash|sh|shell)\b)?(.*?)(?:```|\
 _JSON_COMMAND = re.compile(r'"(?:command|cmd)"\s*:\s*("(?:[^"\\]|\\.)*")', re.DOTALL)
 _DONE = re.compile(r"\W*DONE\W*", re.IGNORECASE)
 _DONE_AT_END = re.compile(r"\bDONE\W*$|\n\W*done\W*$")
+_PLACEHOLDER = re.compile(r"</?sentence>")  # some answers copy it from the instructions
 _LABEL = re.compile(r"^(?:\$ |(?:RUN|COMMAND|CMD|BASH)\s*:\s*)", re.IGNORECASE)
 _COMPOUND = re.compile(r"^(?:for|while|until|if|case|select|function|\{|\(|[\w-]+\s*\(\))(?=\W|$)|<<")
 
@@ -188,7 +189,7 @@ def parse(text: str, *, cut: bool = False) -> Action:
 
 def _tidy(thought: str) -> str:
     """The words before the command, on one line and never long enough to crowd the conversation."""
-    line = " ".join(thought.split())
+    line = " ".join(_PLACEHOLDER.sub(" ", thought).split())
     return f"{line[:THOUGHT]}\n" if line else ""
 
 

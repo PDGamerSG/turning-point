@@ -11,7 +11,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import AsyncIterator, Callable, Iterable, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Iterable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,8 +31,12 @@ class Reply:
     cut: bool = False
     prompt_tokens: int = 0
     cached_tokens: int = 0
-    tokens: int = 0
+    tokens: int = 0  # the average, when several answers were asked for together
     seconds: float = 0.0
+
+
+TOGETHER = 0.005
+"""Seconds to wait for more calls about the same conversation."""
 
 
 class Model(Protocol):
@@ -42,35 +46,83 @@ class Model(Protocol):
 
 
 class LlamaModel:
-    """Client for a running `llama-server`. Safe to call many times at once."""
+    """Client for a running `llama-server`. Safe to call many times at once.
 
-    def __init__(self, url: str, *, timeout: float = 300) -> None:
-        self.url, self.timeout = url.rstrip("/"), timeout
+    llama-server keeps one copy of a conversation, so of four equal conversations sent at once, three
+    would be read again from the start. Calls that arrive together with the same conversation and
+    neighbouring seeds are therefore sent as one request for several answers. The server gives answer
+    number i the seed `seed + i`, so every call still gets the seed it asked for.
+
+    A seed does not make an answer exactly repeatable: rounding depends on what else is in the batch.
+    """
+
+    def __init__(self, url: str, *, at_once: int = 1, timeout: float = 300) -> None:
+        """`at_once` is the number of answers the server can write at the same time."""
+        self.url, self.at_once, self.timeout = url.rstrip("/"), at_once, timeout
+        self._waiting: dict[str, list[tuple[int, asyncio.Future[Reply]]]] = {}
+        self._sending: set[asyncio.Task] = set()
 
     async def reply(
         self, messages: Sequence[Message], *, seed: int, temperature: float, max_tokens: int = 256
     ) -> Reply:
         body = {
             "messages": list(messages),
-            "seed": seed,
             "temperature": temperature,
             "max_tokens": max_tokens,
             "cache_prompt": True,
             # Hybrid models think at length by default; an agent step must stay short.
             "chat_template_kwargs": {"enable_thinking": False},
         }
+        key = json.dumps(body, sort_keys=True)
+        answer: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
+        self._waiting.setdefault(key, []).append((seed, answer))
+        if len(self._waiting[key]) == 1:
+            self._start(self._collect(key, body))
+        return await answer
+
+    def _start(self, work: Coroutine) -> None:
+        task = asyncio.create_task(work)
+        self._sending.add(task)
+        task.add_done_callback(self._sending.discard)
+
+    async def _collect(self, key: str, body: dict) -> None:
+        await asyncio.sleep(TOGETHER)
+        for group in _neighbours(self._waiting.pop(key), self.at_once):
+            self._start(self._send(body, group))
+
+    async def _send(self, body: dict, group: list[tuple[int, asyncio.Future[Reply]]]) -> None:
+        try:
+            replies = await self._ask({**body, "seed": group[0][0]}, len(group))
+        except Exception as error:
+            for _, answer in group:
+                if not answer.done():
+                    answer.set_exception(error)
+            return
+        for (_, answer), reply in zip(group, replies, strict=True):
+            if not answer.done():
+                answer.set_result(reply)
+
+    async def _ask(self, body: dict, count: int) -> list[Reply]:
+        if count > 1:
+            body["n"] = count
         began = time.monotonic()
         answer = await asyncio.to_thread(self._post, "/v1/chat/completions", body)
         try:
-            choice, usage = answer["choices"][0], answer.get("usage", {})
-            return Reply(
-                text=choice["message"].get("content") or "",
-                cut=choice.get("finish_reason") == "length",
-                prompt_tokens=usage.get("prompt_tokens", 0),
-                cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
-                tokens=usage.get("completion_tokens", 0),
-                seconds=time.monotonic() - began,
-            )
+            usage = answer.get("usage", {})
+            choices = sorted(answer["choices"], key=lambda choice: choice.get("index", 0))
+            if len(choices) != count:
+                raise EngineError(f"model server: {len(choices)} answers instead of {count}")
+            return [
+                Reply(
+                    text=choice["message"].get("content") or "",
+                    cut=choice.get("finish_reason") == "length",
+                    prompt_tokens=usage.get("prompt_tokens", 0),
+                    cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens", 0),
+                    tokens=usage.get("completion_tokens", 0) // count,
+                    seconds=time.monotonic() - began,
+                )
+                for choice in choices
+            ]
         except (KeyError, IndexError, TypeError, AttributeError) as error:
             raise EngineError(f"model server: unexpected answer {str(answer)[:300]}") from error
 
@@ -86,6 +138,17 @@ class LlamaModel:
             raise EngineError(f"model server: HTTP {error.code} {detail}") from error
         except (OSError, http.client.HTTPException, ValueError) as error:
             raise EngineError(f"model server: {error!r}") from error
+
+
+def _neighbours[T](calls: list[tuple[int, T]], most: int) -> list[list[tuple[int, T]]]:
+    """Split calls into groups whose seeds follow each other without a gap."""
+    groups: list[list[tuple[int, T]]] = []
+    for call in sorted(calls, key=lambda call: call[0]):
+        if groups and len(groups[-1]) < most and call[0] == groups[-1][-1][0] + 1:
+            groups[-1].append(call)
+        else:
+            groups.append([call])
+    return groups
 
 
 @asynccontextmanager
@@ -124,7 +187,7 @@ async def serve(
         process = await asyncio.create_subprocess_exec(*command, stdout=log, stderr=log)
         try:
             await _until_ready(f"http://127.0.0.1:{port}", process, log, ready_within)
-            yield LlamaModel(f"http://127.0.0.1:{port}")
+            yield LlamaModel(f"http://127.0.0.1:{port}", at_once=parallel)
         finally:
             if process.returncode is None:
                 process.terminate()

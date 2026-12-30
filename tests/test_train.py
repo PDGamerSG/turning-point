@@ -1,0 +1,126 @@
+"""A tiny random model is trained on the CPU. Needs the `train` dependency group, no network."""
+
+import json
+from dataclasses import replace
+
+import pytest
+
+pytest.importorskip("peft", reason="needs the train dependency group")
+
+import gguf
+import torch
+from tokenizers import Tokenizer, decoders, models, pre_tokenizers
+from transformers import PreTrainedTokenizerFast, Qwen2Config, Qwen2ForCausalLM
+
+from turning_point.agent import begin
+from turning_point.dataset import Count, Example
+from turning_point.train import Settings, _pace, _plan, _update, _with_lora, encode, train
+
+TEMPLATE = (
+    "{% for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{% endfor %}"
+    "{% if add_generation_prompt %}<|im_start|>assistant\n{% endif %}"
+)
+
+
+def example(seed: int, command: str) -> Example:
+    messages = begin(f"problem {seed}").messages[1:]
+    action = f"I look.\n```bash\n{command}\n```"
+    return Example("whole", "a", seed, 0, messages, action, Count(4, 4), Count(4, 4), 0.0)
+
+
+@pytest.fixture(scope="module")
+def base(tmp_path_factory) -> str:
+    """A two-layer Qwen2 with random weights that reads single bytes."""
+    folder = tmp_path_factory.mktemp("base")
+    letters = {letter: i for i, letter in enumerate(sorted(pre_tokenizers.ByteLevel.alphabet()))}
+    tokenizer = Tokenizer(models.BPE(vocab=letters, merges=[]))
+    tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+    tokenizer.decoder = decoders.ByteLevel()
+    fast = PreTrainedTokenizerFast(tokenizer_object=tokenizer, eos_token="<|im_end|>")
+    fast.add_special_tokens({"additional_special_tokens": ["<|im_start|>"]})
+    fast.chat_template = TEMPLATE
+    fast.save_pretrained(folder)
+    torch.manual_seed(0)
+    config = Qwen2Config(
+        vocab_size=len(fast),
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        num_key_value_heads=2,
+        tie_word_embeddings=True,
+    )
+    Qwen2ForCausalLM(config).save_pretrained(folder)
+    return str(folder)
+
+
+def test_encoding_splits_the_prompt_from_the_action(base):
+    from transformers import AutoTokenizer
+
+    tokenizer = AutoTokenizer.from_pretrained(base)
+    one = encode(tokenizer, example(1, "svc status"))
+    assert tokenizer.decode(one.prompt).endswith("problem 1<|im_end|>\n<|im_start|>assistant\n")
+    assert tokenizer.decode(one.action) == "I look.\n```bash\nsvc status\n```<|im_end|>"
+
+
+def test_only_action_tokens_shape_the_loss(base):
+    from transformers import AutoTokenizer
+
+    settings = Settings(rank=4, alpha=8)
+    model = _with_lora(base, settings, "cpu", False)
+    one = encode(AutoTokenizer.from_pretrained(base), example(1, "svc status"))
+    ids = torch.tensor([one.prompt + one.action])
+    labels = ids.clone()
+    labels[0, : len(one.prompt)] = -100
+    with torch.no_grad():
+        expected = model(input_ids=ids, labels=labels).loss.item()
+    assert _update(model, [one], "cpu") == pytest.approx(expected, rel=1e-4)
+
+
+def test_training_lowers_the_loss_and_writes_an_adapter(base, tmp_path):
+    settings = Settings(rank=4, alpha=8, learning_rate=0.02, epochs=20, batch=2)
+    examples = [example(i, f"svc show {i}") for i in range(4)]
+    report = train(examples, base, tmp_path / "out", settings, device="cpu")
+    assert report["updates"] == 40
+    assert report["losses"][-1] < report["losses"][0] - 0.2
+    assert json.loads((tmp_path / "out/report.json").read_text())["examples"] == 4
+
+    file = gguf.GGUFReader(tmp_path / "out/adapter.gguf")
+    shapes = {tensor.name: tuple(tensor.data.shape) for tensor in file.tensors}
+    assert file.fields["general.type"].contents() == "adapter"
+    assert file.fields["adapter.lora.alpha"].contents() == 8
+    assert len(shapes) == 2 * 7 * 2  # layers, matrices, halves
+    assert shapes["blk.0.attn_k.weight.lora_a"] == (4, 32)
+    assert shapes["blk.0.attn_k.weight.lora_b"] == (16, 4)
+
+
+def test_the_same_seed_gives_the_same_adapter(base, tmp_path):
+    settings = Settings(rank=4, alpha=8, epochs=1, batch=2)
+    examples = [example(i, "svc status") for i in range(4)]
+    for name in ("one", "two"):
+        train(examples, base, tmp_path / name, settings, device="cpu")
+    one, two = ((tmp_path / name / "adapter.gguf").read_bytes() for name in ("one", "two"))
+    assert one == two
+
+
+def test_long_examples_are_counted_not_cut(base, tmp_path):
+    settings = Settings(rank=4, epochs=1, max_tokens=120)
+    examples = [example(1, "ls"), example(2, "echo " + "x" * 200)]
+    report = train(examples, base, tmp_path, settings, device="cpu", max_updates=1)
+    assert (report["examples"], report["left_out_too_long"]) == (1, 1)
+    with pytest.raises(ValueError, match="no usable examples"):
+        train(examples, base, tmp_path, replace(settings, max_tokens=5), device="cpu")
+
+
+def test_every_example_is_used_once_per_epoch():
+    updates = _plan(10, Settings(epochs=2, batch=4))
+    assert [len(update) for update in updates] == [4, 4, 2] * 2
+    for epoch in (updates[:3], updates[3:]):
+        assert sorted(index for update in epoch for index in update) == list(range(10))
+    assert updates[:3] != updates[3:]
+
+
+def test_the_learning_rate_rises_then_falls_and_is_never_zero():
+    paces = [_pace(done, 100) for done in range(100)]
+    assert paces.index(max(paces)) == 5
+    assert min(paces) > 0
