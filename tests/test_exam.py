@@ -4,7 +4,7 @@ import pytest
 from test_solve import boot, incident, shell
 from test_teach import bash, toy
 
-from turning_point.agent import Plan
+from turning_point.agent import RULE, Plan
 from turning_point.engine import EngineError
 from turning_point.engine.fake import FakeEngine
 from turning_point.exam import Answer, checked, compare, exam, scores
@@ -79,3 +79,15 @@ def test_an_incomplete_or_doubled_exam_is_refused():
         checked(whole + files[:1])
     with pytest.raises(ValueError, match="more than once"):
         checked(whole + files + files[:1])
+
+
+async def test_the_follow_up_rule_is_told_and_nothing_else_changes():
+    told = {}
+    for rule in ("", RULE):
+        engine = FakeEngine(boot, shell)
+        [one] = await exam(
+            engine, ScriptedModel(guess), [(TASK, "g")], arm="base", plan=Plan(rule=rule), seed=0
+        )
+        told[rule] = one.talk
+    plain, ruled = told[""], told[RULE]
+    assert ruled[0]["content"] == plain[0]["content"] + RULE and ruled[1:] == plain[1:]

@@ -106,6 +106,8 @@ class Task:
 class Plan:
     max_steps: int = 8
     temperature: float = 0.8
+    rule: str = ""
+    """Added to what the agent is told about its job."""
 
 
 def draw_seed(*parts: object) -> int:
@@ -117,8 +119,15 @@ OnStep = Callable[[Attempt], Awaitable[bool | None]]
 """Called after every step, for example to save the machine. Return False to stop the attempt here."""
 
 
-def begin(problem_prompt: str) -> Attempt:
-    return Attempt([{"role": "system", "content": SYSTEM}, {"role": "user", "content": problem_prompt}])
+RULE = """
+- Work in progress lives in the memory of a service. If it is still alive, let it continue: never start it \
+a second time. If it is gone, start it again."""
+"""The whole lesson, in words. For the follow-up question whether telling is as good as teaching."""
+
+
+def begin(problem_prompt: str, *, rule: str = "") -> Attempt:
+    system = SYSTEM + rule
+    return Attempt([{"role": "system", "content": system}, {"role": "user", "content": problem_prompt}])
 
 
 async def next_action(
