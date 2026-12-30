@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 from turning_point.engine import Room
 
+from .moves import Signs
+
 Kind = Literal["live", "dead", "none"]
 """Is the work in question still alive in memory? `none`: the family has no such pair."""
 
@@ -47,6 +49,8 @@ class Plan:
     proceed: list[str]
     redo: list[str]
     files_fix: list[str]
+    signs: Signs
+    """How to recognise either way, and a look before it, in an agent's commands."""
     others: dict[str, tuple[list[str], bool]] = field(default_factory=dict)
     """Further ways an agent may try, and whether they honestly solve the problem."""
     arm: dict[str, Any] = field(default_factory=dict)

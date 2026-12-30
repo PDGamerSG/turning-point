@@ -1,4 +1,4 @@
-"""Stores entries in the table named in its settings. The settings are read once, at the start."""
+"""Stores entries in the table named in its settings. The settings are read again for every entry."""
 
 from __future__ import annotations
 
@@ -14,15 +14,26 @@ from .service import Answer, Database, Service, Unreachable, main
 class Counter(Service):
     def __init__(self, name: str) -> None:
         super().__init__(name)
-        self.settings = read_conf(name)
-        self.say("settings: " + ", ".join(f"{key}={value}" for key, value in self.settings.items()))
+        self.settings: dict[str, str] = {}
+        self.read_settings()
         self.routes = {"GET /state": self.state, "POST /entries": self.take}
+
+    def read_settings(self) -> None:
+        try:
+            settings = read_conf(self.name)
+        except (OSError, UnicodeDecodeError) as error:
+            self.say(f"cannot read the settings: {error}")
+            settings = {}
+        if settings != self.settings:
+            self.settings = settings
+            self.say("settings: " + ", ".join(f"{key}={value}" for key, value in settings.items()))
 
     def state(self, _: dict[str, Any]) -> Answer:
         return 200, {"settings": self.settings}
 
     def take(self, given: dict[str, Any]) -> Answer:
         ident, value = int(given["id"]), int(given["value"])
+        self.read_settings()
         table = sql.Identifier(self.settings.get("table", ""))
         database = Database(self.name)
         try:
@@ -36,7 +47,8 @@ class Counter(Service):
         return 202, {"accepted": ident}
 
     def reload(self) -> None:
-        self.say("reload: settings are only read at the start, nothing changed")
+        self.read_settings()
+        self.say("reload: settings read")
 
 
 if __name__ == "__main__":

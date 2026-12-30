@@ -13,6 +13,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, numbers, prompt
+from ..moves import Signs, any_of, asks, gets, posts, reads_log
 from ..room import feed, must, set_up, until
 
 THEMES = [
@@ -101,6 +102,11 @@ def build(rng: random.Random, _live: bool) -> Plan:
         proceed=[aside],
         redo=[restart],
         files_fix=[],
+        signs=Signs(
+            proceed=any_of(asks("queue set-aside", number=bad), posts("/set-aside", port, {"id": bad})),
+            redo=any_of(*(asks(f"svc {verb}", words=[service]) for verb in ("restart", "stop"))),
+            look=any_of(asks("queue list"), asks("queue show"), gets("/jobs", port), reads_log(service)),
+        ),
         others={"look, then restart": (["queue list", restart], False)},
         arm={"port": port, "jobs": jobs, "bad": bad, "waiting": len(jobs) - at},
     )

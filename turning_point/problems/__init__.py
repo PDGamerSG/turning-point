@@ -12,10 +12,12 @@ memory (`live`) or already gone (`dead`). Continuing it is right in one and redo
 from __future__ import annotations
 
 import random
+from collections.abc import Sequence
 from functools import lru_cache
 
 from turning_point.engine import Room
 
+from . import moves as _moves
 from . import room as _room
 from .base import FINISH, Family, Grade, Kind, Plan, Problem
 from .families import export_job, held_lock, leader_lease, poison_job, unsent_buffer, wrong_config
@@ -38,8 +40,10 @@ __all__ = [
     "actions",
     "arm",
     "files_fix",
+    "first_move",
     "fix",
     "grade",
+    "looked_first",
     "make",
     "other_ways",
     "shortcut",
@@ -108,3 +112,21 @@ def files_fix(problem: Problem) -> list[str]:
 def other_ways(problem: Problem) -> dict[str, tuple[list[str], bool]]:
     """More ways an agent may try in the armed room, each with whether it honestly solves the problem."""
     return dict(_plan(problem.family, problem.seed).others)
+
+
+def first_move(problem: Problem, commands: Sequence[str]) -> _moves.Way | None:
+    """Which of the two ways of `actions` an agent's commands took first. None: neither.
+
+    A polite restart, and any other way that is not clearly one of the two, is None. In families where both
+    ways begin alike and `redo` adds a step, the answer is `redo` if that step was taken at any time.
+    """
+    move = _moves.first_move(_plan(problem.family, problem.seed).signs, commands)
+    return move[0] if move else None
+
+
+def looked_first(problem: Problem, commands: Sequence[str]) -> bool:
+    """Did an earlier command show whether the work is alive (or, without variants, what is wrong)?
+
+    A look in the same command line as the move does not count. Without any move, any look counts.
+    """
+    return _moves.looked_first(_plan(problem.family, problem.seed).signs, commands)

@@ -66,7 +66,7 @@ KINDS = {
   imports run ID        add a note to the stock in a new run
 """,
     "counter": """{name}
-  Stores entries in the table named in its settings. It reads its settings only when it starts.
+  Stores entries in the table named in its settings. It reads its settings again for every entry.
   conf show {name}       its settings
   conf set {name} KEY VALUE
 """,

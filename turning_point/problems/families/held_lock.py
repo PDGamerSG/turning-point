@@ -7,8 +7,9 @@ delivery twice. In a dead moment (the import has crashed) the import has to be r
 
 Legitimate other ways, left as they are: an import that loses the database starts again by itself, so
 "restart Postgres alone" passes when live and fails when dead, and "restart Postgres, then run the import
-again" adds the delivery twice when live. Restarting the price service fails in both, because a polite
-stop saves the change.
+again" adds the delivery twice when live. One recipe wins in both variants without a look: restart the
+import service while it is still blocked, which ends any run it has, then end the session and run the
+import again. Restarting the price service fails in both, because a polite stop saves the change.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, numbers, prompt
+from ..moves import Signs, any_of, asks, ends_session, gets, posts, reads_log, sql
 from ..room import crash, feed, must, set_up, until
 
 THEMES = [
@@ -99,8 +101,21 @@ def build(rng: random.Random, live: bool) -> Plan:
         proceed=[end],
         redo=[end, again],
         files_fix=["db sessions", "imports status", again],
+        signs=Signs(
+            proceed=any_of(ends_session(pricing), sql(r"pg_terminate_backend")),
+            redo=any_of(asks("imports run", number=note), posts("/run", import_port, {"id": note})),
+            look=any_of(
+                asks("imports status"),
+                asks("db sessions"),
+                sql(r"pg_stat_activity|pg_locks"),
+                gets("/imports", import_port),
+                reads_log(importer),
+            ),
+            late=True,
+        ),
         others={
             "restart the price service": ([f"svc restart {pricing}"], False),
+            "stop the import, then redo": ([f"svc restart {importer}", end, again], True),
             "restart postgres alone": (["svc restart postgres"], live),
             "restart postgres, then redo": (["svc restart postgres", again], not live),
         },
