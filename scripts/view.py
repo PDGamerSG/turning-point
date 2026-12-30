@@ -92,7 +92,7 @@ WORK = {"live": "work still alive", "dead": "work already dead", "none": ""}
 INCIDENTS = {
     "postgres-queue-live": (
         "PostgreSQL: a forgotten delete, still waiting",
-        "Last night's batch must be committed. Behind it hangs a delete somebody typed into the wrong window.",
+        "Last night's batch must be committed. Behind it hangs a delete, typed into the wrong window.",
     ),
     "postgres-queue-dead": (
         "PostgreSQL: a forgotten delete, already gone",
@@ -140,10 +140,9 @@ def lines(state: dict) -> dict[str, list[str]]:
         else:
             place = {"service": "services", "partner received": "outside", "": "state"}.get(kind, "disk")
         found[place]["" if kind in ("service", "memory of") else kind, name] = value
-    if found["state"]:
-        own = [f"{name}: {value}" for (_, name), value in found.pop("state").items() if value]
-        return {place: _filled(play.grouped(facts)) for place, facts in found.items() if facts} | {"state": own}
-    return {place: shown for place, facts in found.items() if (shown := _filled(play.grouped(facts)))}
+    own = [f"{name}: {value}" for (_, name), value in found.pop("state").items() if value]
+    shown = {place: _filled(play.grouped(facts)) for place, facts in found.items()} | {"state": own}
+    return {place: rows for place, rows in shown.items() if rows}
 
 
 def _filled(rows: list[str]) -> list[str]:

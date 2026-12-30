@@ -5,8 +5,8 @@
 ## Two minutes, nothing to install
 
 1. Clone the repository and open [`docs/view.html`](docs/view.html) in a browser. It is one file and needs no server.
-2. Press **Do what the disk copy recommends**. The same command goes to both copies of one instant. The copy of the disk is solved. On the machine that kept its memory, the claims are booked twice, and no listed command takes that back.
-3. Choose **A file sent halfway, work already dead** and press it again. Now both are solved. Whether the advice is right depends on what was in memory.
+2. Press **Do what the disk copy recommends**. The same command goes to both copies of one instant of a stock PostgreSQL. The copy of the disk is solved. On the machine that kept its memory, a forgotten `delete` runs, and 0 of 436 orders are left.
+3. Choose **PostgreSQL: a forgotten delete, already gone** and press it again. Now both are solved. Whether the advice is right depends on what was in memory. **etcd: out of space** is the opposite case: there a copy of the disk is always enough.
 
 ## Ten minutes
 
@@ -20,7 +20,7 @@ uv run pytest -q                                                                
 
 The tests should end with about 250 passed and 87 skipped: 85 of the skipped ones need Docker and the practice room's image, one needs Virtax's client, and one the training packages.
 
-These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** does the same for four incidents in stock PostgreSQL.
+These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves all incidents in stock PostgreSQL, etcd and Graphile Worker (the last one needs up to an hour).
 
 Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
 
@@ -30,13 +30,14 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 |---|---|
 | A whole copy ranks two rival commands as the machine that was never copied does, 120 of 120. A copy of the disk alone does so in 70 of 120, and in 0 of 40 where the work is alive | [labels](results/README.md), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045) |
 | Incidents are solved to the end: of 521 states 407 are won and 110 proven lost. 4 were left open on purpose | [tables](results/tables), runs [1](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595) and [2](https://github.com/PDGamerSG/turning-point/actions/runs/52849841158) |
+| In software that is not ours, the command a disk copy recommends can lose everything, as predicted before we built it | [forgotten delete](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [Graphile Worker](https://github.com/PDGamerSG/turning-point/actions/runs/52856367054), and [etcd](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765), where it is right |
 | Merging equal states is right as far as we looked: 0 differences, power cuts included | the audits in the same two runs, and [the same moves worked out on paper](turning_point/paper.py) |
 | A runbook can be checked against a running machine that is only captured, with copies that reach nobody | [`prove_check.py`](scripts/prove_check.py), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52838754523) |
 | 96 incidents cost 75,132 machines and 13.4 hours of free runner time | [cost](docs/cost.md) |
 
 ## What does not hold, or is not known
 
-- We wrote the incidents. The PostgreSQL in four of them is stock, the scripts around it are ours. In none of those four does the disk copy's first command lose outright.
+- We arranged all incidents. PostgreSQL, Graphile Worker and etcd in them are stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
 - "Lost" holds for the listed commands and for what we record of a machine. The audits are samples.
-- Files-only advice never lost where no unfinished work was in memory, over 370 positions of our own incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). It is right when the work is already dead, and when the fault is in a file.
+- Files-only advice never lost where no unfinished work was in memory, over 388 positions of our own incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). It is right when the work is already dead, and when the fault is in a file.
 - Whether a model learns something worse from copies without memory is **not answered yet**. Training is running. [The exam](docs/exam-plan.md) and [what each outcome would mean](docs/exam-result.md) were fixed before any score was opened. If it is not completed in time, the README will say so.
