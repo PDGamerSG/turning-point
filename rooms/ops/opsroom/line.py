@@ -22,6 +22,11 @@ class Line(Service):
             "POST /set-aside": self.set_aside,
         }
 
+    def says(self) -> str:
+        with self.changed:
+            text = f"{len(self.jobs)} job(s) in the line"
+            return f"{text}, the first one ({self.jobs[0]['id']}) keeps failing" if self.trouble else text
+
     def show(self, _: dict[str, Any]) -> Answer:
         with self.changed:
             return 200, {"jobs": self.jobs, "tries": self.tries, "trouble": self.trouble}

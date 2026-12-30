@@ -23,6 +23,13 @@ class Importer(Service):
         self.line: list[Run] = []
         self.routes = {"GET /imports": self.imports, "POST /run": self.run_note}
 
+    def says(self) -> str:
+        with self.changed:
+            runs = [
+                f"run of {run.note} is alive, {run.done} of {len(run.rows)} rows done" for run in self.line
+            ]
+        return "; ".join(runs) or "no run is alive"
+
     def imports(self, _: dict[str, Any]) -> Answer:
         rows = self.ask_database("select id, state from imports order by id")
         with self.changed:

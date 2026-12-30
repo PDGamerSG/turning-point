@@ -25,7 +25,7 @@ class Run:
 
     def __str__(self) -> str:
         where = f"at row {self.done} of {len(self.rows)}"
-        return f"paused {where}" if self.paused else f"waiting its turn {where}"
+        return f"alive, paused {where}" if self.paused else f"alive, waiting its turn {where}"
 
 
 class Exporter(Service):
@@ -38,6 +38,10 @@ class Exporter(Service):
             "POST /submit": self.submit,
             "POST /resume": self.resume,
         }
+
+    def says(self) -> str:
+        with self.changed:
+            return "; ".join(f"run of {run.request} is {run}" for run in self.line) or "no run is alive"
 
     def requests(self, _: dict[str, Any]) -> Answer:
         rows = self.ask_database("select id, title, state from requests order by id")

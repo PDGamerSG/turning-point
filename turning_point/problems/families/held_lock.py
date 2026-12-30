@@ -19,7 +19,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, numbers, prompt
-from ..moves import Signs, any_of, asks, ends_session, gets, posts, reads_log, sql
+from ..moves import Signs, any_of, asks, ends_session, gets, posts, reads_log, reads_status, sql
 from ..room import crash, feed, must, set_up, until
 
 THEMES = [
@@ -110,6 +110,7 @@ def build(rng: random.Random, live: bool) -> Plan:
                 sql(r"pg_stat_activity|pg_locks"),
                 gets("/imports", import_port),
                 reads_log(importer),
+                reads_status(importer),
             ),
             late=True,
         ),
@@ -146,7 +147,7 @@ async def arm(room: Room, plan: Plan) -> None:
     await until(room, blocked, "2")
     if not given["live"]:
         await crash(room, given["importer"])
-        await until(room, "imports status", "no run")
+        await until(room, "imports status", "none is alive")
         await until(room, blocked, "1")
     await must(room, "sync")
 

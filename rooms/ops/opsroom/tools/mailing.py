@@ -18,9 +18,13 @@ def main() -> None:
     if action == "launch":
         print(call(unit, "POST", "/launch", {"id": number(rest, "mailing number")})["text"])
         return
-    rows = [("MAILING", "TITLE", "SIGNED OFF", "SENT", "AT WORK ON IT")]
+    rows = [("MAILING", "TITLE", "SIGNED OFF", "SENT", "CREW")]
     for one in call(unit, "GET", "/mailings")["mailings"]:
-        crews = f"{one['crews']} crew(s), standing by" if one["crews"] else "nobody"
+        crews = (
+            f"{one['crews']} alive, waiting for the sign-off"
+            if one["crews"]
+            else ("-" if one["sent"] else "none is alive")
+        )
         signed, sent = ("yes" if one[key] else "no" for key in ("signed", "sent"))
         rows.append((str(one["id"]), one["title"], signed, sent, crews))
     print(table(rows))

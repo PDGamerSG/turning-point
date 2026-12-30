@@ -31,6 +31,11 @@ class Mailroom(Service):
         self.take_up()
         self.routes = {"GET /mailings": self.show, "POST /launch": self.launch}
 
+    def says(self) -> str:
+        with self.changed:
+            crews = [f"a crew for mailing {crew.mailing} is alive and waits" for crew in self.crews]
+        return "; ".join(crews) or "no crew is alive"
+
     def show(self, _: dict[str, Any]) -> Answer:
         with self.changed:
             rows = self.ask_database("select id, title, signed, sent from mailings order by id")

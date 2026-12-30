@@ -177,6 +177,19 @@ def reads_log(service: str) -> Test:
     return any_of(asks("svc logs", words=[service]), reads_file(f"{service}.log"))
 
 
+def reads_status(service: str) -> Test:
+    """`svc status`, of everything or of this service, shows what the service says about its work."""
+
+    def test(call: Call) -> bool:
+        found = action(call)
+        if found is None or found[0] != "svc status":
+            return False
+        named = [word.removesuffix(".service") for word in found[1] if not word.startswith("-")]
+        return not named or service in named
+
+    return test
+
+
 def sql(pattern: str) -> Test:
     found = re.compile(pattern, re.IGNORECASE | re.DOTALL)
     return lambda call: call.tool == "psql" and found.search(" ".join(call.words)) is not None

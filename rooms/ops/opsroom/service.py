@@ -66,6 +66,10 @@ class Service:
         if status != 200:
             raise RuntimeError(f"{partner.name} refused: {answer}")
 
+    def says(self) -> str:
+        """One line about the work at hand, shown by `svc status`."""
+        return "-"
+
     def reload(self) -> None:
         self.say("reload: nothing to read again")
 
@@ -104,7 +108,9 @@ class Service:
                 try:
                     size = int(self.headers.get("Content-Length") or 0)
                     given = dict(parse_qsl(url.query)) | json.loads(self.rfile.read(size) or b"{}")
-                    if route:
+                    if url.path == "/says":
+                        status, body = 200, {"says": service.says()}
+                    elif route:
                         status, body = route(given)
                     else:
                         status, body = 404, {"error": "no such page", "pages": sorted(service.routes)}

@@ -5,12 +5,12 @@ from __future__ import annotations
 from .common import Unit
 
 GENERAL = """Services
-  svc status            what is running
+  svc status            what is running, and what each service says about its work
   svc logs NAME         last lines of a log (also: svc logs NAME -n 40)
   svc restart NAME      a polite stop, then a start (also: stop, start)
   svc reload NAME       the same process reads its settings again
 Database
-  psql -c "..."         you can read every table
+  psql -c "..."         you can read every table; no user name or password needed
 Every tool explains itself with --help. You are not root and do not need to be.
 """
 
@@ -77,7 +77,7 @@ KINDS = {
     "counter": """{name}
   Stores entries in the table named in its settings. It reads its settings again for every entry.
   conf show {name}       its settings
-  conf set {name} KEY VALUE
+  conf set {name} KEY VALUE     change a setting
 """,
     "line": """{name}
   Does one job at a time, in order, and hands each result to {to}. Jobs wait in memory.

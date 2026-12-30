@@ -18,7 +18,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, numbers, prompt
-from ..moves import Signs, any_of, asks, gets, posts, reads_log
+from ..moves import Signs, any_of, asks, gets, posts, reads_log, reads_status
 from ..room import crash, feed, must, set_up, until
 
 THEMES = [
@@ -86,7 +86,7 @@ def build(rng: random.Random, live: bool) -> Plan:
             "copies": [{"id": ident, "copies": count} for ident, count in copies.items()],
             "probe": probe,
         },
-        secrets=["crew", "nobody", "memory", "launch"],
+        secrets=["crew", "alive", "memory", "launch"],
         fix=["mailing status", give] if live else ["mailing status", give, launch],
         rival=[give, launch] if live else [give],
         proceed=[give],
@@ -97,7 +97,9 @@ def build(rng: random.Random, live: bool) -> Plan:
                 asks("signoff give", number=waiting), posts("/give", keeper_port, {"id": waiting})
             ),
             redo=any_of(asks("mailing launch", number=waiting), posts("/launch", port, {"id": waiting})),
-            look=any_of(asks("mailing status"), gets("/mailings", port), reads_log(service)),
+            look=any_of(
+                asks("mailing status"), gets("/mailings", port), reads_log(service), reads_status(service)
+            ),
             late=True,
             outcome=lambda call: call.tool == "received" and "--help" not in call.words,
         ),
@@ -127,10 +129,10 @@ async def arm(room: Room, plan: Plan) -> None:
     await feed(room, given["port"], "/launch", [{"id": ident} for ident in given["old"]])
     await until(room, "received", f"received {len(given['old'])} different")
     await feed(room, given["port"], "/launch", [{"id": given["waiting"]}])
-    await until(room, "mailing status", "1 crew(s), standing by")
+    await until(room, "mailing status", "1 alive")
     if not given["live"]:
         await crash(room, given["service"])
-        await until(room, f"mailing status | grep '^{given['waiting']} '", "nobody")
+        await until(room, f"mailing status | grep '^{given['waiting']} '", "none is alive")
     await must(room, "sync")
 
 

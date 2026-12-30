@@ -1,6 +1,6 @@
 """svc - look at and control the services on this machine
 
-svc status [NAME]
+svc status [NAME]     what is running, and what each service says about its work
 svc logs NAME [-n LINES]
 svc restart NAME      a polite stop, then a start
 svc stop NAME
