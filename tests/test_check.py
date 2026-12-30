@@ -68,6 +68,16 @@ async def test_a_running_machine_is_copied_and_left_alone():
     assert list(engine.rooms) == [mine.id]
 
 
+async def test_a_long_command_is_shown_by_its_name():
+    named = FILE.replace('"resubmit"', '{ say = "pay again", run = "resubmit" }')
+    said = read(named)
+    table = await Solver(FakeEngine(boot, shell), incident(said)).solve()
+    text = report(table, said["names"])
+    assert "DANGER    pay again" in text and "would recommend: pay again. DANGER" in text
+    with pytest.raises(ValueError, match="say"):
+        read(FILE.replace('"resubmit"', '{ run = "resubmit" }'))
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [

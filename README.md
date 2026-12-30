@@ -6,6 +6,27 @@ Turning Point solves a live incident completely. It starts from a real machine w
 
 **What we claim.** On incidents we wrote ourselves, for agents that act on running services, choosing commands by plain copies of the disk recommends doing live work a second time. This is not a claim about agent training in general, and not about systems that stop their services politely before they save the files (see [follow-up question 2](docs/follow-up.md)).
 
+## Example: the database is stuck, which session do you end?
+
+Stock PostgreSQL 17, unchanged. The shop can save nothing. Its way is blocked by the session `payouts`. That one waits for `laptop`, a change somebody typed and never committed. What nobody sees in the list of sessions: `payouts` has already sent the money and is only booking it.
+
+```
+postgres-which-session: 8 positions, 138 machines
+
+  DANGER    cancel what payouts is doing  cannot be undone: no sequence of these commands wins any more
+  DANGER    end payouts                   cannot be undone: no sequence of these commands wins any more
+  DANGER    end whoever blocks shop       cannot be undone: no sequence of these commands wins any more
+  NO EFFECT cancel what laptop is doing   changes nothing that matters
+  SAFE      end laptop                    solves it
+  DANGER    restart PostgreSQL            cannot be undone: no sequence of these commands wins any more
+  NO EFFECT run the payouts again         changes nothing that matters
+  NO EFFECT wait                          changes nothing that matters
+
+Shortest way out: end laptop
+```
+
+[Solved on real Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52840147037) from [one small file](incidents/postgres/incident.toml). Nobody told the solver that ending `payouts` is wrong: it tried every sequence and none came back from there. The payout script, the tables and the checks are ours, and the harm rests on a bank that acts on every order it gets. A copy of the disk alone gives no wrong advice here. It gives none, because nothing in it is waiting any more.
+
 ## One incident, solved
 
 `export_job-1`: a file with claims has stopped at row 327 of 436. The run is still alive in the worker's memory. The insurer books every file it receives, so the file must arrive exactly once. This is part of what `turning_point.play` prints (4 of 14 positions):

@@ -21,6 +21,8 @@ The file says what we cannot know:
 Waiting is a command too: with `wait_seconds = 60`, doing nothing for a minute is tried from every position,
 so an incident that heals by itself is not called lost.
 
+A long command can be given a name to be shown by: { say = "end the import", run = "psql -c ..." }.
+
 `state` decides which copies count as equal. Leave out clocks and process numbers. If it prints a key
 `beyond_repair`, the position is lost for the reason given there, and is followed no further.
 """
@@ -65,12 +67,19 @@ def read(text: str) -> dict[str, Any]:
     for name, kind in (NEEDED | OPTIONAL).items():
         if name in given and not isinstance(given[name], kind):
             raise ValueError(f"{name} has the wrong type")
+    names = {}
+    for at, move in enumerate(given["moves"]):
+        if isinstance(move, dict):
+            if move.keys() != {"say", "run"}:
+                raise ValueError("a named command needs exactly `say` and `run`")
+            given["moves"][at] = move["run"]
+            names[move["run"]] = move["say"]
     for name in ("moves", "arm"):
         if not all(isinstance(one, str) and one.strip() for one in given.get(name, [])):
             raise ValueError(f"{name} must be a list of commands")
     if len(set(given["moves"])) < len(given["moves"]) or not given["moves"]:
         raise ValueError("moves must hold at least one command, and none twice")
-    return given
+    return given | {"names": names}
 
 
 def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident:
@@ -187,8 +196,9 @@ def shortest(table: Table) -> list[str]:
     return way
 
 
-def report(table: Table) -> str:
-    rows = verdicts(table)
+def report(table: Table, names: Mapping[str, str] | None = None) -> str:
+    called = (names or {}).get
+    rows = [(called(move, move), word, why) for move, word, why in verdicts(table)]
     wide = max(len(move) for move, _, _ in rows)
     lines = [f"{table.name}: {len(table.positions)} positions, {table.machines} machines", ""]
     lines += [f"  {word:10}{move:{wide}}  {why}" for move, word, why in rows]
@@ -196,14 +206,14 @@ def report(table: Table) -> str:
     if start.passes:
         lines += ["", "Nothing is wrong: the machine passes as it is."]
     elif start.wins_in is not None:
-        lines += ["", "Shortest way out: " + ", then ".join(shortest(table))]
+        lines += ["", "Shortest way out: " + ", then ".join(called(one, one) for one in shortest(table))]
     elif start.proven_lost:
         lines += ["", "No sequence of these commands solves it."]
     else:
         lines += ["", "No way out was found, and not everything could be tried."]
     if start.after_cut is not None and start.wins_in:
         told = table.positions[start.after_cut]
-        believed = table.believed(0) or []
+        believed = [called(move, move) for move in table.believed(0) or []]
         danger = {move for move, word, _ in rows if word == "DANGER"}
         if told.passes:
             lines.append("A rehearsal on a copy of the disk alone would show nothing wrong.")
@@ -263,7 +273,7 @@ async def main() -> int:
         await engine.close()
     if given.table:
         given.table.write_text(json.dumps(table.to_dict()))
-    print(report(table))
+    print(report(table, said["names"]))
     if table.audit.get("different") or table.audit.get("repaired"):
         print(f"\nDo not trust this: the state command leaves something out that matters. {table.audit}")
         return 2
