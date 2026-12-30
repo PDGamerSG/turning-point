@@ -26,12 +26,23 @@ def main() -> None:
         times = dict(count).get(ident, 0)
         print(f"{unit.name} has received {what} {ident} {times} time(s)")
         return
-    print(f"{unit.name} has received {len(count)} different {what}s")
-    if len(count) > SHOWN:
-        print(f"  first {count[0][0]}, last {count[-1][0]}")
-        count = [pair for pair in count if pair[1] > 1][:SHOWN]
-    for ident, times in count:
-        print(f"  {what} {ident}: {times} time(s)")
+    if len(count) <= SHOWN:
+        print(f"{unit.name} has received {len(count)} different {what}(s)")
+        for ident, times in count:
+            print(f"  {what} {ident}: {times} time(s)")
+        return
+    idents = [ident for ident, _ in count]
+    print(f"{unit.name} has received {len(count)} different {what}s, the last one is {idents[-1]}")
+    print(f"  more than once: {some([ident for ident, times in count if times > 1])}")
+    if answer["numbered"]:
+        print(
+            f"  missing before {idents[-1]}: {some(sorted(set(range(idents[0], idents[-1])) - set(idents)))}"
+        )
+
+
+def some(idents: list[int]) -> str:
+    shown = ", ".join(map(str, idents[:SHOWN]))
+    return (shown + (f" and {len(idents) - SHOWN} more" if len(idents) > SHOWN else "")) or "none"
 
 
 if __name__ == "__main__":
