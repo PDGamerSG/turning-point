@@ -131,12 +131,18 @@ def _poison_job(truth: dict[str, Any], key: Key) -> str | None:
     return arrived_twice(counted) or arrived_wrong(counted, good) or lost
 
 
+def _leader_lease(truth: dict[str, Any], key: Key) -> str | None:
+    """Two holders at once are not lost yet: one of them can still be made to forget what it has in hand."""
+    return arrived_twice(key) or arrived_wrong(key, {ident: {} for ident in truth["items"]})
+
+
 _LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {
     "export_job": _export_job,
     "unsent_buffer": _unsent_buffer,
     "held_lock": _held_lock,
     "wrong_config": _wrong_config,
     "poison_job": _poison_job,
+    "leader_lease": _leader_lease,
 }
 
 

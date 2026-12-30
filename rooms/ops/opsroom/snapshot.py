@@ -33,6 +33,7 @@ PAUSE = 0.4
 """Seconds between two reads. Longer than any service sleeps before it looks for work it could do."""
 
 ROWS: dict[str, dict[str, str]] = {
+    "node": {"unsent": "select id from work where not sent order by id"},
     "till": {
         "items": "select sku, price, stock from items order by sku",
         "orders": "select id, sku, qty, state, price from orders order by id",

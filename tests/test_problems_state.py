@@ -10,7 +10,7 @@ from test_problems_in_docker import IMAGE, have_image
 from turning_point.engine.docker import DockerEngine
 from turning_point.problems import actions, arm, beyond_repair, grade, make, moves, settle, state_key
 
-SOLVED = ("export_job", "unsent_buffer", "held_lock", "wrong_config", "poison_job")
+SOLVED = ("export_job", "unsent_buffer", "held_lock", "wrong_config", "poison_job", "leader_lease")
 
 
 def key_with(arrived: list[dict]) -> dict:
@@ -133,6 +133,19 @@ def same_state(family: str, seed: int) -> list[list[str]]:
     if family == "poison_job":
         aside = ways["continue"]
         return [aside, ["svc stop postgres", "svc start postgres", *aside], [*aside, *ways["redo"]]]
+    if family == "leader_lease":
+        old, (new_way,) = problem.spec["arm"]["old"], ways["redo"]
+        if seed == 0:  # live
+            stopped = [f"svc stop {old}", new_way, f"svc start {old}"]
+            down = [
+                "svc stop postgres",
+                *ways["continue"],
+                "role status",
+                "svc start postgres",
+                *ways["continue"],
+            ]
+            return [ways["continue"], stopped, down]
+        return [[new_way], [f"svc restart {old}", "role status", new_way]]
     raise KeyError(family)
 
 
