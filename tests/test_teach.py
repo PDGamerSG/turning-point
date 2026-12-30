@@ -1,3 +1,4 @@
+import random
 from types import SimpleNamespace
 
 import pytest
@@ -7,7 +8,7 @@ from turning_point.agent import Plan, Task
 from turning_point.engine.fake import FakeEngine
 from turning_point.model import ScriptedModel
 from turning_point.solve import Solver
-from turning_point.teach import STOP, follow, lesson, tally
+from turning_point.teach import STOP, agreed, follow, lesson, tally
 
 
 def bash(command):
@@ -56,3 +57,22 @@ async def test_a_blunder_is_seen_and_nothing_is_taught_after_it():
 async def test_harmless_steps_are_no_blunder(answer):
     _, _, (first,), _ = await attempt(answer)
     assert not first.blunder
+
+
+async def test_a_guide_helps_only_where_both_lessons_agree():
+    engine, broken = FakeEngine(boot, shell), incident()
+    table = await Solver(engine, broken).solve()
+    asked = []
+
+    def student(messages, seed):
+        asked.append(messages[-1]["content"])
+        return bash("resume")
+
+    def look_up(turn):
+        return lesson("payout", table, turn, "look", after_a_look)
+
+    guide = agreed(look_up, random.Random(0), share=1.0)
+    turns, passed = await follow(engine, ScriptedModel(student), toy(broken), broken, Plan(), 0, guide)
+    # It is led to look, decides by itself how to go on, and is told to stop when all is done.
+    assert [turn.said for turn in turns] == ["```bash\nlook\n```", bash("resume"), STOP]
+    assert len(asked) == 1 and passed

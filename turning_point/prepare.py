@@ -20,7 +20,7 @@ from . import problems, tasks
 from .dataset import Example, write_jsonl
 from .jobs import EXAM_SEEDS
 from .solve import Table, findings
-from .teach import STOP, Lesson, Turn, lesson, tally
+from .teach import STOP, Lesson, Turn, as_action, lesson, tally
 
 MAX_CHARACTERS = 14_000
 """Longer conversations would not fit the trainer. They are left out for both arms alike."""
@@ -95,10 +95,6 @@ def choose(found: Sequence[tuple[str, int, int, Lesson]]) -> list[tuple[str, int
     return chosen
 
 
-def action(step: str) -> str:
-    return step if step == STOP else f"```bash\n{step}\n```"
-
-
 def prepare(folders: Iterable[Path]) -> tuple[dict[str, list[Example]], dict]:
     tables, turns = load(folders)
     if late := [name for name in tables if int(name.rpartition("-")[2]) >= EXAM_SEEDS]:
@@ -133,7 +129,7 @@ def prepare(folders: Iterable[Path]) -> tuple[dict[str, list[Example]], dict]:
 
 def _example(chosen: list[tuple[str, int, str, Lesson]], arm: str) -> list[Example]:
     return [
-        Example(arm, family, seed, one.step, one.messages, action(getattr(one, arm)))
+        Example(arm, family, seed, one.step, one.messages, as_action(getattr(one, arm)))
         for family, seed, _, one in chosen
     ]
 

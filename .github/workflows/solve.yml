@@ -9,6 +9,7 @@ on:
       rooms: { description: machines at once, default: "12" }
       model-url: { description: "GGUF file of the student, if it should make attempts too", default: "" }
       attempts: { description: attempts of the student per problem, default: "6" }
+      tables-run: { description: "id of an earlier run: guide the student through its tables instead", default: "" }
   pull_request:
     paths: ["turning_point/solve*.py", "turning_point/problems/state.py", ".github/workflows/solve.yml"]
 concurrency:
@@ -33,7 +34,16 @@ jobs:
       - name: Get the student
         if: ${{ inputs.model-url }}
         run: ./scripts/get-llama.sh "${{ inputs.model-url }}" models/student.gguf
+      - name: Guide the student
+        if: ${{ inputs.tables-run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download '${{ inputs.tables-run }}' -D runs/solved
+          uv run python -m turning_point.guide_job --tables runs/solved --model models/student.gguf \
+            --shard ${{ matrix.shard }}/${{ strategy.job-total }} --attempts ${{ inputs.attempts }} --out runs/tables
       - name: Solve
+        if: ${{ !inputs.tables-run }}
         run: >
           uv run python -m turning_point.solve_job --families ${{ inputs.families || 'export_job' }}
           --seeds ${{ inputs.seeds || '0:2' }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}

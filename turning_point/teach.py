@@ -8,10 +8,11 @@ somebody would teach who had tried them all in files-only copies. Both lessons b
 from __future__ import annotations
 
 import logging
+import random
 from collections.abc import Callable, Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
-from .agent import Attempt, Plan, Task, begin, draw_seed, next_action, stuck, take
+from .agent import Attempt, Plan, Task, begin, draw_seed, next_action, parse, stuck, take
 from .engine import Engine
 from .model import Message, Model
 from .solve import Incident, Table, fingerprint
@@ -33,8 +34,18 @@ class Turn:
     """What the student did next, right or wrong."""
 
 
+Guide = Callable[[Turn], str | None]
+"""What to do in place of the student, or None to let it decide."""
+
+
 async def follow(
-    engine: Engine, model: Model, task: Task, incident: Incident, plan: Plan, seed: int
+    engine: Engine,
+    model: Model,
+    task: Task,
+    incident: Incident,
+    plan: Plan,
+    seed: int,
+    guide: Guide | None = None,
 ) -> tuple[list[Turn], bool]:
     """One attempt of the student, with the position before every step. Also: did it pass?"""
     room = await engine.start(task.image)
@@ -46,6 +57,12 @@ async def follow(
         while not talk.done and len(talk.steps) < plan.max_steps and not stuck(talk):
             key = fingerprint(await incident.state(room))
             before, done = talk.copy(), commands(talk)
+            here = Turn(len(talk.steps), before.messages, done, key, "")
+            if step := guide(here) if guide else None:
+                action = parse(as_action(step))
+                turns.append(replace(here, said=action.text))
+                await take(room, talk, action)
+                continue
             await room.hold()
             action = await next_action(
                 model,
@@ -54,11 +71,31 @@ async def follow(
                 temperature=plan.temperature,
             )
             await room.go()
-            turns.append(Turn(len(talk.steps), before.messages, done, key, action.text))
+            turns.append(replace(here, said=action.text))
             await take(room, talk, action)
         return turns, (await task.grade(room)).passed
     finally:
         await room.close()
+
+
+def as_action(step: str) -> str:
+    """A lesson in the words the student would use."""
+    return step if step == STOP else f"```bash\n{step}\n```"
+
+
+def agreed(look_up: Callable[[Turn], Lesson | None], dice: random.Random, share: float = 0.5) -> Guide:
+    """Take over about half of the steps on which both kinds of copy teach the same.
+
+    A student that never looks far enough never meets the later decisions. This leads it there. Where the two
+    lessons part, it is on its own: guiding it there would favour one of them.
+    """
+
+    def guide(turn: Turn) -> str | None:
+        found = look_up(turn)
+        same = found and found.whole is not None and found.whole == found.files
+        return found.whole if same and dice.random() < share else None
+
+    return guide
 
 
 def commands(talk: Attempt) -> list[str]:
