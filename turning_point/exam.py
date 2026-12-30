@@ -1,0 +1,129 @@
+"""The exam: the same unseen problems for every version of the model, always on whole machines."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
+
+from .agent import run_attempt
+from .engine import Engine, EngineError
+from .model import Model
+from .search import Plan, Task
+from .stats import mcnemar, wilson
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Answer:
+    """One sitting of one problem. `passed` is None when the machinery failed twice."""
+
+    arm: str
+    task: str
+    group: str
+    passed: bool | None
+    steps: int
+    talk: list[dict]
+
+
+async def sit(
+    engine: Engine, model: Model, task: Task, *, arm: str, group: str, plan: Plan, seed: int
+) -> Answer:
+    for _ in range(2):
+        try:
+            room = await engine.start(task.image)
+            try:
+                await task.ready(room)
+                await task.arm(room)
+                done = await run_attempt(
+                    room,
+                    model,
+                    task.prompt,
+                    max_steps=plan.max_steps,
+                    seed=seed,
+                    temperature=plan.temperature,
+                )
+                passed = (await task.grade(room)).passed
+            finally:
+                await room.close()
+            return Answer(arm, task.name, group, passed, len(done.steps), done.messages)
+        except EngineError as error:
+            log.warning("no result, once more: %s: %s", task.name, error)
+    return Answer(arm, task.name, group, None, 0, [])
+
+
+async def exam(
+    engine: Engine, model: Model, tasks: Sequence[tuple[Task, str]], *, arm: str, plan: Plan, seed: int
+) -> list[Answer]:
+    """`tasks` are (task, group) pairs. Every arm must get the same tasks and the same seed."""
+    sittings = (
+        sit(engine, model, task, arm=arm, group=group, plan=plan, seed=seed + 100 * i)
+        for i, (task, group) in enumerate(tasks)
+    )
+    return list(await asyncio.gather(*sittings))
+
+
+@dataclass(frozen=True)
+class Score:
+    arm: str
+    group: str
+    passes: int
+    runs: int
+    low: float
+    high: float
+
+
+def scores(answers: Iterable[Answer]) -> list[Score]:
+    """Per arm and group, and per arm over all groups ("all"). Sittings without a result are left out."""
+    counts: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
+    for one in answers:
+        if one.passed is None:
+            continue
+        for group in (one.group, "all"):
+            counts[one.arm, group][0] += one.passed
+            counts[one.arm, group][1] += 1
+    return [Score(arm, group, p, n, *wilson(p, n)) for (arm, group), (p, n) in sorted(counts.items())]
+
+
+@dataclass(frozen=True)
+class Comparison:
+    """First arm against second, on the problems where both have a result."""
+
+    first: str
+    second: str
+    problems: int
+    only_first: int
+    only_second: int
+    gain: float
+    low: float
+    high: float
+    chance: float
+
+
+def compare(answers: Iterable[Answer], first: str, second: str, *, draws: int = 4000) -> Comparison:
+    """Exact paired test, and a 95% range for the gain from redrawing whole problems."""
+    by_task: dict[str, dict[str, bool]] = defaultdict(dict)
+    for one in answers:
+        if one.passed is not None:
+            by_task[one.task][one.arm] = one.passed
+    gaps = [int(row[first]) - int(row[second]) for row in by_task.values() if first in row and second in row]
+    if not gaps:
+        raise ValueError(f"no problem was sat by both {first} and {second}")
+    dice = random.Random(0)
+    drawn = sorted(sum(dice.choices(gaps, k=len(gaps))) / len(gaps) for _ in range(draws))
+    ahead, behind = gaps.count(1), gaps.count(-1)
+    return Comparison(
+        first,
+        second,
+        len(gaps),
+        ahead,
+        behind,
+        sum(gaps) / len(gaps),
+        drawn[int(0.025 * draws)],
+        drawn[int(0.975 * draws) - 1],
+        mcnemar(ahead, behind),
+    )
