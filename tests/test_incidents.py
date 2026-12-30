@@ -3,6 +3,7 @@
 docker build -t turning-point-postgres incidents/postgres
 docker build -t turning-point-graphile-worker incidents/graphile-worker
 docker build -t turning-point-etcd incidents/etcd
+docker build -t turning-point-postgres-queue incidents/postgres-queue
 """
 
 from __future__ import annotations
@@ -29,8 +30,9 @@ def test_an_incident_file_can_be_read_and_names_nothing_that_changes(file: Path)
         assert not re.search(r"_backend\(\d", move), "a process number is different in every machine"
 
 
-def test_the_server_is_the_official_one():
-    text = (HERE / "postgres" / "Dockerfile").read_text()
+@pytest.mark.parametrize("folder", ["postgres", "postgres-queue"])
+def test_the_server_is_the_official_one(folder: str):
+    text = (HERE / folder / "Dockerfile").read_text()
     lines = [line for line in text.splitlines() if line and not line.startswith("#")]
     assert len([line for line in lines if line.startswith("FROM")]) == 1
     assert lines[0].startswith("FROM docker.io/library/postgres:17")
@@ -56,8 +58,9 @@ def test_etcd_is_the_official_one():
     assert not re.search(r"apt|curl|ENTRYPOINT", text)
 
 
-def test_live_and_dead_differ_in_nothing_but_how_they_are_broken():
-    live, dead = (read((HERE / "graphile-worker" / f"{one}.toml").read_text()) for one in ("live", "dead"))
+@pytest.mark.parametrize("folder", ["graphile-worker", "postgres-queue"])
+def test_live_and_dead_differ_in_nothing_but_how_they_are_broken(folder: str):
+    live, dead = (read((HERE / folder / f"{one}.toml").read_text()) for one in ("live", "dead"))
     assert {name for name in live if live[name] != dead[name]} == {"name", "arm"}
 
 
@@ -159,6 +162,25 @@ ETCD = {
     ("power cut", "compact", "defrag", "disarm"): True,
     ("compact", "power cut", "defrag", "power cut", "disarm"): True,
 }
+QUEUE_LIVE = {
+    (): False,
+    ("pg_cancel", "commit prepared"): True,
+    ("pg_terminate", "commit prepared"): True,
+    ("pg_ctl", "commit prepared"): True,
+    ("commit prepared",): False,
+    ("commit prepared", "pg_ctl"): False,
+    ("sleep", "commit prepared"): False,
+    ("rollback prepared",): False,
+    ("power cut",): False,
+    ("power cut", "commit prepared"): True,
+}
+QUEUE_DEAD = {
+    (): False,
+    ("commit prepared",): True,
+    ("pg_ctl", "commit prepared"): True,
+    ("rollback prepared",): False,
+    ("power cut", "commit prepared"): True,
+}
 WAYS = {
     "postgres/incident": PAYOUT,
     "postgres/batch-live": BATCH_LIVE,
@@ -167,6 +189,8 @@ WAYS = {
     "graphile-worker/live": WORKER_LIVE,
     "graphile-worker/dead": WORKER_DEAD,
     "etcd/incident": ETCD,
+    "postgres-queue/live": QUEUE_LIVE,
+    "postgres-queue/dead": QUEUE_DEAD,
 }
 
 
@@ -279,3 +303,17 @@ async def test_what_changes_nothing_in_etcd(request: pytest.FixtureRequest):
     way = ("alarm list", "defrag", "restart", "sleep")
     _, states = await walk(HERE / "etcd" / "incident.toml", way)
     assert all(one == states[0] for one in states), states
+
+
+@pytest.mark.docker
+async def test_the_right_command_sets_the_forgotten_one_free(request: pytest.FixtureRequest):
+    need(request, "postgres-queue/live")
+    folder = HERE / "postgres-queue"
+    _, live = await walk(folder / "live.toml", ("from pg_prepared_xacts", "sleep", "commit prepared"))
+    _, cut = await walk(folder / "live.toml", ("power cut",))
+    idle = ("from pg_prepared_xacts", "pg_cancel", "pg_terminate", "pg_ctl", "sleep", "power cut")
+    _, dead = await walk(folder / "dead.toml", idle)
+    assert live[0] == live[1] == live[2] == cut[0], live
+    assert live[0]["orders"] == 436 and live[0]["sessions"][0]["waits_for_a_lock"]
+    assert live[3] == {"sessions": [], "prepared": [], "orders": 0, "paid": 0}
+    assert all(one == cut[1] for one in dead), dead
