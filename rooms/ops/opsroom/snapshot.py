@@ -23,7 +23,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .common import KEYS, WORLD, NoAnswer, Unit, all_units, ask
+from .common import CONF, KEYS, WORLD, NoAnswer, Unit, all_units, ask, read_conf
 from .tools.svc import tell
 
 PSQL = "/usr/lib/room/psql"
@@ -129,6 +129,8 @@ def read() -> tuple[dict[str, Any], bool]:
             continue
         queries |= ROWS.get(unit.kind, {})
         services[unit.name] = {"runs": running[unit.name] == "running"}
+        if (CONF / f"{unit.name}.conf").exists():
+            services[unit.name]["settings"] = read_conf(unit.name)
         if running[unit.name] == "running":
             memory = memory_of(unit)
             waits = memory.pop("busy", False)

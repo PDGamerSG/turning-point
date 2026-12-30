@@ -10,7 +10,7 @@ from test_problems_in_docker import IMAGE, have_image
 from turning_point.engine.docker import DockerEngine
 from turning_point.problems import actions, arm, beyond_repair, grade, make, moves, settle, state_key
 
-SOLVED = ("export_job", "unsent_buffer", "held_lock")
+SOLVED = ("export_job", "unsent_buffer", "held_lock", "wrong_config")
 
 
 def key_with(arrived: list[dict]) -> dict:
@@ -107,6 +107,14 @@ def same_state(family: str, seed: int) -> list[list[str]]:
             [end, again],
             [again, end],
             [f"svc stop {shop}", again, "svc restart postgres", f"svc start {shop}"],
+        ]
+    if family == "wrong_config":
+        service, (_, other, *_) = problem.spec["arm"]["service"], moves(problem)
+        edit = ways["continue"]
+        return [
+            edit,
+            [*edit, f"svc restart {service}"],
+            [f"svc stop {service}", other, *edit, f"svc start {service}"],
         ]
     raise KeyError(family)
 

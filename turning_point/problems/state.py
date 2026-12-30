@@ -111,10 +111,16 @@ def _held_lock(truth: dict[str, Any], key: Key) -> str | None:
     return None
 
 
+def _wrong_config(truth: dict[str, Any], key: Key) -> str | None:
+    """Nothing is ever lost here: a setting can be set again, and no command removes an entry."""
+    return None
+
+
 _LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {
     "export_job": _export_job,
     "unsent_buffer": _unsent_buffer,
     "held_lock": _held_lock,
+    "wrong_config": _wrong_config,
 }
 
 
