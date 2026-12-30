@@ -37,7 +37,7 @@ jobs:
       - name: Sit the problems
         run: >
           uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.name }}
-          --seeds 0:8 --temperature 0.8 --minutes 30 --out runs/pilot
+          --pilot --seeds 0:8 --temperature 0.8 --minutes 30 --out runs/pilot
       - uses: actions/upload-artifact@v4
         if: always()
         with:

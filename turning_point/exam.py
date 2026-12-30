@@ -9,14 +9,14 @@ import asyncio
 import logging
 import random
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
 from .agent import run_attempt
 from .engine import Engine, EngineError
 from .model import Model
-from .search import Plan, Task
+from .search import Plan, Task, draw_seed
 from .stats import mcnemar, wilson
 
 log = logging.getLogger(__name__)
@@ -48,7 +48,7 @@ async def sit(
                     model,
                     task.prompt,
                     max_steps=plan.max_steps,
-                    seed=seed,
+                    seed=draw_seed(task.name, seed, "exam"),
                     temperature=plan.temperature,
                 )
                 passed = (await task.grade(room)).passed
@@ -64,11 +64,20 @@ async def exam(
     engine: Engine, model: Model, tasks: Sequence[tuple[Task, str]], *, arm: str, plan: Plan, seed: int
 ) -> list[Answer]:
     """`tasks` are (task, group) pairs. Every arm must get the same tasks and the same seed."""
-    sittings = (
-        sit(engine, model, task, arm=arm, group=group, plan=plan, seed=seed + 100 * i)
-        for i, (task, group) in enumerate(tasks)
-    )
+    sittings = (sit(engine, model, task, arm=arm, group=group, plan=plan, seed=seed) for task, group in tasks)
     return list(await asyncio.gather(*sittings))
+
+
+def checked(answers: Iterable[Answer]) -> list[Answer]:
+    """Refuse an exam that some arms sat only partly, or twice. Missing problems would bias every score."""
+    rows = list(answers)
+    seen = Counter((one.arm, one.task) for one in rows)
+    if twice := [key for key, times in seen.items() if times > 1]:
+        raise ValueError(f"sat more than once: {twice[:5]}")
+    arms, tasks = {arm for arm, _ in seen}, {task for _, task in seen}
+    if missing := [(arm, task) for arm in sorted(arms) for task in sorted(tasks) if (arm, task) not in seen]:
+        raise ValueError(f"{len(missing)} sittings are missing, for example {missing[:5]}")
+    return rows
 
 
 @dataclass(frozen=True)
@@ -134,12 +143,15 @@ def compare(answers: Iterable[Answer], first: str, second: str, *, draws: int = 
 
 
 async def main() -> None:
-    from .jobs import job, job_options
+    from .jobs import EXAM_SEEDS, job, job_options
 
     ask = job_options(__doc__.splitlines()[0])
     ask.add_argument("--arm", required=True, help="name of this version of the model")
+    ask.add_argument("--pilot", action="store_true", help="allow practice problems; not an exam")
     ask.add_argument("--temperature", type=float, default=0.2)
     given = ask.parse_args()
+    if given.seeds.start < EXAM_SEEDS and not given.pilot:
+        ask.error(f"exam problems have seeds from {EXAM_SEEDS} up; use --pilot to try others")
     plan = Plan(max_steps=given.max_steps, temperature=given.temperature)
 
     async with job(given) as (engine, model, tasks, notes, late):
@@ -149,9 +161,7 @@ async def main() -> None:
                 if late():
                     print("out of time:", task.name)
                     return
-                answer = await sit(
-                    engine, model, task, arm=given.arm, group=group, plan=plan, seed=1_000_000 * seed
-                )
+                answer = await sit(engine, model, task, arm=given.arm, group=group, plan=plan, seed=seed)
                 notes.add("answers", vars(answer))
                 print(answer.passed, answer.steps, answer.task, flush=True)
 

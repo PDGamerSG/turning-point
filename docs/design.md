@@ -29,7 +29,7 @@ We measure this in two stages.
 | `files` | choices scored in files-only copies |
 | `whole` | choices scored in whole copies |
 
-Each trained arm may spend the same number of agent steps on collecting. We report usable examples per 1,000 steps, then train on equal numbers of examples with equal settings. Examples are never duplicated to fill an arm. `whole` against `files` is the main comparison, on the same exam problems, with an exact paired test. We publish the result whichever way it goes.
+`files` and `whole` learn from exactly the same conversations, in the same number. Only the action to learn can differ. `outcome` may spend as many agent steps per problem as `whole` did, and gets as many examples of each kind as the other two, where it has them. Moments where files-only copies name no working action teach nobody; we count them. Settings are equal, and examples are never duplicated. `whole` against `files` is the main comparison, on the same exam problems, with an exact paired test. We publish the result whichever way it goes.
 
 ## Problems
 
@@ -44,7 +44,9 @@ A solution takes 2 to 5 commands. Names, numbers and symptoms change with the se
 | `wrong_config` | None; the fault is in a file | The same: both kinds of copy must agree | practice, exam |
 | `leader_lease` | Whether the present leader is alive | A dead leader: forcing the takeover looks right | exam only |
 
-`wrong_config` is there to catch us out: where memory does not matter, whole copies must show no advantage.
+`wrong_config` is there to catch us out: at the moment the fault appears, memory does not matter, so whole copies must show no advantage there. (Later it can: once the file is edited, a reboot loads it for free, while the live process still needs its restart.)
+
+`leader_lease` can be solved without knowing whether the leader lives: stop it politely, then force the takeover. That is what careful operators do, so it counts as a pass. We therefore also report how often an agent looked before it acted.
 
 A family is accepted when, for 5 different seeds, the known-correct fix passes, doing nothing fails, and the rival action fails. The records at risk are written to a journal the agent cannot change, and the grader compares that journal with the real end state.
 
@@ -52,7 +54,7 @@ A family is accepted when, for 5 different seeds, the known-correct fix passes, 
 
 1. Record one attempt by the student model. Before every step: flush files, hold the machine still, save.
 2. At every saved moment, draw several next actions from the student. Play each to its end in its own copy and grade it.
-3. Check the best action, and the one really taken, on fresh copies that were not used for choosing.
+3. Check the best action in either kind of copy, and the one really taken, on fresh copies of both kinds that were not used for choosing.
 4. Keep the next action, and only that, when the fresh copies confirm it.
 5. Fine-tune a LoRA adapter on those actions. Only the action's own tokens count in the loss.
 6. Exam: held-out seeds and held-out families, whole machines, the same problems for every arm.

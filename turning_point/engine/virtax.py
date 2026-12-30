@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import shlex
 import time
 import uuid
@@ -119,7 +120,7 @@ class VirtaxRoom:
     async def _run(self, command: str, user: str, timeout: float) -> Result | None:
         out, end = Tail(), None
         call = await self.engine.client.inside.exec(
-            self.id, ["sh", "-c", command], user=user, timeout=timedelta(seconds=timeout)
+            self.id, ["sh", "-c", command], user=user, timeout=timedelta(seconds=math.ceil(timeout))
         )
         async with call as process:
             await process.end()
@@ -193,6 +194,7 @@ class VirtaxEngine:
         self.places = asyncio.Semaphore(at_once)
         self.closing = False
         self._images: dict[str, str] = {}
+        self._sign_ins: dict[str, str] = {}
         self._image_lock = asyncio.Lock()
 
     async def _image(self, image: str) -> str:
@@ -206,11 +208,14 @@ class VirtaxEngine:
 
     async def _signed_in(self, image: str) -> str:
         """Save the sign-in in the cluster. Only a registry it keeps one for may be at a private address."""
-        user, password = self.credentials
-        call = self.client.registry_credential.create(
-            image.split("/")[0], username=user, password=password, labels=self.labels
-        )
-        return (await limited("registry sign-in", call)).id
+        registry = image.split("/")[0]
+        if registry not in self._sign_ins:
+            user, password = self.credentials
+            call = self.client.registry_credential.create(
+                registry, username=user, password=password, labels=self.labels
+            )
+            self._sign_ins[registry] = (await limited("registry sign-in", call)).id
+        return self._sign_ins[registry]
 
     async def start(self, image: str) -> VirtaxRoom:
         disk = await self._image(image)
@@ -226,8 +231,7 @@ class VirtaxEngine:
         try:
             if self.closing:
                 raise EngineError("the engine is closing")
-            copy = await limited("disk copy", self.client.disk.copy(disk, labels=self.labels, wait=True))
-            copied = usable("disk copy", copy).id
+            copied = await self._copied(disk)
             if point is not None:
                 call = self.client.machine.create(
                     virtax.FromPoint(point=point, disk=copied), labels=self.labels, wait=True
@@ -245,9 +249,13 @@ class VirtaxEngine:
                 )
             return VirtaxRoom(self, arrived("start", await limited("start", call)), shape)
         except BaseException:
-            # What was half made carries our label; the final sweep takes it.
+            # A machine or disk that was half made carries our label; the final sweep takes it.
             self.places.release()
             raise
+
+    async def _copied(self, disk: str) -> str:
+        made = await limited("disk copy", self.client.disk.copy(disk, labels=self.labels, wait=True))
+        return usable("disk copy", made).id
 
     async def drop(self, moment: Moment) -> None:
         try:
@@ -263,23 +271,23 @@ class VirtaxEngine:
         for disk in gone.left if gone else ():
             await removed("remove disk", lambda disk=disk: client.disk.remove(disk))
 
-    async def close(self) -> None:
-        """Sweep until nothing with our label is left. Raises EngineError naming what would not go."""
+    async def close(self, seconds: float = 300) -> None:
+        """Sweep until nothing with our label is left. Raises EngineError naming what would not go in time."""
         self.closing = True
-        left: list[str] = []
+        left = ["everything"]
         try:
-            for _ in range(4):
-                left = await self._sweep()
-                if not left:
-                    return
-                await asyncio.sleep(1)
-            raise EngineError(f"could not remove: {', '.join(left)}")
+            async with asyncio.timeout(seconds):
+                # Only a sweep that finds nothing ends this: a late start can still appear after the first one.
+                while left:
+                    left = await self._sweep()
+        except TimeoutError:
+            raise EngineError(f"could not remove in {seconds:.0f} s: {', '.join(left)}") from None
         finally:
             if self.owns_client:
                 await self.client.aclose()
 
     async def _sweep(self) -> list[str]:
-        """Remove all we can find, in the order they depend on each other. Answers what was still there."""
+        """Remove all we can find, in the order they depend on each other. Answers what it found."""
         client = self.client
         kinds: list[tuple[str, Any, Callable[[str], Awaitable[Any]]]] = [
             ("machine", client.machine, self.remove_machine),
@@ -291,17 +299,16 @@ class VirtaxEngine:
                 lambda one: removed("remove", lambda: client.registry_credential.remove(one)),
             ),
         ]
-        stuck = []
+        seen = []
         for kind, calls, remove in kinds:
             try:
                 found = await limited(f"list {kind}s", calls.list(labels=self.labels))
             except EngineError as error:
-                stuck.append(str(error))
+                seen.append(str(error))
                 continue
             answers = await asyncio.gather(*(remove(one.id) for one in found), return_exceptions=True)
             for one, answer in zip(found, answers, strict=True):
-                if isinstance(answer, EngineError):
-                    stuck.append(f"{kind} {one.id} ({answer})")
-                elif isinstance(answer, BaseException):
+                if isinstance(answer, BaseException) and not isinstance(answer, EngineError):
                     raise answer
-        return stuck
+                seen.append(f"{kind} {one.id}" + (f" ({answer})" if answer else ""))
+        return seen

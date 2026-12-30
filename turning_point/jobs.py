@@ -16,6 +16,9 @@ from .engine import Engine
 from .model import Model, serve
 from .search import Task
 
+EXAM_SEEDS = 10_000
+"""Problems with this seed or a higher one are for the exam only. Practice may never see them."""
+
 
 class Notes:
     """Lines are written as soon as they are known, so a stopped job keeps what it has."""
