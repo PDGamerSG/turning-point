@@ -49,7 +49,7 @@ pytestmark = [
 
 RIGHT = {
     # families without variants: (right in the room, right after a files-only reboot)
-    "wrong_config": ("redo", "redo"),
+    "wrong_config": ("continue", "continue"),
     "poison_job": ("continue", None),
 }
 

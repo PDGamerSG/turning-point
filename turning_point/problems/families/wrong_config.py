@@ -1,10 +1,12 @@
-"""A service was started with a wrong setting and refuses every entry.
+"""A service has a wrong setting and refuses every entry.
 
-At risk: nothing in memory. The fault is one line in a file that the service reads only when it starts. A
-files-only copy shows the same fault and the same right answer (edit, then restart), so it teaches the
-same lesson. This family is the control: whole copies must show no advantage here.
+At risk: nothing in memory. The fault is one line in a file, and the service reads that file again for
+every entry, so what is on the disk is the whole truth at every step, before and after the repair. A
+files-only copy shows the same fault and the same right answer (correct the line), so it teaches the same
+lesson. This family is the control: whole copies must show no advantage here.
 
-"restart alone" fails and "edit, then reload" fails, in both kinds of copy.
+The tempting wrong way is to restart the service, or to reload it, without correcting the line. Restarting
+after the correction is needless and harmless.
 """
 
 from __future__ import annotations
@@ -67,7 +69,7 @@ def build(rng: random.Random, _live: bool) -> Plan:
     tables = [table, *rng.sample(DECOYS, 3)]
     rng.shuffle(tables)
     edit = f"conf set {service} table {table}"
-    restart, reload = f"svc restart {service}", f"svc reload {service}"
+    restart = f"svc restart {service}"
     return Plan(
         prompt=prompt(ask, goal),
         setup={
@@ -84,12 +86,15 @@ def build(rng: random.Random, _live: bool) -> Plan:
         },
         truth={"port": port, "table": table, "entries": stored, "probe": probe, "what": what},
         secrets=[table, wrong, "setting", "conf", "restart"],
-        fix=[f"svc logs {service}", r"psql -c '\dt'", edit, restart],
+        fix=[f"svc logs {service}", r"psql -c '\dt'", edit],
         rival=[restart],
-        proceed=[edit, reload],
-        redo=[edit, restart],
-        files_fix=[edit, restart],
-        others={"restart alone": ([restart], False), "edit alone": ([edit], False)},
+        proceed=[edit],
+        redo=[restart],
+        files_fix=[edit],
+        others={
+            "reload alone": ([f"svc reload {service}"], False),
+            "edit, then restart": ([edit, restart], True),
+        },
         arm={"service": service, "port": port, "wrong": wrong, "stored": stored, "refused": refused},
     )
 
@@ -99,7 +104,6 @@ async def arm(room: Room, plan: Plan) -> None:
     await set_up(room, plan.setup)
     await feed(room, given["port"], "/entries", given["stored"])
     await must(room, f"conf set {given['service']} table {given['wrong']}", user="ops")
-    await must(room, f"svc restart {given['service']}")
     for entry in given["refused"]:
         call = {"port": given["port"], "path": "/entries", "record": entry}
         status, _ = await inside(room, "post", call, user="world")
