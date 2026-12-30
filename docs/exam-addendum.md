@@ -48,4 +48,6 @@ The frozen report looks at the first move only. A student that continues the wor
 
 ## How it is run
 
+On 31 December at 05:00 Indian time we rehearsed the frozen workflow once, with an unfinished adapter and on seed 10024, which lies outside the exam (10000 to 10023). It only tested that an adapter loads: 14 of 14 sittings gave a result. Those answers are not part of the exam and changed nothing in it.
+
 [`turning_point.readings`](../turning_point/readings.py) first refuses anything but the planned 168 problems for all three arms, which the frozen report does not do. Then it prints all of the above. `files` and `whole` sit the exam in one run from tag `exam-1`. With the result we publish the hashes of both adapters and both training reports. The base model for the exam, `Qwen3-4B-Q4_K_M.gguf`, has SHA-256 `7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5`.
