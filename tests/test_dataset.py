@@ -84,5 +84,5 @@ def test_repeats_are_dropped_in_any_order():
         choice(tried("svc status", 4, why=why), seed=seed) for why in ("I look.", "Look.") for seed in (1, 2)
     ]
     made = [example(one, verified(one)[0]) for one in moments]
-    assert len(distinct(made)) == 1
+    assert [one.seed for one in distinct(made)] == [1, 2]
     assert distinct(made) == distinct(made[::-1])

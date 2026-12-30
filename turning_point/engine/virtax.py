@@ -277,7 +277,7 @@ class VirtaxEngine:
         left = ["everything"]
         try:
             async with asyncio.timeout(seconds):
-                # Only a sweep that finds nothing ends this: a late start can still appear after the first one.
+                # Only a sweep that finds nothing ends this: a late start can still appear after the first.
                 while left:
                     left = await self._sweep()
         except TimeoutError:
