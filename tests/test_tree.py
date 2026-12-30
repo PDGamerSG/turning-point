@@ -51,12 +51,18 @@ def test_what_is_left_counts_only_what_is_new(tree):
 
 
 def test_memory_put_away_still_counts_as_the_copies_memory(tree):
-    now = reading(tree, available=8000.0, held=300.0, put_away=100.0, pool=700.0)
+    now = reading(tree, available=8000.0, held=300.0, put_away=100.0, pool=700.0, regions=4)
     assert tree.each(reading(tree), now, 4) == {
         "host_mib_each": 250.0,
         "held_mib_each": 100.0,
         "pool_mib_each": 50.0,
     }
+
+
+def test_a_machine_that_ended_shares_no_memory_but_still_takes_pool_space(tree):
+    now = reading(tree, available=8800.0, held=100.0, pool=700.0, regions=2)
+    seen = tree.each(reading(tree), now, 4)
+    assert (seen["host_mib_each"], seen["held_mib_each"], seen["pool_mib_each"]) == (100.0, 50.0, 50.0)
 
 
 async def test_a_command_that_always_does_the_same_makes_no_noise(tree):

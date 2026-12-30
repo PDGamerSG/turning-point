@@ -212,11 +212,29 @@ class Tree:
         try:
             if not await self.ask(room):
                 raise EngineError("a whole copy has lost the work that was in memory")
+        except EngineError as error:
+            why = await self.ended(room.id)
+            await room.close()
+            raise EngineError(f"{reason(error)}{f'; the machine ended: {why}' if why else ''}") from None
         except BaseException:
             await room.close()
             raise
         marks.append(time.monotonic())
         return Copy(room, Times(*(round(b - a, 3) for a, b in pairwise(marks))))
+
+    async def ended(self, machine: str) -> str | None:
+        """Why a machine that nobody stopped runs no more, in the cluster's own words. None: it runs."""
+        try:
+            now = await limited("get", self.client.machine.get(machine))
+        except EngineError as error:
+            return str(error)
+        if now.phase == "running":
+            return None
+        return now.called_off.why if now.called_off else f"no reason given, it is {now.phase}"
+
+    async def dead(self, copies: Sequence[Copy]) -> list[str]:
+        found = await asyncio.gather(*(self.ended(one.room.id) for one in copies))
+        return [why for why in found if why]
 
     async def stuck(self, copies: Sequence[Copy]) -> list[str]:
         """Take away machines that never came to run, and disks made for them. Answers why they waited."""
@@ -282,11 +300,13 @@ def spread(copies: Sequence[Copy]) -> dict[str, float]:
     }
 
 
-def each(clean: Reading, now: Reading, count: int) -> dict[str, float]:
+def each(clean: Reading, now: Reading, opened: int) -> dict[str, float]:
+    """A machine that has ended holds no memory any more, but its disk still has its place in the pool."""
+    alive = max(1, now.regions - clean.regions)
     return {
-        "host_mib_each": round((clean.available - now.available) / count, 1),
-        "held_mib_each": round((now.held + now.put_away - clean.held - clean.put_away) / count, 1),
-        "pool_mib_each": round((now.pool - clean.pool) / count, 1),
+        "host_mib_each": round((clean.available - now.available) / alive, 1),
+        "held_mib_each": round((now.held + now.put_away - clean.held - clean.put_away) / alive, 1),
+        "pool_mib_each": round((now.pool - clean.pool) / max(1, opened), 1),
     }
 
 
@@ -303,36 +323,44 @@ async def fan(tree: Tree, moment: Moment, count: int) -> dict[str, Any]:
     row: dict[str, Any] = {"asked": count, "open": len(copies), "all_answered_s": round(wall, 2)}
     if copies:
         now = await quiet(tree.client)
-        row |= spread(copies) | each(clean, now, len(copies)) | {"reading": asdict(now)}
+        row |= spread(copies) | each(clean, now, len(copies))
+        row |= {"reading": asdict(now), "ended_by_themselves": await tree.dead(copies)}
     if refused:
         row |= {"refused": refused[0], "never_ran": await tree.stuck(copies)}
     return row | await tree.close(copies, clean)
 
 
 async def most(tree: Tree, moment: Moment, at_once: int = 8, limit: int = 400) -> dict[str, Any]:
-    """Open copies until Virtax refuses one or the host is nearly full. Then ask every one of them again."""
+    """Open copies until Virtax refuses one or the host is nearly full. Then ask every one of them again.
+
+    A copy that fails for another reason than a lack of room is written down, and we go on.
+    """
     clean = await quiet(tree.client)
     copies: list[Copy] = []
     waves: list[dict[str, Any]] = []
-    why = f"we stopped at {limit} copies"
-    while len(copies) < limit:
+    failed: list[str] = []
+    why = None
+    while why is None:
         found = await asyncio.gather(*(tree.open(moment) for _ in range(at_once)), return_exceptions=True)
         new = [one for one in found if isinstance(one, Copy)]
+        errors = [one for one in found if isinstance(one, BaseException)]
+        if odd := [one for one in errors if not isinstance(one, EngineError)]:
+            raise odd[0]
+        full = [one for one in errors if isinstance(one.__cause__, virtax.Exhausted)]
+        failed += [reason(one) for one in errors if one not in full]
         copies += new
         if new:
-            free = round(available_mib())
-            waves.append({"open": len(copies), "free_mib": free} | spread(new))
-        if errors := [one for one in found if isinstance(one, BaseException)]:
-            if not isinstance(errors[0], EngineError):
-                raise errors[0]
-            why = reason(errors[0])
-            break
-        if waves[-1]["asked_to_answer_p50"] > TOO_SLOW:
+            waves.append({"open": len(copies), "free_mib": round(available_mib())} | spread(new))
+        if full:
+            why = reason(full[0])
+        elif not new:
+            why = f"a whole wave failed: {failed[-1]}"
+        elif waves[-1]["asked_to_answer_p50"] > TOO_SLOW:
             why = f"we stopped when a new copy took more than {TOO_SLOW} s to answer"
-            break
-        if available_mib() < ENOUGH_FREE:
+        elif available_mib() < ENOUGH_FREE:
             why = f"we stopped with less than {ENOUGH_FREE} MiB free on the host"
-            break
+        elif len(copies) >= limit:
+            why = f"we stopped at {limit} copies"
     waited = await tree.stuck(copies)
     now = await quiet(tree.client)
     began = time.monotonic()
@@ -341,12 +369,14 @@ async def most(tree: Tree, moment: Moment, at_once: int = 8, limit: int = 400) -
         "open": len(copies),
         "stopped_by": why,
         "never_ran": waited,
+        "failed_at_the_start": failed,
+        "ended_by_themselves": await tree.dead(copies),
         "still_answer": sum(one is True for one in answers),
         "all_asked_again_s": round(time.monotonic() - began, 2),
         "waves": waves,
         "reading": asdict(now),
     }
-    row |= each(clean, now, max(1, len(copies)))
+    row |= each(clean, now, len(copies))
     return row | await tree.close(copies, clean)
 
 

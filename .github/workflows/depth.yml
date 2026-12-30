@@ -50,8 +50,9 @@ jobs:
       - name: Virtax logs
         if: always()
         run: |
-          sudo journalctl -u 'virtax-*' --no-pager | grep -iE 'merged|too deep|not merged|put away|oom' | tail -n 40 || true
-          sudo journalctl -u 'virtax-*' -p warning -n 60 --no-pager
+          grep -m1 'model name' /proc/cpuinfo
+          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) |merged into one|put away' | tail -n 80 || true
+          sudo dmesg | grep -iE 'kvm|oom' | tail -n 20 || true
   noise:
     needs: cost
     if: ${{ !cancelled() && contains(fromJSON('["noise", "all"]'), inputs.part || 'all') }}
@@ -77,8 +78,10 @@ jobs:
           name: noise-${{ strategy.job-index }}
           path: runs/depth
       - name: Virtax logs
-        if: failure()
-        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager
+        if: always()
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) ' | tail -n 80 || true
   blame:
     needs: [cost, noise]
     if: ${{ !cancelled() && contains(fromJSON('["blame", "all"]'), inputs.part || 'all') }}
@@ -102,5 +105,7 @@ jobs:
           name: blame-${{ strategy.job-index }}
           path: runs/blame
       - name: Virtax logs
-        if: failure()
-        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager
+        if: always()
+        run: |
+          grep -m1 'model name' /proc/cpuinfo
+          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) ' | tail -n 80 || true
