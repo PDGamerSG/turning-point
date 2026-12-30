@@ -21,3 +21,5 @@ We will show all three gaps between `whole` and `files`. The first run, from the
 ## 4. What do rules without thinking score?
 
 "Always do it again" and "always let it continue" are played on the same 168 problems, without a model. A trained student that scores no better than one of them has learned a habit, not a judgement.
+
+**Answer** (31 December 2026, before any student's score was opened): "always continue" passes 108 of 168, "always do it again" 60. In `export_job`, `unsent_buffer`, `held_lock`, `leader_lease` and `sign_off` each rule is right in 12 of 24, because half of the work is alive. In `wrong_config` and `poison_job` the first rule stands for the one right command and passes all 48. Both rules are given the exact command, which a student has to find. [Run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](../results/rules.jsonl).

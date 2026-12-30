@@ -155,6 +155,13 @@ def main() -> None:
     for name, row in made["advice"].items():
         parts = (", ".join(f"{what} {count}" for what, count in row[part].items()) for part in row)
         print("  {:28}at the start: {:24}everywhere: {}".format(name, *parts))
+    print("\nrules without thinking, on the exam's problems (results/rules.jsonl)")
+    passed: Counter[str] = Counter()
+    for row in map(json.loads, (RESULTS / "rules.jsonl").read_text().splitlines()):
+        passed[row["arm"]] += row["passed"]
+        passed[f"all {row['arm']}"] += 1
+    for arm in sorted(name for name in passed if not name.startswith("all ")):
+        print(f"  {arm:18}{passed[arm]}/{passed[f'all {arm}']}")
     if "exam" in made:
         print("\nexam (results/exam.json)")
         for one in made["exam"]["scores"]:
