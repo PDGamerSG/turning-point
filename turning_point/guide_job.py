@@ -29,6 +29,17 @@ FIRST = 100
 """Guided attempts are numbered from here, so that they are never mixed up with the student's own."""
 
 
+def solved(folder: Path, families: list[str]) -> list[Path]:
+    """The tables of these kinds, in an order that does not depend on what else is in the folder.
+
+    A run may still be solving other kinds. Were they counted, two shards could see different lists.
+    """
+    paths = [path for path in folder.rglob("*.json") if path.stem.rpartition("-")[0] in families]
+    paths.sort(key=lambda path: path.name)
+    random.Random(0).shuffle(paths)
+    return paths
+
+
 async def lead(engine: VirtaxEngine, model: Model, table: Table, given: argparse.Namespace) -> None:
     family, _, seed = table.name.rpartition("-")
     problem = problems.make(family, int(seed))
@@ -53,6 +64,7 @@ async def lead(engine: VirtaxEngine, model: Model, table: Table, given: argparse
 async def main() -> None:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("--tables", type=Path, required=True, help="folder with solved tables, at any depth")
+    ask.add_argument("--families", nargs="+", default=list(problems.FAMILIES))
     ask.add_argument("--model", type=Path, required=True)
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"))
     ask.add_argument("--shard", default="0/1")
@@ -61,8 +73,8 @@ async def main() -> None:
     ask.add_argument("--out", type=Path, default=Path("runs/guided"))
     given = ask.parse_args()
 
-    paths = sorted(given.tables.rglob("*.json"), key=lambda path: path.name)
-    random.Random(0).shuffle(paths)
+    paths = solved(given.tables, given.families)
+    print(len(paths), "solved tables", flush=True)
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     engine = VirtaxEngine(Shape(memory=384 << 20), at_once=6, credentials=login)
     try:

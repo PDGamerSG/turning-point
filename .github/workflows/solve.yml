@@ -41,6 +41,7 @@ jobs:
         run: |
           gh run download '${{ inputs.tables-run }}' -D runs/solved
           uv run python -m turning_point.guide_job --tables runs/solved --model models/student.gguf \
+            --families ${{ inputs.families }} \
             --shard ${{ matrix.shard }}/${{ strategy.job-total }} --attempts ${{ inputs.attempts }} --out runs/tables
       - name: Solve
         if: ${{ !inputs.tables-run }}
