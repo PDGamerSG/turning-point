@@ -81,7 +81,9 @@ def by_rule(found: list[Table]) -> dict[str, dict[str, int]]:
                 )
                 stopped = any(not service["runs"] for service in state["services"].values())
             else:
-                memory = bool(state.get("sessions"))
+                # Of the incidents in public software: open sessions, and an order the partner is working on.
+                memory = bool(state.get("sessions") or state.get("partner", {}).get("still_working"))
+                stopped = state.get("worker_runs") is False
             case = "unfinished work in memory" if memory else "a service is stopped" if stopped else "neither"
             out.setdefault(case, Counter())[what] += 1
     return {case: dict(count.most_common()) for case, count in sorted(out.items())}

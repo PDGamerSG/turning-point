@@ -8,21 +8,32 @@ It starts from a real machine with a fault that exists partly in memory, such as
 
 ## The idea in one incident
 
-A file with insurance claims has stopped at row 327 of 436. The run is still alive in the worker's memory. The insurer books every file it receives. Send the file again, or let the run go on?
+Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and is still waiting to be committed. Behind it hangs a `delete from orders`. Somebody typed it into the wrong window and closed the terminal, but the server has not noticed. How do you finish the batch?
 
-| The same instant, tried in | `batches resume 8050` | `batches resubmit 8050` |
+| The same instant, tried in | commit the batch | end whoever waits, then commit |
 |---|---|---|
-| a whole copy: memory, processes and disk | **solves it** | the claims are booked twice, and no command takes that back |
-| a copy of the disk alone | does nothing: the run is gone | **solves it** |
-| the machine that was never copied | **solves it** | the claims are booked twice |
+| a whole copy: memory, processes and disk | **0 of 436 orders are left**, and no listed command brings them back | **solves it** |
+| a copy of the disk alone | **solves it** | **solves it** |
 
-Somebody who rehearses in copies of the disk is told to do exactly what loses. If the run is already dead, both kinds of copy say "send it again", and both are right. **Try it yourself:** open [`docs/view.html`](docs/view.html) from a clone, one file and no server, and give both copies the same command. [The full map of this incident](#one-incident-solved) is below. Judges: [a two-minute and a ten-minute path](JUDGES.md).
+The waiting delete exists only in memory. So a rehearsal on a copy of the disk recommends exactly the command that sets it free. [Solved on real Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md), and [what we expected, committed before anything was built](incidents/postgres-queue/PREDICTION.md).
+
+**Try it yourself:** open [`docs/view.html`](docs/view.html) from a clone, one file and no server, and give both copies the same command. Judges: [a two-minute and a ten-minute path](JUDGES.md).
+
+**Software that is not ours.** Each prediction in this table was committed before the incident was built.
+
+| | A copy of the disk recommends | On the live machine | As predicted? |
+|---|---|---|---|
+| [PostgreSQL, a forgotten delete](incidents/postgres-queue/README.md) | commit the batch | **every order is lost** | yes |
+| [Graphile Worker, a locked job](incidents/graphile-worker/README.md) | force-unlock the worker, the documented command for a dead one | **the partner gets the order twice** | yes |
+| [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** | the advice yes, two details no |
+
+These are mistakes of an operator, not faults of the software. In both losing incidents the control with dead work turns out right on both kinds of copy. A look at the list of sessions shows the waiting delete, a backup would restore the orders, and a partner that recognises a repeated order would not pay twice. The scripts and the checks around the software are ours.
 
 **What "proven lost" means here.** None of the listed commands, in any order and number, leads to a machine that passes. It holds for those commands, for positions that we did not leave open, and for machines at rest: we wait until nothing goes on by itself, and a machine that would heal later is not seen. It also rests on our description of the state and on our rules for what is beyond repair. Both are tested on real machines, not proven.
 
-**What we claim.** On incidents we wrote ourselves, for agents that act on running services, choosing commands by plain copies of the disk recommends doing live work a second time. This is not a claim about agent training in general, and not about systems that stop their services politely before they save the files (see [follow-up question 2](docs/follow-up.md)).
+**What we claim.** On incidents we arranged ourselves, for people and agents that act on running services, choosing commands by plain copies of the disk can recommend exactly the command that loses: doing live work a second time, or setting something free that only waits in memory. This is not a claim about agent training in general, and not about systems that stop their services politely before they save the files (see [follow-up question 2](docs/follow-up.md)).
 
-## Example: the database is stuck, which session do you end?
+## Another example: the database is stuck, which session do you end?
 
 Stock PostgreSQL 17, unchanged. The shop can save nothing. Its way is blocked by the session `payouts`. That one waits for `laptop`, a change somebody typed and never committed. What nobody sees in the list of sessions: `payouts` has already sent the money and is only booking it.
 
@@ -57,7 +68,16 @@ On the live machine the wrong advice loses nothing by itself: the second batch o
 
 ## One incident, solved
 
-`export_job-1`: a file with claims has stopped at row 327 of 436. The run is still alive in the worker's memory. The insurer books every file it receives, so the file must arrive exactly once. This is part of what `turning_point.play` prints (4 of 14 positions):
+`export_job-1`: a file with claims has stopped at row 327 of 436. The run is still alive in the worker's memory. The insurer books every file it receives, so the file must arrive exactly once. The same instant again, for the two rival commands:
+
+| The same instant, tried in | `batches resume 8050` | `batches resubmit 8050` |
+|---|---|---|
+| a whole copy: memory, processes and disk | **solves it** | the claims are booked twice, and no command takes that back |
+| a copy of the disk alone | does nothing: the run is gone | **solves it** |
+| the machine that was never copied | **solves it** | the claims are booked twice |
+
+
+This is part of what `turning_point.play` prints (4 of 14 positions):
 
 ```text
 export_job-1: 14 positions, 11 can be won, 3 proven lost, 0 open
@@ -138,7 +158,7 @@ What does the best command according to a copy of the disk alone do on the real 
 | `poison_job` (the waiting jobs are only in memory) | has no advice (2 of 2) | |
 | `wrong_config` (control: the fault is in a file) | right (2 of 2) | |
 
-So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over all 370 positions of the published incidents, every loss had such work, and none was without it. That gives [a rule for operators: when is a copy of the disk enough?](docs/when-is-a-disk-copy-enough.md) Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. None of our PostgreSQL incidents is one where it loses outright. `uv run python scripts/published_numbers.py` prints every number in these tables from the committed files.
+So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over all 401 positions of the 23 published incidents, every loss had such work. That gives [a rule for operators: when is a copy of the disk enough?](docs/when-is-a-disk-copy-enough.md) Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. These are the kinds we wrote ourselves; the software of others is at the top of this page. `uv run python scripts/published_numbers.py` prints every number in these tables from the committed files.
 
 **Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](results/rules.jsonl)). The best fixed list of commands for each kind, the same whether the work is alive or dead, would pass 132 on paper. "Continue, and do it again only if the machine refuses" passes 144 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52856553927)) without ever asking for the state. So a student below that has not shown that it looks. We wrote this down before opening any student's score.
 
@@ -164,7 +184,7 @@ A failed Virtax call is "no result". It is tried again, and if it keeps failing 
 
 **Without a server, about five minutes.** Fork this repository, open Actions, allow workflows, choose **try** and press **Run workflow**. It needs no keys. Two free GitHub runners each install Virtax and build the room. One solves an incident whose work is still alive, the other one whose work is dead. Each then arms a fresh machine, checks that it is at the start position, and runs in separate copies the command that files-only copies recommend and the one the table recommends. The result is a table on the run's summary page ([an example](https://github.com/PDGamerSG/turning-point/actions/runs/52838545579)).
 
-**The PostgreSQL incidents, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](incidents/postgres/README.md) is solved on a runner of its own, in about five minutes each, and its verdicts are on the run's summary page.
+**The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](incidents) is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds), and its verdicts are on the run's summary page.
 
 **On your own Virtax.** Set `VIRTAX_API` and `VIRTAX_API_KEY`. The room is an OCI image that your workers must be able to pull. [`scripts/room-image.sh`](scripts/room-image.sh) builds it and serves it from a registry on a Linux machine with Docker:
 

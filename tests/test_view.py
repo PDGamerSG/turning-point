@@ -34,6 +34,16 @@ def test_the_first_incident_loses_by_the_advice_of_the_disk_copy():
     assert "memory" not in one["positions"][one["positions"][0]["cut"]]["shows"]
 
 
+def test_the_forgotten_delete_is_shown_as_what_it_is():
+    (one,) = [table for table in TABLES if table["name"] == "postgres-queue-live"]
+    assert TABLES[0] is one
+    places = one["positions"]
+    assert any("delete from orders" in line for line in places[0]["shows"]["memory"])
+    assert "memory" not in places[places[0]["cut"]]["shows"]
+    (move,) = one["disk"]["way"]
+    assert "orders: 0" in " ".join(places[places[0]["after"][move]]["shows"]["state"])
+
+
 def test_every_loss_has_unfinished_work_in_memory():
     """What docs/when-is-a-disk-copy-enough.md says of all published incidents."""
     import published_numbers as numbers
