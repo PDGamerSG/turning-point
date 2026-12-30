@@ -70,7 +70,8 @@ def _plan(family: str, seed: int) -> Plan:
 
 def make(family: str, seed: int) -> Problem:
     plan = _plan(family, seed)
-    return Problem(family, seed, plan.prompt, {"truth": plan.truth, "secrets": plan.secrets, "arm": plan.arm})
+    spec = {"setup": plan.setup, "truth": plan.truth, "secrets": plan.secrets, "arm": plan.arm}
+    return Problem(family, seed, plan.prompt, spec)
 
 
 def solution_kind(problem: Problem) -> Kind:
