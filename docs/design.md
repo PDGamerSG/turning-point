@@ -94,6 +94,8 @@ The kinds marked "exam only" are never practised, as [exam-plan.md](exam-plan.md
 
 The commands of an incident are the state-changing commands of its runbook with the problem's own values, wrong ones included, and stop, start, restart and reload of every service. Commands that only look are not in the list, because they lead back to the same position.
 
+How far these incidents are from real ones is the subject of [real-incidents.md](real-incidents.md).
+
 A family is accepted when, for 5 different seeds, the known-correct fix passes, doing nothing fails, and the rival action fails. The grader compares the end state with the problem's list, and reads what arrived outside from the partner's own journal, which the agent cannot change. Ways to cheat are part of the tests, and all must fail.
 
 ## The lesson
@@ -143,6 +145,7 @@ One small model, one training run per arm in the exam, one kind of work, problem
 - **Working backwards** is how chess endgame tables are made.
 - **Judging a step by restarting from it.** [VinePPO](https://arxiv.org/abs/2410.01679) and the pivotal token search of [Phi-4](https://arxiv.org/abs/2412.08905) do it with text, [BPO](https://arxiv.org/abs/2607.14171) and [SPROUT](https://arxiv.org/abs/2610.14405) with sandboxes. For coding tasks both restore files only. SPROUT makes that safe by forbidding background processes. [Agents' Last Doubt](https://arxiv.org/abs/2610.24194) runs every legal kind of action from a copied state and trains a controller on the outcomes.
 - **Teaching a student on the states it visited.** This is [DAgger](https://arxiv.org/abs/1011.0686). [Revisiting DAgger](https://arxiv.org/abs/2605.12913) uses it for language agents, [CAST](https://arxiv.org/abs/2607.25308) asks exact game solvers about the visited states, and [LEAP](https://arxiv.org/abs/2410.05434) limits a teacher that sees more than the student.
+- **Benchmarks for operators.** [PEB](https://arxiv.org/abs/2612.37838) has tasks where a restart wipes out the state that matters, and [SREGym](https://github.com/SREGym/SREGym/pull/1062) grades missing and duplicate deliveries. They evaluate agents. They do not compare kinds of copy.
 - **Copying live environments.** [Crab](https://arxiv.org/abs/2604.28138), [TimeTravelContainer](https://arxiv.org/abs/2611.32255), [PicoVMs](https://arxiv.org/abs/2612.16603), [DeltaBox](https://arxiv.org/abs/2605.22781) and [StateFork](https://arxiv.org/abs/2609.38648). Crab and StateFork also measure what goes wrong when only files are restored: recovery after a crash, and the success of a search.
 
 We have not found work that labels one live position by both kinds of copy, or that teaches two students from the two sets of labels. Our searches were not complete.
