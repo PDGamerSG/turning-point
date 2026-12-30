@@ -35,7 +35,7 @@ The rule was published on 30 December at 23:07 UTC, from 18 incidents. The 5 inc
 
 - **It is too careful.** In 16 of the 138 positions with work in memory the copy of the disk was right all the same, and in 97 it only cost time. In `held_lock-0` and `postgres-batch-dead`, for example, a forgotten session is all that is in memory. The import itself is dead, so running it again is right. The rule sends you to the dearer copy without need.
 - **The middle row is a repair we have not tested.** That the copy misleads because it starts what was stopped, we saw in the tables. That stopping the same services in it first is enough, we have not tried.
-- **It needs an honest answer to the first question.** We read it from a command that prints all that can still matter. In a real system somebody has to know that. Work that nobody knows of makes the rule say "safe" when it is not.
+- **It needs an honest answer to the first question.** We read it from a command that prints all that can still matter. In a real system somebody has to know that. For Graphile Worker, for example, we had to decide that an order the partner is still working on counts. Work that nobody knows of makes the rule say "safe" when it is not.
 - **29 is a small number.** The first row has few positions, and all are from incidents we wrote or arranged.
 - **It is about plain copies of the disk.** If the services are stopped politely before the copy, some of the unfinished work is finished or written down by that ([follow-up question 2](follow-up.md)).
 
