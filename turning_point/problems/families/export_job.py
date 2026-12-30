@@ -96,6 +96,7 @@ def build(rng: random.Random, live: bool) -> Plan:
                 asks("batches list"), gets("/requests", port), reads_log(service), reads_status(service)
             ),
         ),
+        moves=[resume, resubmit, f"batches resubmit {rng.choice(old)}"],
         others={
             "restart alone": ([f"svc restart {service}"], live),
             "restart, then redo": ([f"svc restart {service}", resubmit], not live),

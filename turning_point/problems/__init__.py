@@ -19,6 +19,7 @@ from turning_point.engine import Room
 
 from . import moves as _moves
 from . import room as _room
+from . import state as _state
 from .base import FINISH, Family, Grade, Kind, Plan, Problem
 from .families import export_job, held_lock, leader_lease, poison_job, sign_off, unsent_buffer, wrong_config
 from .room import wait_ready
@@ -39,15 +40,19 @@ __all__ = [
     "Problem",
     "actions",
     "arm",
+    "beyond_repair",
     "files_fix",
     "first_move",
     "fix",
     "grade",
     "looked_first",
     "make",
+    "moves",
     "other_ways",
+    "settle",
     "shortcut",
     "solution_kind",
+    "state_key",
     "wait_ready",
 ]
 
@@ -130,3 +135,36 @@ def looked_first(problem: Problem, commands: Sequence[str]) -> bool:
     A look in the same command line as the move does not count. Without any move, any look counts.
     """
     return _moves.looked_first(_plan(problem.family, problem.seed).signs, commands)
+
+
+async def state_key(room: Room, problem: Problem) -> _state.Key:
+    """Everything that can still matter in this room, as plain JSON. Reading changes nothing.
+
+    Call `settle` first: while something is going on by itself, two reads may differ.
+    """
+    _state.must_know(problem.family)
+    return await _state.read_key(room)
+
+
+async def settle(room: Room, problem: Problem, seconds: float = 30) -> _state.Key:
+    """Wait until nothing goes on by itself, then return the key. EngineError if that never happens."""
+    _state.must_know(problem.family)
+    return await _state.settle(room, seconds)
+
+
+def moves(problem: Problem) -> list[str]:
+    """Every state-changing command of the runbook with this problem's own values, wrong ones included."""
+    _state.must_know(problem.family)
+    plan = _plan(problem.family, problem.seed)
+    ours = [service["name"] for service in plan.setup["services"] if service["kind"] != "outside"]
+    return [*plan.moves, *_state.service_moves([*ours, "postgres"])]
+
+
+def beyond_repair(problem: Problem, key: _state.Key) -> str | None:
+    """Why no command of the runbook can ever make this state pass, or None if that is not certain.
+
+    Only facts that cannot be undone count: the partner never gives back what it has received. A power cut is
+    not a command of the runbook, and it cannot undo them either.
+    """
+    _state.must_know(problem.family)
+    return _state.beyond_repair(problem.family, problem.spec["truth"], key)
