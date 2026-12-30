@@ -140,9 +140,9 @@ What does the best command according to a copy of the disk alone do on the real 
 
 So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. None of our PostgreSQL incidents is one where it loses outright. `uv run python scripts/published_numbers.py` prints every number in these tables from the committed files.
 
-**Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](results/rules.jsonl)). A trained student that does not beat 108 has not shown judgement. We wrote this down before opening any student's score.
+**Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](results/rules.jsonl)). The best fixed list of commands for each kind, the same whether the work is alive or dead, would pass 132 on paper. So a student below that has not shown that it looks. We wrote this down before opening any student's score.
 
-**Training.** The exam is fixed in [docs/exam-plan.md](docs/exam-plan.md), and [what each outcome would mean](docs/exam-result.md) was written before anybody opened a score. The untrained student has sat it, and its scores are still unopened. The trained ones have not.
+**Training.** The exam is fixed in [docs/exam-plan.md](docs/exam-plan.md), and [what each outcome would mean](docs/exam-result.md) was written before anybody opened a score, and so was [an addendum](docs/exam-addendum.md) that names the weak points of the exam. The untrained student has sat it, and we have not opened its scores. The trained ones have not.
 
 ## How it uses Virtax
 
