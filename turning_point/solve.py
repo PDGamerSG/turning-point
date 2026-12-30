@@ -42,6 +42,10 @@ class Incident:
     beyond_repair: Callable[[State], str | None]
     passes: Callable[[Room], Awaitable[bool]]
     """May change the room: it only ever gets a copy."""
+    user: str = "ops"
+    """Who gives the commands."""
+    begin: Callable[[Engine], Awaitable[Room]] | None = None
+    """Another way to get the broken machine than starting `image` and arming it."""
     too_far: Callable[[State], str | None] = lambda state: None
     """Where to stop although commands could still help. Such a position is open, never lost."""
 
@@ -164,11 +168,13 @@ class Solver:
             self.moments.clear()
 
     async def _start(self) -> None:
-        room = await self.engine.start(self.incident.image)
+        begin = self.incident.begin
+        room = await (begin(self.engine) if begin else self.engine.start(self.incident.image))
         self.table.machines += 1
         try:
-            await self.incident.ready(room)
-            await self.incident.arm(room)
+            if not begin:
+                await self.incident.ready(room)
+                await self.incident.arm(room)
             await self._arrive(room, depth=0, by_cut=False)
         finally:
             await room.close()
@@ -222,7 +228,7 @@ class Solver:
             if move is None:
                 await self.incident.ready(room)
             else:
-                await room.run(move)
+                await room.run(move, user=self.incident.user)
             return room
         except BaseException:
             await room.close()
