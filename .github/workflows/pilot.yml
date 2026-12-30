@@ -1,8 +1,6 @@
 name: pilot
 on:
   workflow_dispatch:
-  pull_request:
-    paths: [".github/workflows/pilot.yml", "turning_point/agent.py", "scripts/get-*.sh"]
 concurrency:
   group: pilot-${{ github.ref }}
   cancel-in-progress: true
