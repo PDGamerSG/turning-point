@@ -22,7 +22,7 @@ import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass, replace
 from functools import partial
 from itertools import pairwise
@@ -410,32 +410,30 @@ async def chain(tree: Tree, moment: Moment, move: str, marks: Sequence[int]) -> 
     tree = Tree(tree.engine, tree.look, "")  # the first `move` ends the work that `alive` asks about
     clean = await quiet(tree.client)
     at = moment
+    failed: list[str] = []
+
+    async def insist[T](what: str, step: Callable[[], Awaitable[T]], tries: int = 3) -> T:
+        """A copy that ends by itself costs a try, as it would in a search, and not the whole chain."""
+        for left in reversed(range(tries)):
+            try:
+                return await step()
+            except EngineError as error:
+                failed.append(f"{what}: {reason(error)}")
+                if not left:
+                    raise
+        raise AssertionError("unreachable")
+
     try:
         for depth in range(1, max(marks) + 1):
-            copy = await tree.open(at)
-            room = copy.room
-            began = time.monotonic()
-            mark = f"echo {depth} | tee -a /run/trail >> /var/tmp/trail && {move}"
-            if (done := await room.run(mark, user="root", timeout=60)).code:
-                raise EngineError(f"depth {depth}: {done}")
-            moved = time.monotonic() - began
-            await room.flush()
-            await room.hold()
-            at = await room.save(f"depth-{depth}")
+            at, row = await insist(f"depth {depth}", partial(link, tree, at, depth, move))
             saved.append(at)
-            closing = time.monotonic()
-            await room.close()
-            links.append(
-                asdict(copy.times)
-                | {"depth": depth, "move": round(moved, 3)}
-                | {name: round(value, 3) for name, value in at.seconds.items()}
-                | {"close": round(time.monotonic() - closing, 3)}
-            )
+            links.append(row)
             if depth in marks:
-                looked.append(await visit(tree, at, depth, clean))
+                looked.append(await insist(f"look at {depth}", partial(visit, tree, at, depth, clean)))
                 print("depth", json.dumps(looked[-1]), flush=True)
-    except EngineError as error:
-        out["stopped_by"] = f"depth {len(links) + 1}: {reason(error)}"
+    except EngineError:
+        out["stopped_by"] = failed[-1]
+    out["failed_tries"] = failed
     began = time.monotonic()
     await asyncio.gather(*(tree.engine.drop(one) for one in saved))
     out["drop_all_s"] = round(time.monotonic() - began, 2)
@@ -443,20 +441,42 @@ async def chain(tree: Tree, moment: Moment, move: str, marks: Sequence[int]) -> 
     return out
 
 
+async def link(tree: Tree, at: Moment, depth: int, move: str) -> tuple[Moment, dict[str, Any]]:
+    copy = await tree.open(at)
+    room = copy.room
+    try:
+        began = time.monotonic()
+        mark = f"echo {depth} | tee -a /run/trail >> /var/tmp/trail && {move}"
+        if (done := await room.run(mark, user="root", timeout=60)).code:
+            raise EngineError(f"depth {depth}: {done}")
+        moved = time.monotonic() - began
+        await room.flush()
+        await room.hold()
+        saved = await room.save(f"depth-{depth}")
+    finally:
+        closing = time.monotonic()
+        await room.close()
+    seconds = {name: round(value, 3) for name, value in saved.seconds.items()}
+    done_in = {"move": round(moved, 3), "close": round(time.monotonic() - closing, 3)}
+    return saved, {"depth": depth} | asdict(copy.times) | seconds | done_in
+
+
 async def visit(tree: Tree, moment: Moment, depth: int, clean: Reading) -> dict[str, Any]:
     alone = await quiet(tree.client)
-    first = await tree.open(moment)
-    one = await quiet(tree.client)
-    second = await tree.open(moment)
-    two = await quiet(tree.client)
     trail = "\n".join(map(str, range(1, depth + 1)))
-    whole = [
-        (await copy.room.run(TRAIL, user="root")).output.strip() == f"{trail}\n/\n{trail}"
-        for copy in (first, second)
-    ]
+    copies: list[Copy] = []
+    try:
+        copies.append(await tree.open(moment))
+        one = await quiet(tree.client)
+        copies.append(await tree.open(moment))
+        two = await quiet(tree.client)
+        told = [(await copy.room.run(TRAIL, user="root")).output.strip() for copy in copies]
+    finally:
+        closed = await tree.close(copies, alone)
+    first, second = copies
     return {
         "depth": depth,
-        "remembers_every_step": all(whole),
+        "remembers_every_step": all(one == f"{trail}\n/\n{trail}" for one in told),
         "layers_when_nothing_runs": alone.layers,
         "pool_mib_all_moments": round(alone.pool - clean.pool, 1),
         "first": asdict(first.times)
@@ -470,7 +490,7 @@ async def visit(tree: Tree, moment: Moment, depth: int, clean: Reading) -> dict[
             "held_mib": round(two.held + two.put_away - one.held - one.put_away, 1),
             "host_mib": round(one.available - two.available, 1),
         },
-    } | await tree.close([first, second], alone)
+    } | closed
 
 
 async def cost(engine: VirtaxEngine, given: argparse.Namespace) -> dict[str, Any]:
