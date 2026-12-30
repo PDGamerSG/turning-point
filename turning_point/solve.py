@@ -311,7 +311,7 @@ class Solver:
         self.table.audit = report
 
     async def _check_lost(self) -> None:
-        """Is lost really lost? `beyond_repair` is a rule we wrote, so make every move from every lost position.
+        """Is lost really lost? `beyond_repair` is our own rule, so try every move from every lost position.
 
         The rule must still hold for each result. By induction no sequence of these commands then repairs it.
         """
