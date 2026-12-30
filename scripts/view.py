@@ -44,6 +44,42 @@ STORIES = {
         "The service reads it from a file. Memory plays no part here: this is the control.",
     ),
 }
+WHY = {
+    "export_job": (
+        "Why the disk copy was wrong: the paused run was only in memory. Without it, sending the file "
+        "again looks like the first time. Here the run is still alive, so the file goes out twice."
+    ),
+    "unsent_buffer": (
+        "Why the disk copy was wrong: the held records were only in memory. Without them, sending "
+        "them again from the log looks like the first time. Here the held ones go out as well."
+    ),
+    "sign_off": (
+        "Why the disk copy was wrong: the crew waiting for the signature was only in memory. Without "
+        "it, launching the mailing looks like the first time. Here there are now two crews."
+    ),
+    "leader_lease": (
+        "Why the disk copy was wrong: that the old node still leads, and what it has in hand, was "
+        "only in memory. Without it, forcing the takeover looks clean. Here both nodes now hold the "
+        "same items."
+    ),
+    "held_lock": (
+        "Why the disk copy was wrong: the waiting import was only in memory. Without it, running the "
+        "import looks like the first time. Here two of them now wait in line."
+    ),
+    "poison_job": (
+        "Why the disk copy has no advice: the waiting jobs were only in memory, so it has already lost them."
+    ),
+    "postgres-batch-live": (
+        "Why the disk copy was wrong: the waiting batch and the console that blocks it were only in "
+        "memory. Without them, running the file looks like the first time. Here a second batch now "
+        "waits behind the first, and ending the console would book both."
+    ),
+    "postgres-which-session": (
+        "Why the disk copy has no advice: the money has left, but its booking was only in an open "
+        "session. Without that session, the one command that books it also pays again."
+    ),
+}
+"""Read off the tables: what the power cut took away, and what the recommended command then did."""
 WORK = {"live": "work still alive", "dead": "work already dead", "none": ""}
 INCIDENTS = {
     "postgres-which-session": (
@@ -107,13 +143,14 @@ def advised(table: Table) -> dict:
     return {"way": follow(table, table.positions[0].after_cut, first), "note": note}
 
 
-def shown(table: Table, title: str, story: str, names: dict[str, str]) -> dict:
+def shown(table: Table, title: str, story: str, names: dict[str, str], why: str) -> dict:
     number = {move: at for at, move in enumerate(table.moves)}
     told = advised(table)
     return {
         "name": table.name,
         "title": title,
         "story": story,
+        "why": why,
         "machines": table.machines,
         "moves": [{"say": names.get(move, move), "run": move} for move in table.moves],
         "disk": {"way": [number[one] for one in told["way"]], "note": told["note"]},
@@ -142,7 +179,9 @@ def tables() -> list[dict]:
         kind = problems.solution_kind(problems.make(family, int(seed)))
         title, story = STORIES[family]
         name = f"{title}, {WORK[kind]}" if WORK[kind] else title
-        made.append(shown(table, f"{name} ({table.name})", story, {}))
+        made.append(
+            shown(table, f"{name} ({table.name})", story, {}, "" if kind == "dead" else WHY.get(family, ""))
+        )
     for path in sorted((ROOT / "results" / "incidents").glob("*.json")):
         table = play.load(path)
         names = {}
@@ -152,7 +191,9 @@ def tables() -> list[dict]:
                 names = {one["run"]: one["say"] for one in given["moves"] if isinstance(one, dict)}
                 if wait := given.get("wait_seconds"):
                     names[f"sleep {wait}"] = "wait"
-        made.append(shown(table, *INCIDENTS.get(table.name, (table.name, "")), names))
+        made.append(
+            shown(table, *INCIDENTS.get(table.name, (table.name, "")), names, WHY.get(table.name, ""))
+        )
     return made
 
 
