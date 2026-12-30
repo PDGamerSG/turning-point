@@ -94,3 +94,40 @@ async def test_a_state_that_never_rests_or_is_no_json_is_no_answer():
         await Solver(FakeEngine(boot, restless), incident(hurried)).solve()
     with pytest.raises(EngineError, match="did not print JSON"):
         await Solver(FakeEngine(boot, lambda *_: Result(0, "hello")), incident(hurried)).solve()
+
+
+HEALING = """
+name = "cache warms up"
+image = "toy"
+arm = ["arm"]
+moves = ["restart"]
+state = "state"
+passes = "solved"
+quiet_seconds = 0
+"""
+
+
+def healing(state, command, user):
+    """Only time helps: it takes 30 s, and every restart begins anew."""
+    clock = state.memory.setdefault("waited", 0)
+    if command.startswith("sleep "):
+        state.memory["waited"] = min(30, clock + int(command.split()[1]))
+    elif command == "restart":
+        state.memory["waited"] = 0
+    elif command == "state":
+        return Result(0, json.dumps({"waited": clock}))
+    elif command == "solved":
+        return Result(0 if clock == 30 else 1, "")
+    return Result(0, "")
+
+
+async def test_an_incident_that_heals_by_itself_is_not_called_lost():
+    def start(state):
+        state.memory["waited"] = 0
+
+    without = await Solver(FakeEngine(start, healing), incident(read(HEALING))).solve()
+    assert without.positions[0].proven_lost  # with the commands listed, and nobody waiting
+    patient = await Solver(
+        FakeEngine(start, healing), incident(read(HEALING + "wait_seconds = 15\n"))
+    ).solve()
+    assert patient.positions[0].wins_in == 2 and shortest(patient) == ["sleep 15", "sleep 15"]

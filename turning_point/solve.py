@@ -44,6 +44,8 @@ class Incident:
     """May change the room: it only ever gets a copy."""
     user: str = "ops"
     """Who gives the commands."""
+    move_seconds: float = 20
+    """The longest one command may take. A command that waits is a move like any other."""
     begin: Callable[[Engine], Awaitable[Room]] | None = None
     """Another way to get the broken machine than starting `image` and arming it."""
     too_far: Callable[[State], str | None] = lambda state: None
@@ -228,7 +230,7 @@ class Solver:
             if move is None:
                 await self.incident.ready(room)
             else:
-                await room.run(move, user=self.incident.user)
+                await room.run(move, user=self.incident.user, timeout=self.incident.move_seconds)
             return room
         except BaseException:
             await room.close()
@@ -286,11 +288,11 @@ class Solver:
         """Were we right to merge? Enter a position the other way, make every move, and compare.
 
         The state we compare is our own description. If it left out something that matters, two ways into one
-        position would sooner or later act differently here.
+        position would sooner or later act differently here. The power cut is compared like any other move.
         """
         followed = {one.id for one in self.table.positions if not (one.lost_because or one.open_because)}
         ways = [one for one in self.twins if one[1] in followed and one[2]]
-        report = {"merges_checked": 0, "moves_compared": 0, "different": 0}
+        report = {"merges_checked": 0, "moves_compared": 0, "cuts_compared": 0, "different": 0}
         for at, to, move in dice.sample(ways, min(times, len(ways))):
             try:
                 room = await self._open(self.moments[at], move)
@@ -302,14 +304,16 @@ class Solver:
                 finally:
                     await room.close()
                 try:
-                    seen = await asyncio.gather(*(self._peek(twin, one) for one in self.table.moves))
+                    seen = await asyncio.gather(*(self._peek(twin, one) for one in (*self.table.moves, None)))
                 finally:
                     await self.engine.drop(twin)
             except EngineError as error:
                 log.warning("%s: audit: %s", self.incident.name, error)
                 continue
-            expected = [self.table.positions[to].after.get(one) for one in self.table.moves]
+            there = self.table.positions[to]
+            expected = [*(there.after.get(one) for one in self.table.moves), there.after_cut]
             report["merges_checked"] += 1
+            report["cuts_compared"] += there.after_cut is not None
             for got, wanted in zip(seen, expected, strict=True):
                 if wanted is not None:
                     report["moves_compared"] += 1
@@ -342,7 +346,7 @@ class Solver:
         report["repaired"] += sum(bool(one.passes) for one in lost)
         self.table.audit |= report
 
-    async def _peek(self, moment: Moment, move: str) -> int | None:
+    async def _peek(self, moment: Moment, move: str | None) -> int | None:
         room = await self._open(moment, move)
         try:
             return self.known.get(fingerprint(await self.incident.state(room)))

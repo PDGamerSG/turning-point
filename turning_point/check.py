@@ -18,6 +18,9 @@ The file says what we cannot know:
     state = "/opt/state.sh"                          # prints JSON: all that can still matter
     passes = "/opt/solved.sh"                        # succeeds when the incident is solved
 
+Waiting is a command too: with `wait_seconds = 60`, doing nothing for a minute is tried from every position,
+so an incident that heals by itself is not called lost.
+
 `state` decides which copies count as equal. Leave out clocks and process numbers. If it prints a key
 `beyond_repair`, the position is lost for the reason given there, and is followed no further.
 """
@@ -48,6 +51,7 @@ OPTIONAL = {
     "settle_seconds": (int, float),
     "quiet_seconds": (int, float),
     "command_seconds": (int, float),
+    "wait_seconds": int,
 }
 
 
@@ -72,7 +76,7 @@ def read(text: str) -> dict[str, Any]:
 def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident:
     user = given.get("user", "root")
     patience, quiet = given.get("settle_seconds", 20), given.get("quiet_seconds", 0.5)
-    limit = given.get("command_seconds", 20)
+    limit, wait = given.get("command_seconds", 20), given.get("wait_seconds", 0)
 
     async def must(room: Room, command: str) -> str:
         done = await room.run(command, user="root", timeout=limit)
@@ -124,7 +128,8 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
     return Incident(
         name=given["name"],
         image=given.get("image", ""),
-        moves=given["moves"],
+        moves=[*given["moves"], *([f"sleep {wait}"] if wait else [])],
+        move_seconds=max(limit, wait + 5),
         arm=arm,
         ready=ready,
         state=settled,
@@ -133,6 +138,19 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         user=user,
         begin=copy_of if moment else None,
     )
+
+
+async def same_state(engine: Any, machine: str, moment: Moment, broken: Incident) -> None:
+    """A copy gets a new address and a new name. Does the incident look the same in it as in the original?"""
+    original = await broken.state(engine.visit(machine))
+    room = await engine.open(moment)
+    try:
+        copied = await broken.state(room)
+    finally:
+        await room.close()
+    if original != copied:
+        odd = sorted(key for key in original.keys() | copied.keys() if original.get(key) != copied.get(key))
+        raise EngineError(f"a copy does not look like your machine; these differ: {', '.join(odd)}")
 
 
 def verdicts(table: Table) -> list[tuple[str, str, str]]:
@@ -202,6 +220,12 @@ async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
     ask.add_argument("--machine", help="id of a running machine: it is captured, and only copies are touched")
+    ask.add_argument(
+        "--compare",
+        action="store_true",
+        help="with --machine: also run the state command in your machine, once, and refuse to answer if its "
+        "first copy says something else",
+    )
     ask.add_argument("--memory", type=int, default=512, help="MiB, for a machine made from the file")
     ask.add_argument("--rooms", type=int, default=8, help="copies at the same time")
     ask.add_argument("--audits", type=int, default=6)
@@ -221,6 +245,8 @@ async def main() -> int:
     engine = VirtaxEngine(Shape(memory=given.memory << 20), at_once=given.rooms, credentials=login)
     try:
         moment = await engine.moment_of(given.machine) if given.machine else None
+        if moment and given.compare:
+            await same_state(engine, given.machine, moment, incident(said, moment))
         try:
             solver = Solver(engine, incident(said, moment), max_positions=given.max_positions)
             table = await solver.solve(audits=given.audits)
