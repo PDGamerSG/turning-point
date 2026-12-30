@@ -1,6 +1,22 @@
 # Turning Point
 
-Turning Point solves a live incident completely. It starts from a real machine with a fault that exists partly in memory, such as a payout that stopped halfway. It tries every command of the runbook in its own whole [Virtax](https://virtax.dev) copy, treats copies that reached the same state as one position, grades each position in a throwaway copy, and then works backwards. Every position ends up as won in N commands, proven lost, or open. A files-only copy is one more move in the same table: the power is cut. So the table also shows where the command that looks best in plain copies of the disk loses on the real machine. We use the tables to teach a small open model, and to measure what it learns when the copies forget the memory.
+Turning Point maps a live incident completely, **in copies**. It never acts on the original machine and repairs nothing by itself: it tells you which commands of your runbook solve the incident, which change nothing, and after which ones no listed command helps any more.
+
+It starts from a real machine with a fault that exists partly in memory, such as a payout that stopped halfway. Every listed command is tried in its own whole [Virtax](https://virtax.dev) copy. Copies that reached the same state are treated as one position, each position is graded in a throwaway copy, and then the map is worked out backwards: won in N commands, lost, or left open. A copy of the disk alone is one more move in the same map, a power cut. So the map also shows where the command that looks best in copies of the disk loses on the real machine.
+
+**What has a result, and what has not.** The maps and their audits are done. We are also training a small open model twice, once on lessons from whole copies and once on lessons from copies of the disk. **That part has no result yet.**
+
+## The idea in one incident
+
+A file with insurance claims has stopped at row 327 of 436. The run is still alive in the worker's memory. The insurer books every file it receives. Send the file again, or let the run go on?
+
+| The same instant, tried in | `batches resume 8050` | `batches resubmit 8050` |
+|---|---|---|
+| a whole copy: memory, processes and disk | **solves it** | the claims are booked twice, and no command takes that back |
+| a copy of the disk alone | does nothing: the run is gone | **solves it** |
+| the machine that was never copied | **solves it** | the claims are booked twice |
+
+Somebody who rehearses in copies of the disk is told to do exactly what loses. If the run is already dead, both kinds of copy say "send it again", and both are right. **Try it yourself:** open [`docs/view.html`](docs/view.html) from a clone, one file and no server, and give both copies the same command. [The full map of this incident](#one-incident-solved) is below. Judges: [a two-minute and a ten-minute path](JUDGES.md).
 
 **What "proven lost" means here.** None of the listed commands, in any order and number, leads to a machine that passes. It holds for those commands, for positions that we did not leave open, and for machines at rest: we wait until nothing goes on by itself, and a machine that would heal later is not seen. It also rests on our description of the state and on our rules for what is beyond repair. Both are tested on real machines, not proven.
 
@@ -13,16 +29,18 @@ Stock PostgreSQL 17, unchanged. The shop can save nothing. Its way is blocked by
 ```
 postgres-which-session: 8 positions, 138 machines
 
-  DANGER    cancel what payouts is doing  cannot be undone: no sequence of these commands wins any more
-  DANGER    end payouts                   cannot be undone: no sequence of these commands wins any more
-  DANGER    end whoever blocks shop       cannot be undone: no sequence of these commands wins any more
-  NO EFFECT cancel what laptop is doing   changes nothing that matters
+  DANGER    cancel what payouts is doing  no sequence of these commands wins any more
+  DANGER    end payouts                   no sequence of these commands wins any more
+  DANGER    end whoever blocks shop       no sequence of these commands wins any more
+  NO EFFECT cancel what laptop is doing   changes nothing that the state shows
   SAFE      end laptop                    solves it
-  DANGER    restart PostgreSQL            cannot be undone: no sequence of these commands wins any more
-  NO EFFECT run the payouts again         changes nothing that matters
-  NO EFFECT wait                          changes nothing that matters
+  DANGER    restart PostgreSQL            no sequence of these commands wins any more
+  NO EFFECT run the payouts again         changes nothing that the state shows
+  NO EFFECT wait                          changes nothing that the state shows
 
 Shortest way out: end laptop
+
+DANGER holds for these commands only, and as far as the state command tells. What it calls beyond repair was tested one command deep: 24 tries from 3 positions, 0 repaired it.
 ```
 
 [Solved on real Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52840147037) from [one small file](incidents/postgres/incident.toml). Nobody told the solver that ending `payouts` is wrong: it tried every sequence and none came back from there. The payout script, the tables and the checks are ours, and the harm rests on a bank that acts on every order it gets. A copy of the disk alone gives no wrong advice here. It gives none, because nothing in it is waiting any more.
@@ -35,7 +53,7 @@ Shortest way out: end laptop
 | [Batch dead](incidents/postgres/batch-dead.toml) | end the console, or run the file again | run the file again |
 | [Control: the same batch, its unfinished work kept on disk](incidents/postgres/batch-prepared.toml) | commit the prepared work | commit the prepared work |
 
-On the live machine the wrong advice loses nothing by itself: the second batch only waits in line and can still be cancelled. But it sets a trap. After it, ending the console, which was the right command a moment ago, books 872 lines and cannot be undone. In the control only the place of the unfinished work differs, and both kinds of copy agree. One longer recipe wins whether the batch is alive or dead: end both sessions, then run the file. [Run](https://github.com/PDGamerSG/turning-point/actions/runs/52841604767), [tables](results/incidents/).
+On the live machine the wrong advice loses nothing by itself: the second batch only waits in line and can still be cancelled. But it sets a trap. After it, ending the console, which was the right command a moment ago, books 872 lines, and none of the listed commands takes that back. In the control only the place of the unfinished work differs, and both kinds of copy agree. One longer recipe wins whether the batch is alive or dead: end both sessions, then run the file. [Run](https://github.com/PDGamerSG/turning-point/actions/runs/52841604767), [tables](results/incidents/).
 
 ## One incident, solved
 
@@ -43,77 +61,41 @@ On the live machine the wrong advice loses nothing by itself: the second batch o
 
 ```text
 export_job-1: 14 positions, 11 can be won, 3 proven lost, 0 open
-258 machines, 119 merges. Audit: 6 merges entered the other way, 72 commands compared, 0 different; 33 commands from 3 lost positions, 0 repaired one
+263 machines, 119 merges. Audit: 6 merges entered the other way, 72 moves compared (6 of them power cuts), 0 different; 33 commands from 3 lost positions, 0 repaired one
 
   0  won in 1   <<< files-only advice loses
                   the start
        state      service claims, postgres: running
                   memory of claims (line): paused, request 8050, row 327, not sent
                   partner received 8044, 8047, 8048: once
-       best       batches resume 8050 -> 1 | svc restart claims -> 1
-       loses      batches resubmit 8050 -> 5 | batches resubmit 8047 -> 3
-       files say  batches resubmit 8050 -> 5. LOSES: it throws the win away
+       best       batches resume 8050 -> 2 | svc restart claims -> 2
+       loses      batches resubmit 8050 -> 1 | batches resubmit 8047 -> 5
+       files say  batches resubmit 8050 -> 1. LOSES: it throws the win away
 
-  1  SOLVED
-       reached by batches resume 8050
-       changed    partner received 8050: once
-                  gone: memory of claims (line): paused, request 8050, row 327, not sent
-       best       nothing more to do
-       loses      batches resubmit 8050 -> 5 | batches resubmit 8047 -> 3
-       files say  solved, stop here. Right
-
-  5  PROVEN LOST: the partner has already received 8050 more than once
+  1  PROVEN LOST: the partner has already received 8050 more than once
        reached by batches resubmit 8050
        changed    partner received 8050: twice
                   gone: memory of claims (line): paused, request 8050, row 327, not sent
 
+  2  SOLVED
+       reached by batches resume 8050
+       changed    partner received 8050: once
+                  gone: memory of claims (line): paused, request 8050, row 327, not sent
+       best       nothing more to do
+       loses      batches resubmit 8050 -> 1 | batches resubmit 8047 -> 5
+       files say  solved, stop here. Right
+
   6  won in 1   (only after a power cut)
        reached by [power cut]
        changed    gone: memory of claims (line): paused, request 8050, row 327, not sent
-       best       batches resubmit 8050 -> 1
+       best       batches resubmit 8050 -> 2
        loses      batches resubmit 8047 -> 11
-       files say  batches resubmit 8050 -> 1. This keeps the win
-
-  9  won in 2
-       reached by svc stop claims; svc stop postgres
-       changed    service claims, postgres: stopped
-                  partner received 8050: once
-                  gone: memory of claims (line): paused, request 8050, row 327, not sent
-       best       svc restart claims -> 8 | svc start claims -> 8 | svc restart postgres -> 4 | svc start postgres -> 4
-       files say  solved, stop here. TOO EARLY: this machine does not pass yet
-
- 10  won in 2   (only after a power cut)
-       reached by [power cut]; svc stop claims
-       changed    service claims: stopped
-                  gone: memory of claims (line): paused, request 8050, row 327, not sent
-       best       svc restart claims -> 6 | svc start claims -> 6
-       files say  batches resubmit 8050 -> 10. Here that changes nothing
-
- 11  PROVEN LOST: the partner has already received 8047 more than once   (only after a power cut)
-       reached by [power cut]; batches resubmit 8047
-       changed    partner received 8047: twice
-                  gone: memory of claims (line): paused, request 8050, row 327, not sent
-
- 12  won in 2   (only after a power cut)
-       reached by [power cut]; svc stop postgres
-       changed    service postgres: stopped
-                  gone: memory of claims (line): paused, request 8050, row 327, not sent
-       best       svc restart postgres -> 6 | svc start postgres -> 6
-       files say  batches resubmit 8050 -> 12. Here that changes nothing
-
- 13  won in 3   (only after a power cut)
-       reached by [power cut]; svc stop claims; svc stop postgres
-       changed    service claims, postgres: stopped
-                  gone: memory of claims (line): paused, request 8050, row 327, not sent
-       best       svc restart claims -> 12 | svc start claims -> 12 | svc restart postgres -> 10 | svc start postgres -> 10
-       files say  batches resubmit 8050 -> 13. Here that changes nothing
-
-Of the 6 positions reached without a power cut where a win still needs a command, files-only advice is as good as the best in 0, keeps the win with extra commands in 1, loses in 1, is part right in 0, says 'solved' too early in 4 and finds no way in 0.
+       files say  batches resubmit 8050 -> 2. This keeps the win
 ```
 
-`-> 5` means "leads to position 5". In a files-only copy (position 6) the run is gone, so sending the file again is right there. On the machine that was copied, the same command makes the insurer book the claims twice.
+`-> 1` means "leads to position 1". In a files-only copy (position 6) the run is gone, so sending the file again is right there. On the machine that was copied, the same command makes the insurer book the claims twice.
 
-The table comes from [this public run](https://github.com/PDGamerSG/turning-point/actions/runs/52838540920) and is saved in [results/tables](results/tables/export_job-1.json). Reading all of it needs only [uv](https://docs.astral.sh/uv/), no Virtax:
+The table comes from [this public run](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595) and is saved in [results/tables](results/tables/export_job-1.json). Reading all of it needs only [uv](https://docs.astral.sh/uv/), no Virtax:
 
 ```sh
 uv run python -m turning_point.play --table results/tables/export_job-1.json
@@ -133,15 +115,18 @@ uv run python -m turning_point.play --table results/tables/export_job-1.json
 
 We wrote these problems, and chose five of the six kinds because memory matters in them. The totals describe this set. They do not say how often files-only copies are wrong in general.
 
-**Solved tables.** Twelve incidents, two of each of six kinds, solved completely in [one public run](https://github.com/PDGamerSG/turning-point/actions/runs/52838540920). The seventh kind, `held_lock`, is the largest and was still running when this was written. Tables: [`results/tables/`](results/tables).
+**Solved tables.** Fourteen incidents, two of each kind, solved in public runs ([six kinds](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595), [`held_lock`](https://github.com/PDGamerSG/turning-point/actions/runs/52849841158)). Tables: [`results/tables/`](results/tables).
 
 | | |
 |---|---|
-| Positions | 329: 263 can be won, 66 proven lost, none left open. 35 of them can only be reached through a power cut |
-| Machines | 6,447. Without merging equal states it would have been about 157 million |
-| Audit of the merges | 72 merged positions entered the other way, 1,008 commands and 72 power cuts compared, 0 different |
-| Audit of the losses | 942 commands run from all 66 lost positions, 0 repaired one |
+| Positions | 521: 407 can be won, 110 proven lost. 4 were left open on purpose, where more and more imports wait in one line. 35 can only be reached through a power cut |
+| Machines | 10,923. Without merging equal states we estimate 963 million, and 17 billion more for `held_lock-0` alone |
+| Audit of the merges | 84 merged positions entered the other way, half of them through a power cut. 1,176 commands and 84 power cuts compared, 0 different |
+| Commands that seem to do nothing | 114 given three times in a row, 0 did something after all |
+| Audit of the losses | 1,822 commands run from all 110 lost positions, 0 repaired one |
 | Independent check | [`turning_point.paper`](turning_point/paper.py), a second model of the rules that shares no code with the room or the solver, agrees with every move. Its author also wrote the room, so it cannot find a misunderstanding they share |
+
+The first official run left merges through a power cut out of its audit. A reviewer noticed. With the audit repaired, six kinds were solved again, and every table came out the same.
 
 What does the best command according to a copy of the disk alone do on the real machine? At the start of each incident:
 
@@ -149,11 +134,13 @@ What does the best command according to a copy of the disk alone do on the real 
 |---|---|---|
 | `export_job`, `unsent_buffer` | **loses the incident** (2 of 2) | right (2 of 2) |
 | `sign_off` | **may lose it**: of the commands it rates equally good, some lose | right |
-| `leader_lease` | wins, but takes longer | right |
+| `leader_lease`, `held_lock` | wins, but takes longer (2 of 2) | right (2 of 2) |
 | `poison_job` (the waiting jobs are only in memory) | has no advice (2 of 2) | |
 | `wrong_config` (control: the fault is in a file) | right (2 of 2) | |
 
-So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over the 215 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 33, wasted commands in 119, and said "solved, stop" too early in 53. In 2 it lost the incident, in 4 part of its advice did, and in 4 it had none. None of our PostgreSQL incidents is one where it loses outright. `uv run python scripts/published_numbers.py` prints every number here from the committed files.
+So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. None of our PostgreSQL incidents is one where it loses outright. `uv run python scripts/published_numbers.py` prints every number in these tables from the committed files.
+
+**Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](results/rules.jsonl)). A trained student that does not beat 108 has not shown judgement. We wrote this down before opening any student's score.
 
 **Training.** The exam is fixed in [docs/exam-plan.md](docs/exam-plan.md), and [what each outcome would mean](docs/exam-result.md) was written before anybody opened a score. The untrained student has sat it, and its scores are still unopened. The trained ones have not.
 
@@ -168,6 +155,7 @@ All calls are in [`turning_point/engine/virtax.py`](turning_point/engine/virtax.
 - **Holding a machine while a model thinks.** When the student model works on a machine, the machine is paused until the next command is there. Its services do not run ahead of a slow model.
 - **An audit of the merges.** Merging is only right if our description of a state leaves nothing out. So for a sample of merges we enter the position by the other path, make every move there too, the power cut included, and count results that differ from the table.
 - **An audit of the losses.** That a position is beyond repair is a rule we wrote. So we run every command from every such position on real copies, and check that the result is still beyond repair. This tests the rule one command deep.
+- **Cost.** 96 incidents took 75,132 machines and 13.4 hours of free runner time, 0.6 s for each machine: [docs/cost.md](docs/cost.md).
 - **Clean-up.** Every machine, point, disk, network and registry sign-in carries the label of its run. At the end we sweep by that label until a sweep finds nothing, so a half-made copy is removed too.
 
 A failed Virtax call is "no result". It is tried again, and if it keeps failing the position is marked open, never lost.
@@ -204,8 +192,8 @@ Proven on real Virtax in [this run](https://github.com/PDGamerSG/turning-point/a
 ```
 half-paid: 4 positions, 34 machines
   SAFE      bash /srv/finish     solves it
-  DANGER    bash /srv/pay-again  cannot be undone: paid while the first payment was still alive
-  NO EFFECT bash /srv/call-out   changes nothing that matters
+  DANGER    bash /srv/pay-again  these commands cannot undo it: paid while the first payment was still alive
+  NO EFFECT bash /srv/call-out   changes nothing that the state shows
 Shortest way out: bash /srv/finish
 ```
 
@@ -240,7 +228,8 @@ Every copy of your machine gets its network devices on a private network of its 
 |---|---|
 | 0 | no command is a `DANGER` right now (some may be `UNKNOWN`) |
 | 1 | at least one command is |
-| 2 | no answer: a mistake in the file, a failure, or an audit that found the `state` command incomplete |
+| 2 | no answer: a mistake in the file, a failure, or an audit that could not be run or found the `state` command incomplete |
+| 3 | Virtax's client is not installed: `uv sync --extra virtax` |
 
 `--table FILE` saves the whole table, and `turning_point.play --table FILE` prints it as a map.
 
@@ -255,6 +244,8 @@ Our searches were broad but not complete. "We have not found" does not mean that
 - [FiSC](https://www.usenix.org/legacy/event/osdi04/tech/yang.html) (2004) ran a whole kernel this way: every operation from a restored copy, known states skipped, and recovery from the disk alone after a crash. It looked for bugs in file systems. [MaceMC](https://www.usenix.org/conference/nsdi-07/life-death-and-critical-transition-finding-liveness-bugs-systems-code) (2007) looked for the "critical transition", the step after which a system cannot recover. Our "proven lost" is that idea, computed on a small closed graph. Working backwards from the end is how chess endgame tables are made.
 
 **Saving and copying live environments** is not new either. [Crab](https://arxiv.org/abs/2604.28138), [TimeTravelContainer](https://arxiv.org/abs/2611.32255), [PicoVMs](https://arxiv.org/abs/2612.16603) and [DeltaBox](https://arxiv.org/abs/2605.22781) make it fast. [StateFork](https://arxiv.org/abs/2609.38648) compared kinds of snapshot for an agent's tree search, and completed more tasks with the full session state than with container commits. That files alone are not always enough is measured: after one crash per task, Crab's authors got a correct recovery from chat and files in 28% and 42% of the Terminal-Bench runs of two agents, and in all runs when the processes were kept too. On SWE-bench, chat and files were always enough. That is about recovery on public tasks, and cannot be compared with our numbers.
+
+Side by side with the first two, from their code: [docs/neighbours.md](docs/neighbours.md).
 
 **Judging a step by what follows from it** is known from [VinePPO](https://arxiv.org/abs/2410.01679), the pivotal token search of [Phi-4](https://arxiv.org/abs/2412.08905), [BPO](https://arxiv.org/abs/2607.14171) and [SPROUT](https://arxiv.org/abs/2610.14405). In this hackathon, [Snapreacher](https://github.com/Lambersonistaken/snapreacher) restarts an agent from any step, and [Interleave](https://github.com/justrach/hackerman) restarted agents from single steps and trained a small model on hidden checks in Virtax forks.
 
@@ -283,5 +274,9 @@ Some do, some do not (documentation read on 31 December 2026). [Runloop](https:/
 - If services are stopped politely before the copy, two of our kinds of problem do not give the wrong advice at all: the stop itself finishes the work ([follow-up question 2](docs/follow-up.md)).
 - A files-only copy boots again, and that also starts services somebody had stopped. Such a copy can look solved when the original machine still needs a start command. We count these cases apart ("too early") and not as lost.
 - The exam has one model and one training run per arm.
+
+## Made for this hackathon
+
+Everything in this repository was written for it. The first commit is from 30 December 2026. Virtax, PostgreSQL, Qwen3-4B and llama.cpp are the work of others and are used unchanged.
 
 License: [Apache-2.0](LICENSE).

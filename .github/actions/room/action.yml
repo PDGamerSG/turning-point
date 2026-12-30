@@ -15,4 +15,6 @@ runs:
     - shell: bash
       run: ./scripts/install-virtax.sh
     - shell: bash
-      run: ./scripts/get-llama.sh "${{ inputs.model-url }}" models/student.gguf
+      env:
+        MODEL_URL: ${{ inputs.model-url }}
+      run: ./scripts/get-llama.sh "$MODEL_URL" models/student.gguf

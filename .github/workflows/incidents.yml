@@ -7,6 +7,8 @@ on:
 concurrency:
   group: incidents-${{ github.ref }}
   cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   find:
     runs-on: ubuntu-26.04
@@ -25,20 +27,23 @@ jobs:
         file: ${{ fromJSON(needs.find.outputs.files) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    env:
+      # A pull request can choose this name, so it must never be pasted into a script.
+      FILE: ${{ matrix.file }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --extra virtax
-      - run: ./scripts/room-image.sh "$(dirname '${{ matrix.file }}')"
+      - run: ./scripts/room-image.sh "$(dirname "$FILE")"
       - run: ./scripts/install-virtax.sh
       - name: Check every command
         run: |
           mkdir -p runs/incidents
-          name=$(echo '${{ matrix.file }}' | tr '/.' '--')
-          uv run python -m turning_point.check '${{ matrix.file }}' --table "runs/incidents/$name.json" | tee "runs/incidents/$name.txt" || true
+          name=$(echo "$FILE" | tr '/.' '--')
+          uv run python -m turning_point.check "$FILE" --table "runs/incidents/$name.json" | tee "runs/incidents/$name.txt" || true
           test -s "runs/incidents/$name.json"
           uv run python -m turning_point.play --table "runs/incidents/$name.json"
-          { echo '### ${{ matrix.file }}'; echo '```'; cat "runs/incidents/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### $FILE"; echo '```'; cat "runs/incidents/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
