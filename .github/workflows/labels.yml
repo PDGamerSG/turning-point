@@ -1,0 +1,41 @@
+name: labels
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["rooms/**", "turning_point/problems/**", "scripts/prove_labels.py", ".github/workflows/labels.yml"]
+concurrency:
+  group: labels-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  packages: write
+env:
+  ROOM_IMAGE: ghcr.io/pdgamersg/turning-point-ops:${{ github.sha }}
+jobs:
+  whole-against-files:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    env:
+      ROOM_USER: ${{ github.actor }}
+      ROOM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - name: Build and publish the room
+        run: |
+          echo "$ROOM_TOKEN" | docker login ghcr.io -u "$ROOM_USER" --password-stdin
+          docker build -q -t "$ROOM_IMAGE" rooms/ops
+          docker push -q "$ROOM_IMAGE"
+      - name: Install Virtax
+        run: ./scripts/install-virtax.sh
+      - name: Label test
+        run: uv run python scripts/prove_labels.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: labels
+          path: runs/labels.jsonl
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager
