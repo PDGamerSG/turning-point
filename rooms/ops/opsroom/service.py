@@ -71,6 +71,18 @@ class Service:
         """One line about the work at hand, shown by `svc status`."""
         return "-"
 
+    def memory(self) -> dict[str, Any]:
+        """All that this process knows and its future depends on, for `snapshot`. Must not change anything.
+
+        `busy` is true while something goes on by itself, and "database" if it only waits for the database.
+        """
+        return {}
+
+    def show_memory(self, given: dict[str, Any]) -> Answer:
+        if given.get("token") != (KEYS / "partner").read_text():
+            raise Refused("not for you")
+        return 200, self.memory()
+
     def reload(self) -> None:
         self.say("reload: nothing to read again")
 
@@ -109,6 +121,8 @@ class Service:
                     given = dict(parse_qsl(url.query)) | json.loads(self.rfile.read(size) or b"{}")
                     if url.path == "/says":
                         status, body = 200, {"says": service.says()}
+                    elif url.path == "/memory":
+                        status, body = service.show_memory(given)
                     elif route:
                         status, body = route(given)
                     else:
