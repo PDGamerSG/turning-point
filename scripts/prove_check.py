@@ -65,7 +65,7 @@ moves = ["bash /srv/finish", "bash /srv/pay-again", "bash /srv/call-out"]
 state = "bash /srv/state"
 passes = "bash /srv/solved"
 """
-LOOK = "bash /srv/state; cat /srv/bank; ls /srv; cut -d' ' -f1,22 /proc/[0-9]*/stat 2>/dev/null | head -4"
+LOOK = "bash /srv/state; cat /srv/bank; ls /srv /run/pay; cut -d' ' -f22 /proc/1/stat"
 
 
 async def sh(client: virtax.AsyncClient, machine: str, command: str) -> tuple[int, str]:
