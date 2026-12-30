@@ -67,6 +67,7 @@ async def files_only(engine: DockerEngine, room: DockerRoom) -> tuple[DockerRoom
     copy = f"turning-point-files:{uuid.uuid4().hex[:12]}"
     await room.run("sync", user="root")
     await must("commit", room.id, copy, timeout=120)
+    await room.close()  # so that one attempt never needs two rooms at once
     return await engine.start(copy), copy
 
 
