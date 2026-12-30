@@ -119,6 +119,7 @@ def build(rng: random.Random, _live: bool) -> Plan:
                 reads_status(service),
             ),
         ),
+        moves=[aside, f"queue set-aside {jobs[at + 1]['id']}"],
         others={"look, then restart": (["queue list", restart], False)},
         arm={"service": service, "port": port, "jobs": jobs, "bad": bad, "waiting": len(jobs) - at},
     )

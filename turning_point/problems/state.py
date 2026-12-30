@@ -111,10 +111,38 @@ def _held_lock(truth: dict[str, Any], key: Key) -> str | None:
     return None
 
 
+def _wrong_config(truth: dict[str, Any], key: Key) -> str | None:
+    """Nothing is ever lost here: a setting can be set again, and no command removes an entry."""
+    return None
+
+
+def _poison_job(truth: dict[str, Any], key: Key) -> str | None:
+    """Also lost: a good job that neither has arrived nor waits in the line.
+
+    Jobs wait only in the worker's memory, and no command of the runbook puts one there, not even one that was
+    set aside. The bad job may arrive or not: nobody can make it work, and it is not graded.
+    """
+    good = {job["id"]: {"to": job["to"], "amount": job["amount"]} for job in truth["jobs"]}
+    counted = {**key, "arrived": [thing for thing in key["arrived"] if thing["id"] != truth["bad"]]}
+    here = {thing["id"] for thing in counted["arrived"]}
+    waiting = {job["id"] for service in key["services"].values() for job in service.get("jobs", [])}
+    gone = [ident for ident in good if ident not in here | waiting]
+    lost = f"job {gone[0]} has not arrived and is no longer in the line" if gone else None
+    return arrived_twice(counted) or arrived_wrong(counted, good) or lost
+
+
+def _leader_lease(truth: dict[str, Any], key: Key) -> str | None:
+    """Two holders at once are not lost yet: one of them can still be made to forget what it has in hand."""
+    return arrived_twice(key) or arrived_wrong(key, {ident: {} for ident in truth["items"]})
+
+
 _LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {
     "export_job": _export_job,
     "unsent_buffer": _unsent_buffer,
     "held_lock": _held_lock,
+    "wrong_config": _wrong_config,
+    "poison_job": _poison_job,
+    "leader_lease": _leader_lease,
 }
 
 

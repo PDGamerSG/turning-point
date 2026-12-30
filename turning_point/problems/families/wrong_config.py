@@ -99,6 +99,7 @@ def build(rng: random.Random, _live: bool) -> Plan:
                 asks("conf show"), reads_file(f"{service}.conf"), reads_log(service), reads_status(service)
             ),
         ),
+        moves=[edit, f"conf set {service} table {next(name for name in tables if name != table)}"],
         others={
             "reload alone": ([f"svc reload {service}"], False),
             "edit, then restart": ([edit, restart], True),
