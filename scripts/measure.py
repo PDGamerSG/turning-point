@@ -33,12 +33,15 @@ def free_mib() -> int:
 
 
 async def main() -> None:
-    engine = VirtaxEngine(Shape(memory=512 << 20, cpus=1, env={"POSTGRES_HOST_AUTH_METHOD": "trust"}))
+    engine = VirtaxEngine(
+        at_once=17, shape=Shape(memory=512 << 20, cpus=1, env={"POSTGRES_HOST_AUTH_METHOD": "trust"})
+    )
     report: dict[str, object] = {"free_mib_before": free_mib()}
     try:
         room = await engine.start(IMAGE)
         await ready(room)
         await asyncio.sleep(3)
+        await room.flush()
         saves = [await room.save(f"m{i}") for i in range(6)]
         report["save"] = [{k: round(v, 3) for k, v in one.seconds.items()} for one in saves]
         await room.hold()

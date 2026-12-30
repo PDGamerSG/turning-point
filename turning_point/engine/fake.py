@@ -32,6 +32,8 @@ class FakeRoom:
             raise EngineError(f"{self.id} is not running")
         return self.engine.shell(self.state, command, user)
 
+    async def flush(self) -> None: ...
+
     async def save(self, label: str) -> Moment:
         if self.closed:
             raise EngineError(f"{self.id} is closed")
