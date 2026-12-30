@@ -1,5 +1,5 @@
 # What a search tree of live machines costs, how much noise is in it, and whose memory decides.
-# The parts run one after another, three jobs at a time. A push only measures the cost; ask for the others by hand.
+# The parts run one after another, at most three jobs at a time. A push only measures the cost; ask for the others by hand.
 name: depth
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: depth-${{ github.ref }}
+  group: depth-${{ inputs.part || 'cost' }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   cost:
@@ -21,6 +21,7 @@ jobs:
     name: cost, ${{ matrix.label }}
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - { label: default, worker: "" }
