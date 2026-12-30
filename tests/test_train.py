@@ -13,8 +13,8 @@ from tokenizers import Tokenizer, decoders, models, pre_tokenizers
 from transformers import PreTrainedTokenizerFast, Qwen2Config, Qwen2ForCausalLM
 
 from turning_point.agent import begin
-from turning_point.dataset import Count, Example
-from turning_point.train import Settings, _pace, _plan, _update, _with_lora, encode, train
+from turning_point.dataset import Count, Example, write_jsonl
+from turning_point.train import Settings, _pace, _plan, _update, _with_lora, encode, main, train
 
 TEMPLATE = (
     "{% for m in messages %}<|im_start|>{{ m.role }}\n{{ m.content }}<|im_end|>\n{% endfor %}"

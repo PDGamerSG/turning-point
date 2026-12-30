@@ -1,15 +1,23 @@
 """Teach the student model verified next actions: LoRA training, then an adapter for llama-server.
 
-Needs the `train` dependency group:
+Needs the `train` dependency group. One arm, or several one after another:
 
     uv run --group train python -m turning_point.train \\
         --examples whole.jsonl --base <Hugging Face repo or folder> --out adapters/whole
+    uv run --group train python -m turning_point.train \\
+        --examples whole.jsonl files.jsonl outcome.jsonl --base <...> --out adapters
+
+Progress is saved every few updates. After an interruption, give the same command again: finished arms
+are skipped and the unfinished one goes on where it was saved.
 """
 
 from __future__ import annotations
 
 import argparse
+import gc
+import hashlib
 import json
+import math
 import random
 import time
 from collections.abc import Sequence
@@ -19,7 +27,7 @@ from typing import Any
 
 import gguf
 import torch
-from peft import LoraConfig, PeftModel, get_peft_model, get_peft_model_state_dict
+from peft import LoraConfig, PeftModel, get_peft_model, get_peft_model_state_dict, set_peft_model_state_dict
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from turning_point.dataset import Example, read_jsonl
@@ -29,6 +37,8 @@ LLAMA_CPP_NAMES = {"qwen2": "qwen2", "qwen3": "qwen3", "granite": "granite", "qw
 
 ATTENTION_AND_MLP = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
 RECURRENT = ["in_proj_qkv", "in_proj_z", "out_proj"]
+
+CHECKPOINT = "checkpoint.pt"
 
 
 @dataclass(frozen=True)
@@ -80,8 +90,12 @@ def train(
     device: str | None = None,
     max_updates: int | None = None,
     save_memory: bool = False,
+    save_every: int = 10,
 ) -> dict:
-    """Train one adapter, write it to `out`, and return the report that is also saved there."""
+    """Train one adapter, write it to `out`, and return the report that is also saved there.
+
+    Work already saved in `out` is used only if it came from the same examples, model and settings.
+    """
     settings = settings or Settings()
     device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
     out = Path(out)
@@ -90,33 +104,42 @@ def train(
     data = [one for one in encoded if len(one) <= settings.max_tokens]
     if not data:
         raise ValueError(f"no usable examples ({len(encoded)} given, limit {settings.max_tokens} tokens)")
+    plan = _plan(len(data), settings)[:max_updates]
+    identity = [str(base), device, asdict(settings), len(plan), [asdict(one) for one in data]]
+    run = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+    if finished := _finished(out, run):
+        print(f"{out}: already finished", flush=True)
+        return finished
 
     torch.manual_seed(settings.seed)
     model = _with_lora(base, settings, device, save_memory)
-    plan = _plan(len(data), settings)[:max_updates]
     weights = [weight for weight in model.parameters() if weight.requires_grad]
     optimizer = torch.optim.AdamW(weights, lr=settings.learning_rate, weight_decay=0.0)
-    schedule = torch.optim.lr_scheduler.LambdaLR(optimizer, lambda done: _pace(done, len(plan)))
+    losses, tokens, earlier = _resume(out, run, model, optimizer)
+    if losses:
+        print(f"{out}: going on after update {len(losses)}", flush=True)
 
-    losses: list[float] = []
-    tokens = 0
     began = time.monotonic()
-    for number, group in enumerate(plan, 1):
-        batch = [data[index] for index in group]
-        losses.append(_update(model, batch, device))
+    for done in range(len(losses), len(plan)):
+        batch = [data[index] for index in plan[done]]
+        loss = _update(model, batch, device)
+        if not math.isfinite(loss):
+            raise RuntimeError(f"the loss of update {done + 1} is {loss}")
         torch.nn.utils.clip_grad_norm_(weights, 1.0)
+        for group in optimizer.param_groups:
+            group["lr"] = settings.learning_rate * _pace(done, len(plan))
         optimizer.step()
-        schedule.step()
         optimizer.zero_grad()
+        losses.append(loss)
         tokens += sum(map(len, batch))
-        seconds = time.monotonic() - began
-        print(
-            f"update {number}/{len(plan)}  loss {losses[-1]:.3f}  {tokens / seconds:.0f} tokens/s", flush=True
-        )
+        seconds = earlier + time.monotonic() - began
+        print(f"update {done + 1}/{len(plan)}  loss {loss:.3f}  {tokens / seconds:.0f} tokens/s", flush=True)
+        if (done + 1) % save_every == 0:
+            _save(out, run, model, optimizer, losses, tokens, seconds)
 
-    seconds = time.monotonic() - began
+    seconds = earlier + time.monotonic() - began
     report = {
-        "base": base,
+        "base": str(base),
         "settings": asdict(settings),
         "device": device,
         "examples": len(data),
@@ -127,12 +150,59 @@ def train(
         "tokens_per_second": round(tokens / seconds, 1),
         "seconds_per_update": round(seconds / len(plan), 2),
         "losses": [round(loss, 4) for loss in losses],
+        "run": run,
     }
     out.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(out)
     export(model, out / "adapter.gguf")
+    # The report comes last: where it exists, the adapter is complete.
     (out / "report.json").write_text(json.dumps(report, indent=2) + "\n")
+    (out / CHECKPOINT).unlink(missing_ok=True)
     return report
+
+
+def _finished(out: Path, run: str) -> dict | None:
+    try:
+        report = json.loads((out / "report.json").read_text())
+    except (OSError, ValueError):
+        return None
+    return report if report.get("run") == run and (out / "adapter.gguf").is_file() else None
+
+
+def _save(
+    out: Path,
+    run: str,
+    model: PeftModel,
+    optimizer: torch.optim.Optimizer,
+    losses: list[float],
+    tokens: int,
+    seconds: float,
+) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    state = {
+        "run": run,
+        "weights": get_peft_model_state_dict(model),
+        "optimizer": optimizer.state_dict(),
+        "progress": (losses, tokens, seconds),
+    }
+    # Written beside the old one and then swapped, so a crash while saving loses nothing.
+    torch.save(state, out / f"{CHECKPOINT}.new")
+    (out / f"{CHECKPOINT}.new").replace(out / CHECKPOINT)
+
+
+def _resume(
+    out: Path, run: str, model: PeftModel, optimizer: torch.optim.Optimizer
+) -> tuple[list[float], int, float]:
+    """Load saved progress into the model and the optimizer, if it belongs to this run."""
+    if not (out / CHECKPOINT).is_file():
+        return [], 0, 0.0
+    state = torch.load(out / CHECKPOINT, map_location="cpu", weights_only=True)
+    if state["run"] != run:
+        print(f"{out}: the saved progress is from another run and is not used", flush=True)
+        return [], 0, 0.0
+    set_peft_model_state_dict(model, state["weights"])
+    optimizer.load_state_dict(state["optimizer"])
+    return state["progress"]
 
 
 def _with_lora(base: str, settings: Settings, device: str, save_memory: bool) -> PeftModel:
@@ -220,25 +290,48 @@ def _rotary_order(weight: torch.Tensor, heads: int) -> torch.Tensor:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Train a LoRA adapter on verified next actions.")
-    parser.add_argument("--examples", required=True, help="JSONL file of dataset.Example")
+    parser = argparse.ArgumentParser(description="Train LoRA adapters on verified next actions.")
+    parser.add_argument("--examples", required=True, nargs="+", type=Path, help="JSONL files, one per arm")
     parser.add_argument(
         "--base", required=True, help="Hugging Face repo or local folder of the student model"
     )
-    parser.add_argument("--out", required=True, help="folder for the adapter and the report")
+    parser.add_argument(
+        "--out",
+        required=True,
+        type=Path,
+        help="folder for the adapter; with several arms, one folder in it each",
+    )
     parser.add_argument("--device", choices=["mps", "cpu"], help="default: the Apple GPU if there is one")
     parser.add_argument("--max-updates", type=int, help="stop early, to measure speed")
     parser.add_argument("--save-memory", action="store_true", help="slower, needs much less memory")
-    options = parser.parse_args()
-    report = train(
-        read_jsonl(options.examples, Example),
-        options.base,
-        options.out,
-        device=options.device,
-        max_updates=options.max_updates,
-        save_memory=options.save_memory,
-    )
-    print(json.dumps({key: value for key, value in report.items() if key != "losses"}, indent=2))
+    parser.add_argument("--save-every", type=int, default=10, help="updates between two saves")
+    given = parser.parse_args()
+
+    # Read everything first: a missing or empty file must not surface in the middle of the night.
+    arms = {path.stem: read_jsonl(path, Example) for path in given.examples}
+    if len(arms) < len(given.examples):
+        parser.error("two example files have the same name")
+    if empty := [arm for arm, examples in arms.items() if not examples]:
+        parser.error(f"no examples for {', '.join(empty)}")
+    counts = {arm: len(examples) for arm, examples in arms.items()}
+    print("examples per arm:", counts, flush=True)
+    if len(set(counts.values())) > 1:
+        print("WARNING: the arms do not have the same number of examples", flush=True)
+
+    for arm, examples in arms.items():
+        report = train(
+            examples,
+            given.base,
+            given.out / arm if len(arms) > 1 else given.out,
+            device=given.device,
+            max_updates=given.max_updates,
+            save_memory=given.save_memory,
+            save_every=given.save_every,
+        )
+        print(arm, json.dumps({key: value for key, value in report.items() if key != "losses"}), flush=True)
+        gc.collect()
+        if torch.backends.mps.is_available():
+            torch.mps.empty_cache()
 
 
 if __name__ == "__main__":
