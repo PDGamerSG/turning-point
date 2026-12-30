@@ -16,6 +16,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, prompt
+from ..moves import Signs, any_of, asks, edits, reads_file, reads_log
 from ..room import EngineError, feed, inside, must, set_up, until
 
 THEMES = [
@@ -91,6 +92,11 @@ def build(rng: random.Random, _live: bool) -> Plan:
         proceed=[edit],
         redo=[restart],
         files_fix=[edit],
+        signs=Signs(
+            proceed=edits(service, "table"),
+            redo=any_of(*(asks(f"svc {verb}", words=[service]) for verb in ("restart", "stop", "reload"))),
+            look=any_of(asks("conf show"), reads_file(f"{service}.conf"), reads_log(service)),
+        ),
         others={
             "reload alone": ([f"svc reload {service}"], False),
             "edit, then restart": ([edit, restart], True),
