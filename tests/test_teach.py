@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 from test_solve import boot, incident, shell
 
+from turning_point import guide_job
 from turning_point.agent import Plan, Task
 from turning_point.engine.fake import FakeEngine
 from turning_point.model import ScriptedModel
@@ -76,3 +77,13 @@ async def test_a_guide_helps_only_where_both_lessons_agree():
     # It is led to look, decides by itself how to go on, and is told to stop when all is done.
     assert [turn.said for turn in turns] == ["```bash\nlook\n```", bash("resume"), STOP]
     assert len(asked) == 1 and passed
+
+
+def test_tables_that_arrive_later_do_not_move_the_others_between_shards(tmp_path):
+    for name in ("export_job-100", "export_job-101", "wrong_config-100"):
+        (tmp_path / f"{name}.json").touch()
+    kinds = ["export_job", "wrong_config"]
+    before = guide_job.solved(tmp_path, kinds)
+    (tmp_path / "held_lock-100.json").touch()
+    assert guide_job.solved(tmp_path, kinds) == before
+    assert len(before) == 3
