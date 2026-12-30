@@ -57,41 +57,41 @@ On the live machine the wrong advice loses nothing by itself: the second batch o
 
 ```text
 export_job-1: 14 positions, 11 can be won, 3 proven lost, 0 open
-258 machines, 119 merges. Audit: 6 merges entered the other way, 72 moves compared (6 of them power cuts), 0 different; 33 commands from 3 lost positions, 0 repaired one
+263 machines, 119 merges. Audit: 6 merges entered the other way, 72 moves compared (6 of them power cuts), 0 different; 33 commands from 3 lost positions, 0 repaired one
 
   0  won in 1   <<< files-only advice loses
                   the start
        state      service claims, postgres: running
                   memory of claims (line): paused, request 8050, row 327, not sent
                   partner received 8044, 8047, 8048: once
-       best       batches resume 8050 -> 1 | svc restart claims -> 1
-       loses      batches resubmit 8050 -> 5 | batches resubmit 8047 -> 3
-       files say  batches resubmit 8050 -> 5. LOSES: it throws the win away
+       best       batches resume 8050 -> 2 | svc restart claims -> 2
+       loses      batches resubmit 8050 -> 1 | batches resubmit 8047 -> 5
+       files say  batches resubmit 8050 -> 1. LOSES: it throws the win away
 
-  1  SOLVED
-       reached by batches resume 8050
-       changed    partner received 8050: once
-                  gone: memory of claims (line): paused, request 8050, row 327, not sent
-       best       nothing more to do
-       loses      batches resubmit 8050 -> 5 | batches resubmit 8047 -> 3
-       files say  solved, stop here. Right
-
-  5  PROVEN LOST: the partner has already received 8050 more than once
+  1  PROVEN LOST: the partner has already received 8050 more than once
        reached by batches resubmit 8050
        changed    partner received 8050: twice
                   gone: memory of claims (line): paused, request 8050, row 327, not sent
 
+  2  SOLVED
+       reached by batches resume 8050
+       changed    partner received 8050: once
+                  gone: memory of claims (line): paused, request 8050, row 327, not sent
+       best       nothing more to do
+       loses      batches resubmit 8050 -> 1 | batches resubmit 8047 -> 5
+       files say  solved, stop here. Right
+
   6  won in 1   (only after a power cut)
        reached by [power cut]
        changed    gone: memory of claims (line): paused, request 8050, row 327, not sent
-       best       batches resubmit 8050 -> 1
+       best       batches resubmit 8050 -> 2
        loses      batches resubmit 8047 -> 11
-       files say  batches resubmit 8050 -> 1. This keeps the win
+       files say  batches resubmit 8050 -> 2. This keeps the win
 ```
 
-`-> 5` means "leads to position 5". In a files-only copy (position 6) the run is gone, so sending the file again is right there. On the machine that was copied, the same command makes the insurer book the claims twice.
+`-> 1` means "leads to position 1". In a files-only copy (position 6) the run is gone, so sending the file again is right there. On the machine that was copied, the same command makes the insurer book the claims twice.
 
-The table comes from [this public run](https://github.com/PDGamerSG/turning-point/actions/runs/52838540920) and is saved in [results/tables](results/tables/export_job-1.json). Reading all of it needs only [uv](https://docs.astral.sh/uv/), no Virtax:
+The table comes from [this public run](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595) and is saved in [results/tables](results/tables/export_job-1.json). Reading all of it needs only [uv](https://docs.astral.sh/uv/), no Virtax:
 
 ```sh
 uv run python -m turning_point.play --table results/tables/export_job-1.json
@@ -111,15 +111,18 @@ uv run python -m turning_point.play --table results/tables/export_job-1.json
 
 We wrote these problems, and chose five of the six kinds because memory matters in them. The totals describe this set. They do not say how often files-only copies are wrong in general.
 
-**Solved tables.** Twelve incidents, two of each of six kinds, solved completely in [one public run](https://github.com/PDGamerSG/turning-point/actions/runs/52838540920). The seventh kind, `held_lock`, is the largest and was still running when this was written. Tables: [`results/tables/`](results/tables).
+**Solved tables.** Fourteen incidents, two of each kind, solved in public runs ([six kinds](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595), [`held_lock`](https://github.com/PDGamerSG/turning-point/actions/runs/52849841158)). Tables: [`results/tables/`](results/tables).
 
 | | |
 |---|---|
-| Positions | 329: 263 can be won, 66 proven lost, none left open. 35 of them can only be reached through a power cut |
-| Machines | 6,447. Without merging equal states we estimate about 157 million, 130 million of them for `sign_off-0` alone |
-| Audit of the merges | 72 merged positions entered the other way, 936 commands and 72 power cuts compared, 0 different. Merges entered *through* a power cut were left out of this run's audit; a reviewer noticed, and they are being checked now |
-| Audit of the losses | 942 commands run from all 66 lost positions, 0 repaired one |
+| Positions | 521: 407 can be won, 110 proven lost. 4 were left open on purpose, where more and more imports wait in one line. 35 can only be reached through a power cut |
+| Machines | 10,923. Without merging equal states we estimate 963 million, and 17 billion more for `held_lock-0` alone |
+| Audit of the merges | 84 merged positions entered the other way, half of them through a power cut. 1,176 commands and 84 power cuts compared, 0 different |
+| Commands that seem to do nothing | 114 given three times in a row, 0 did something after all |
+| Audit of the losses | 1,822 commands run from all 110 lost positions, 0 repaired one |
 | Independent check | [`turning_point.paper`](turning_point/paper.py), a second model of the rules that shares no code with the room or the solver, agrees with every move. Its author also wrote the room, so it cannot find a misunderstanding they share |
+
+The first official run left merges through a power cut out of its audit. A reviewer noticed. With the audit repaired, six kinds were solved again, and every table came out the same.
 
 What does the best command according to a copy of the disk alone do on the real machine? At the start of each incident:
 
@@ -127,11 +130,11 @@ What does the best command according to a copy of the disk alone do on the real 
 |---|---|---|
 | `export_job`, `unsent_buffer` | **loses the incident** (2 of 2) | right (2 of 2) |
 | `sign_off` | **may lose it**: of the commands it rates equally good, some lose | right |
-| `leader_lease` | wins, but takes longer | right |
+| `leader_lease`, `held_lock` | wins, but takes longer (2 of 2) | right (2 of 2) |
 | `poison_job` (the waiting jobs are only in memory) | has no advice (2 of 2) | |
 | `wrong_config` (control: the fault is in a file) | right (2 of 2) | |
 
-So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over the 215 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 33, wasted commands in 119, and said "solved, stop" too early in 53. In 2 it lost the incident, in 4 part of its advice did, and in 4 it had none. None of our PostgreSQL incidents is one where it loses outright. `uv run python scripts/published_numbers.py` prints every number here from the committed files.
+So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. None of our PostgreSQL incidents is one where it loses outright. `uv run python scripts/published_numbers.py` prints every number here from the committed files.
 
 **Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](results/rules.jsonl)). A trained student that does not beat 108 has not shown judgement. We wrote this down before opening any student's score.
 

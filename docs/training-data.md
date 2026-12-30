@@ -18,13 +18,13 @@ Written on 31 December 2026, 03:27 Indian time. Still no adapter, and no exam re
 
 A second reviewer found that the audit left out merges entered through a power cut. The lessons of the files-only arm rest on exactly those. We repaired the audit. It does not change any table or lesson; it only checks more.
 
-**Are the practice tables right without it?** We went through all 948 power cuts in the 72 tables that were finished then. Each leads to the state that [`turning_point.paper`](../turning_point/paper.py) works out by itself, live work included. No position was open and no power-cut mark was out of date. The tables of `held_lock` were still being made and get the same check before training. What this cannot find is something that neither the state nor the paper model describes. For that, the new audit on real machines is run on the exam kinds' published tables.
+**Are the practice tables right without it?** We went through all 948 power cuts in the 72 tables that were finished then. Each leads to the state that [`turning_point.paper`](../turning_point/paper.py) works out by itself, live work included. No position was open and no power-cut mark was out of date. The tables of `held_lock` were still being made and get the same check before training. What this cannot find is something that neither the state nor the paper model describes. For that, the new audit on real machines is run on the exam kinds' published tables. (Done by 04:10: 42 merges through a power cut entered on real machines, over all seven kinds, 0 different.)
 
 **All practice tables, before training.** By 03:35 the last tables were finished. All 96, with 2,676 power cuts, agree with the paper model, and no mark was out of date. 48 positions of `held_lock`, two in each table, were left open on purpose: more and more imports wait in one line there. No lesson is made from a position that is open.
 
 ## The lessons, as training began
 
-Training of the two adapters for the exam began on 31 December 2026 at 03:55 Indian time, `whole` first, then `files`, on one Mac (M1 Max), with the settings in [`train.py`](../turning_point/train.py) and training seed 0. No exam result had been looked at.
+Training of the two adapters for the exam began on 31 December 2026 at 03:53 Indian time, `whole` first, then `files`, on one Mac (M1 Max), with the settings in [`train.py`](../turning_point/train.py) and training seed 0. No exam result had been looked at.
 
 Both arms have 1,628 lessons from the same conversations in the same order. 595 of them have another answer, all on `export_job`, `unsent_buffer` and `held_lock`. In `wrong_config`, the control, there is no difference. The files are in [results/lessons](../results/lessons).
 

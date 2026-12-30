@@ -27,8 +27,8 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 | Claim | Evidence |
 |---|---|
 | A whole copy ranks two rival commands as the machine that was never copied does, 120 of 120. A copy of the disk alone does so in 70 of 120, and in 0 of 40 where the work is alive | [labels](results/README.md), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045) |
-| Incidents are solved to the end: every state is won or proven lost | [tables](results/tables), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52838540920) |
-| Merging equal states is right as far as we looked: 0 differences, power cuts included | [stricter audit](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595) |
+| Incidents are solved to the end: of 521 states 407 are won and 110 proven lost. 4 were left open on purpose | [tables](results/tables), runs [1](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595) and [2](https://github.com/PDGamerSG/turning-point/actions/runs/52849841158) |
+| Merging equal states is right as far as we looked: 0 differences, power cuts included | the audits in the same two runs, and [the same moves worked out on paper](turning_point/paper.py) |
 | A runbook can be checked against a running machine that is only captured, with copies that reach nobody | [`prove_check.py`](scripts/prove_check.py), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52838754523) |
 | 96 incidents cost 75,132 machines and 13.4 hours of free runner time | [cost](docs/cost.md) |
 
