@@ -114,6 +114,7 @@ def build(rng: random.Random, live: bool) -> Plan:
             ),
             late=True,
         ),
+        moves=[end, f"db end {importer}", f"db end {shop}", again],
         others={
             "restart the price service": ([f"svc restart {pricing}"], False),
             "stop the import, then redo": ([f"svc restart {importer}", end, again], True),
@@ -121,6 +122,7 @@ def build(rng: random.Random, live: bool) -> Plan:
             "restart postgres, then redo": (["svc restart postgres", again], not live),
         },
         arm={
+            "shop": shop,
             "importer": importer,
             "ports": [shop_port, import_port, pricing_port],
             "done": orders[:cut],

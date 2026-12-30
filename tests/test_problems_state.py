@@ -10,7 +10,7 @@ from test_problems_in_docker import IMAGE, have_image
 from turning_point.engine.docker import DockerEngine
 from turning_point.problems import actions, arm, beyond_repair, grade, make, moves, settle, state_key
 
-SOLVED = ("export_job", "unsent_buffer")
+SOLVED = ("export_job", "unsent_buffer", "held_lock")
 
 
 def key_with(arrived: list[dict]) -> dict:
@@ -54,6 +54,27 @@ def test_a_gap_in_the_records_is_lost_unless_the_forwarder_still_holds_it():
     assert beyond_repair(problem, holey) is None
 
 
+def test_held_lock_is_lost_by_prices_and_by_stock_that_never_arrived():
+    problem = make("held_lock", 0)
+    truth = problem.spec["truth"]
+    items = [{"sku": s, "price": truth["prices"][s], "stock": n} for s, n in truth["stock"].items()]
+    ordered = truth["probe"]["sku"]
+
+    def key(items: list[dict], **order) -> dict:
+        orders = [
+            {"id": 1, "sku": ordered, "qty": 2, "state": "done", "price": truth["prices"][ordered]} | order
+        ]
+        return {"services": {}, "arrived": [], "rows": {"items": items, "orders": orders}}
+
+    assert beyond_repair(problem, key(items)) is None
+    assert beyond_repair(problem, key([item | {"stock": item["stock"] - 5} for item in items])) is None
+    more = [item | {"stock": item["stock"] + 2 * (item["sku"] == ordered)} for item in items]
+    assert beyond_repair(problem, key(more, state="new", price=None)) is None
+    assert "in stock" in beyond_repair(problem, key(more))
+    assert "wrong price" in beyond_repair(problem, key(items, price=1))
+    assert "saved" in beyond_repair(problem, key([item | {"price": 1} for item in items]))
+
+
 def same_state(family: str, seed: int) -> list[list[str]]:
     """Different commands that really lead to the same state."""
     problem = make(family, seed)
@@ -73,6 +94,20 @@ def same_state(family: str, seed: int) -> list[list[str]]:
                 ["svc stop postgres", *ways["continue"], "svc start postgres"],
             ]
         return [ways["redo"], [*ways["continue"], f"svc restart {relay}", *ways["redo"]]]
+    if family == "held_lock":
+        end, again = ways["redo"]
+        shop = problem.spec["arm"]["shop"]
+        if seed == 1:
+            return [
+                [end],
+                ["svc restart postgres"],
+                [f"db end {problem.spec['arm']['importer']}", f"svc restart {shop}", end],
+            ]
+        return [
+            [end, again],
+            [again, end],
+            [f"svc stop {shop}", again, "svc restart postgres", f"svc start {shop}"],
+        ]
     raise KeyError(family)
 
 

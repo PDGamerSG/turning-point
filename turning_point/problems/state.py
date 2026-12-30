@@ -91,9 +91,30 @@ def _unsent_buffer(truth: dict[str, Any], key: Key) -> str | None:
     return arrived_twice(key) or arrived_wrong(key, right) or gap
 
 
+def _held_lock(truth: dict[str, Any], key: Key) -> str | None:
+    """No command sets a price: the price service only saves or drops the change it already has open.
+
+    A finished order keeps its price. Stock only goes down through accepted orders, so more than those can
+    still take is more for good.
+    """
+    prices, orders = truth["prices"], key["rows"]["orders"]
+    for item in key["rows"]["items"]:
+        if item["price"] != prices[item["sku"]]:
+            return f"the wrong price of {item['sku']} has been saved"
+    for order in orders:
+        if order["state"] == "done" and order["price"] != prices[order["sku"]]:
+            return f"order {order['id']} went through at a wrong price"
+    for item in key["rows"]["items"]:
+        to_come = sum(one["qty"] for one in orders if one["sku"] == item["sku"] and one["state"] != "done")
+        if item["stock"] - to_come > truth["stock"][item["sku"]]:
+            return f"more of {item['sku']} is in stock than ever arrived"
+    return None
+
+
 _LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {
     "export_job": _export_job,
     "unsent_buffer": _unsent_buffer,
+    "held_lock": _held_lock,
 }
 
 
