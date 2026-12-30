@@ -142,7 +142,7 @@ def _with_lora(base: str, settings: Settings, device: str, save_memory: bool) ->
         raise ValueError(f"cannot export a {model.config.model_type} adapter to llama.cpp")
     model.config.use_cache = False
     if save_memory:
-        model.gradient_checkpointing_enable()
+        model.activation_checkpointing_enable()
         model.enable_input_require_grads()
     lora = LoraConfig(
         r=settings.rank,
