@@ -20,3 +20,29 @@ def test_short_output_is_whole():
     tail.add(b"abcdefgh")
     tail.add(b"ijklm")
     assert tail.text() == "abcdefghijklm"
+
+
+async def test_a_full_worker_is_waited_for_and_other_refusals_are_not(monkeypatch):
+    from turning_point.engine import EngineError
+    from turning_point.engine import virtax as engine
+
+    async def no_sleep(seconds):
+        return None
+
+    monkeypatch.setattr(engine.asyncio, "sleep", no_sleep)
+    calls = []
+
+    def start(kind):
+        async def call():
+            calls.append(kind)
+            if len(calls) < 3:
+                raise kind(None, "refused")
+            return "started"
+
+        return call
+
+    assert await engine.with_room(start(virtax.Exhausted)) == "started"
+    calls.clear()
+    with pytest.raises(EngineError):
+        await engine.with_room(start(virtax.Conflict))
+    assert len(calls) == 1

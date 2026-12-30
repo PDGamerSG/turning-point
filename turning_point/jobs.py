@@ -20,6 +20,10 @@ EXAM_SEEDS = 10_000
 """Problems with this seed or a higher one are for the exam only. Practice may never see them."""
 
 
+CONTEXT = 8192
+"""Tokens one conversation may have. The server reserves memory for all of it, for every parallel answer."""
+
+
 class Notes:
     """Lines are written as soon as they are known, so a stopped job keeps what it has."""
 
@@ -68,7 +72,7 @@ Job = tuple[Engine, Model, list[tuple[Task, str, int]], Notes, Callable[[], bool
 async def job(given: argparse.Namespace) -> AsyncIterator[Job]:
     """Engine, model, this job's (task, family, seed) list, notes, and "is it too late to start another?"."""
     from . import problems
-    from .engine.virtax import VirtaxEngine
+    from .engine.virtax import Shape, VirtaxEngine
     from .tasks import task
 
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
@@ -79,9 +83,12 @@ async def job(given: argparse.Namespace) -> AsyncIterator[Job]:
     tasks = [(task(problems.make(family, seed), given.image), family, seed) for family, seed in pairs]
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     end = time.monotonic() + 60 * given.minutes
-    engine = VirtaxEngine(at_once=given.rooms, credentials=login)
+    # A practice room uses about 64 MiB. The model needs the rest of a 16 GB runner.
+    engine = VirtaxEngine(Shape(memory=384 << 20), at_once=given.rooms, credentials=login)
     try:
-        async with serve(given.model, adapter=given.adapter, parallel=given.parallel) as model:
+        async with serve(
+            given.model, adapter=given.adapter, parallel=given.parallel, context=CONTEXT
+        ) as model:
             yield engine, model, tasks, Notes(given.out), lambda: time.monotonic() > end
     finally:
         await engine.close()

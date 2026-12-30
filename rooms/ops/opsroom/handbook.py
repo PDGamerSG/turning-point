@@ -22,6 +22,7 @@ ROLE = """The role
 
 LOCKERS = ("till", "importer", "pricing")
 SESSIONS = """Database sessions
+  psql -c "..."         you can read every table
   db sessions           who is connected, and who waits for whom
   db end PID            end one session; what it had not committed is undone
 """
