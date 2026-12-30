@@ -144,10 +144,10 @@ def main() -> None:
         "machines",
         "unmerged",
     )
-    print("  {:18}{:7}{:>10}{:>6}{:>6}{:>6}{:>6}{:>10}{:>10}{:>14}".format(*head))
+    print("  {:18}{:7}{:>10}{:>6}{:>6}{:>6}{:>6}{:>10}{:>10}{:>16}".format(*head))
     for row in found["tables"]:
         cells = [row[key] for key in list(row)[:10]]
-        print("  {:18}{:7}{:>10}{:>6}{:>6}{:>6}{:>6}{:>10}{:>10}{:>14,}".format(*cells))
+        print("  {:18}{:7}{:>10}{:>6}{:>6}{:>6}{:>6}{:>10}{:>10,}{:>16,}".format(*cells))
     print(f"  machines used: {found['machines']:,}; without merging: {found['without_merging']:,}")
     print("  audit:", ", ".join(f"{name} {count}" for name, count in sorted(found["audit"].items())))
     print("  advice of files-only copies:", ", ".join(f"{k} {v}" for k, v in found["advice"].items()))
@@ -155,6 +155,10 @@ def main() -> None:
     for name, row in made["advice"].items():
         parts = (", ".join(f"{what} {count}" for what, count in row[part].items()) for part in row)
         print("  {:28}at the start: {:24}everywhere: {}".format(name, *parts))
+    print("\nwhat the practice incidents cost (results/cost.jsonl)")
+    costs = [json.loads(row) for row in (RESULTS / "cost.jsonl").read_text().splitlines()]
+    machines, hours = sum(row["machines"] for row in costs), sum(row["seconds"] for row in costs) / 3600
+    print(f"  {len(costs)} incidents, {machines:,} machines, {hours:.1f} hours of runner time")
     print("\nrules without thinking, on the exam's problems (results/rules.jsonl)")
     passed: Counter[str] = Counter()
     for row in map(json.loads, (RESULTS / "rules.jsonl").read_text().splitlines()):

@@ -1,6 +1,6 @@
 # For judges
 
-**In one sentence:** Turning Point solves a live incident completely, every command from every state in whole Virtax copies, and shows where a rehearsal without the memory recommends the command that loses.
+**In one sentence:** Turning Point maps a live incident completely, every listed command from every state in whole Virtax copies, and shows where a rehearsal without the memory recommends the command that loses. It never acts on the original machine.
 
 ## Two minutes, nothing to install
 
@@ -14,11 +14,13 @@
 git clone https://github.com/PDGamerSG/turning-point && cd turning-point
 uv run python -m turning_point.play --table results/tables/export_job-1.json    # the whole map of that incident
 uv run python -m turning_point.paper results/tables                             # a second model checks every move
-uv run python scripts/published_numbers.py                                      # every number of the README
+uv run python scripts/published_numbers.py                                      # the README's result tables, and the cost
 uv run pytest -q                                                                # no Virtax needed
 ```
 
-These need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** does the same for four incidents in stock PostgreSQL.
+The tests should end with about 250 passed and 87 skipped: 85 of the skipped ones need Docker and the practice room's image, one needs Virtax's client, and one the training packages.
+
+These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** does the same for four incidents in stock PostgreSQL.
 
 Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
 

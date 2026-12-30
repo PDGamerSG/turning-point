@@ -31,9 +31,10 @@ button, select { font: inherit; color: inherit; }
 .way { margin: 14px 0 12px; min-height: 2.4em; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
 .way button { background: none; border: 0; border-bottom: 1px solid var(--ink); padding: 2px 0; cursor: pointer; }
 
-.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: stretch; }
-.machine { display: grid; grid-template-rows: auto auto 1fr; gap: 8px; min-width: 0; }
-.verdict { padding: 10px 12px; border-radius: 4px; background: var(--plate); border: 1px solid var(--edge); min-height: 5.2em; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 18px; align-items: stretch; }
+/* The verdicts stay in sight while somebody reads the states or goes through the commands. */
+.verdicts { position: sticky; top: 0; z-index: 1; background: var(--ground); padding: 8px 0; }
+.verdict { padding: 10px 12px; border-radius: 4px; background: var(--plate); border: 1px solid var(--edge); min-height: 4.6em; }
 .verdict b { display: block; font-size: 1.15rem; font-weight: 600; }
 .verdict.won { background: var(--won); border-color: var(--won); color: #fff; }
 .verdict.lost { background: var(--lost); border-color: var(--lost); color: #fff; }
@@ -48,6 +49,9 @@ button, select { font: inherit; color: inherit; }
 .slab.memory h3 { color: var(--memory); }
 .slab.memory.empty { background: repeating-linear-gradient(135deg, var(--plate) 0 9px, #e4ebee 9px 18px); }
 .none { color: var(--quiet); }
+.why { margin: 4px 0 12px; padding: 10px 12px; background: var(--memory-pale); border-left: 5px solid var(--memory); max-width: none; }
+.why:empty { display: none; }
+.pair .slabs { margin-bottom: 0; }
 
 .commands { margin-top: 26px; }
 .commands header { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
@@ -60,7 +64,8 @@ button, select { font: inherit; color: inherit; }
 .mark { font-size: .95rem; }
 .mark.won { color: var(--won); font-weight: 600; }
 .mark.lost { color: var(--lost); font-weight: 600; }
-.heads { display: grid; grid-template-columns: minmax(0, 1fr) 11em 11em; gap: 12px; padding: 0 8px 4px; color: var(--quiet); }
+.heads[hidden] { display: none; }
+.heads:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 11em 11em; gap: 12px; padding: 0 8px 4px; color: var(--quiet); }
 footer { margin-top: 34px; color: var(--quiet); }
 footer p + p { margin-top: 8px; }
 footer a { color: inherit; }
@@ -68,14 +73,17 @@ footer a { color: inherit; }
   :root { font-size: 16px; }
   body { padding: 18px 12px 40px; }
   h1 { font-size: 1.65rem; }
-  .pair { gap: 8px; }
+  .pair { gap: 6px 8px; }
   .slab, .verdict { padding: 8px; }
   .pair .slab li, .pair .verdict span { font-size: .87rem; line-height: 1.35; }
-  .pair h2 { font-size: 1rem; min-height: 2.9em; }
-  .verdict { min-height: 8em; }
-  .heads { display: none; }
+  .pair h2 { font-size: 1rem; }
+  .verdict { min-height: 6.4em; }
+  .verdict b { font-size: 1rem; }
+  .pair .verdict span { font-size: .82rem; line-height: 1.25; display: block; }
+  .heads:not([hidden]) { display: none; }
   .commands li button { grid-template-columns: 1fr 1fr; gap: 2px 8px; }
-  .commands .run { grid-column: 1 / -1; }
+  .commands li button > :first-child { grid-column: 1 / -1; }
+  .mark::before { content: attr(data-side) ": "; color: var(--quiet); font-weight: 400; }
 }
 </style>
 
@@ -94,19 +102,25 @@ footer a { color: inherit; }
 <p class="note" id="note"></p>
 <div class="way" id="way"></div>
 
-<main class="pair" aria-live="polite">
-  <section class="machine" id="live"><h2>Whole copy: memory and disk</h2><div class="verdict"></div><div class="slabs"></div></section>
-  <section class="machine" id="disk"><h2>Copy of the disk alone</h2><div class="verdict"></div><div class="slabs"></div></section>
-</main>
+<main>
+<div class="pair verdicts" aria-live="polite">
+  <h2>Whole copy</h2><h2>Disk alone</h2>
+  <div class="verdict" id="live-verdict"></div><div class="verdict" id="disk-verdict"></div>
+</div>
+<p class="why" id="why" aria-live="polite"></p>
+<div class="pair">
+  <div class="slabs" id="live"></div><div class="slabs" id="disk"></div>
+</div>
 
 <section class="commands">
   <header>
     <h2>Or choose a command yourself</h2>
     <label><input type="checkbox" id="all"> Show where each one leads</label>
   </header>
-  <div class="heads"><span></span><span>Whole copy</span><span>Disk alone</span></div>
+  <div class="heads" id="heads"><span></span><span>Whole copy</span><span>Disk alone</span></div>
   <ul id="commands"></ul>
 </section>
+</main>
 
 <footer>
   <p id="source"></p>
@@ -140,22 +154,27 @@ function verdict(at) {
   return ["", "Not solved yet", here.wins === 1 ? "One right command would solve it." : `${here.wins} right commands would solve it.`];
 }
 
-function mark(from, move) {
-  const to = table.positions[from].after[move];
-  if (to === undefined) return make("span", table.positions[from].lost ? "already lost" : "not tried", "mark");
-  if (to === from) return make("span", "changes nothing", "mark");
-  const [name, word] = verdict(to);
-  return make("span", name ? word.toLowerCase() : table.positions[to].wins ? `${table.positions[to].wins} more needed` : "not followed", "mark " + name);
+function mark(side, from, move) {
+  const to = table.positions[from].after[move], one = make("span", "", "mark");
+  one.dataset.side = side;
+  if (to === undefined) one.textContent = table.positions[from].lost ? "already lost" : "not tried";
+  else if (to === from) one.textContent = "changes nothing";
+  else {
+    const [name, word] = verdict(to), left = table.positions[to].wins;
+    one.textContent = name ? word.toLowerCase() : left ? `${left} more needed` : "not followed";
+    if (name) one.classList.add(name);
+  }
+  return one;
 }
 
 function machine(side) {
   const at = walk(start(side), steps), before = steps.length ? walk(start(side), steps.slice(0, -1)) : at;
-  const [name, word, why] = verdict(at), box = $(side), says = box.querySelector(".verdict");
+  const [name, word, why] = verdict(at), says = $(side + "-verdict");
   says.className = "verdict " + name;
   says.replaceChildren(make("b", word), make("span", why));
   const shows = table.positions[at].shows, old = table.positions[before].shows;
   const known = table.positions[0].shows.memory || shows.memory;
-  box.querySelector(".slabs").replaceChildren(...PLACES.filter(([place]) => shows[place] || (place === "memory" && known)).map(([place, title]) => {
+  $(side).replaceChildren(...PLACES.filter(([place]) => shows[place] || (place === "memory" && known)).map(([place, title]) => {
     const slab = make("div", undefined, "slab " + place), list = make("ul");
     slab.append(make("h3", title), list);
     for (const line of shows[place] || []) list.append(make("li", line, before !== at && !(old[place] || []).includes(line) ? "new" : ""));
@@ -168,13 +187,16 @@ function machine(side) {
 function draw() {
   $("story").textContent = table.story;
   const live = machine("live"), disk = machine("disk");
+  const astray = table.why && !table.positions[live].passes && table.disk.way.every((move, number) => steps[number] === move);
+  $("why").textContent = astray && (steps.length || !table.disk.way.length) ? table.why : "";
   const over = at => !Object.keys(table.positions[at].after).length;
   $("way").replaceChildren(make("span", steps.length ? "Given to both: " + steps.map(one => table.moves[one].say).join(", then ") : "Nothing has been given yet."));
   if (steps.length) {
     const back = make("button", "Take the last one back"), again = make("button", "Start again");
     back.type = again.type = "button";
-    back.onclick = () => { steps.pop(); $("note").textContent = ""; draw(); };
-    again.onclick = () => { steps = []; $("note").textContent = ""; draw(); };
+    back.id = "back";
+    back.onclick = () => { steps.pop(); $("note").textContent = ""; draw(); ($("back") || $("byDisk")).focus({preventScroll: true}); };
+    again.onclick = () => { steps = []; $("note").textContent = ""; draw(); ($("byDisk").disabled ? $("byLive") : $("byDisk")).focus(); };
     $("way").append(back, again);
   }
   $("commands").replaceChildren(...table.moves.map((move, number) => {
@@ -182,11 +204,19 @@ function draw() {
     button.type = "button";
     button.title = move.run;
     button.disabled = over(live) && over(disk);
-    button.append(make("span", move.say, move.say === move.run ? "run" : ""), $("all").checked ? mark(live, number) : make("span"), $("all").checked ? mark(disk, number) : make("span"));
-    button.onclick = () => { steps.push(number); $("note").textContent = ""; draw(); };
+    button.append(make("span", move.say, move.say === move.run ? "run" : ""), ...($("all").checked ? [mark("Whole copy", live, number), mark("Disk alone", disk, number)] : []));
+    button.onclick = () => {
+      steps.push(number);
+      $("note").textContent = "";
+      draw();
+      // The list was drawn again: stay on the same command, or go where one can take it back.
+      const same = $("commands").children[number].firstChild;
+      (same.disabled ? $("back") : same).focus({preventScroll: !same.disabled});
+    };
     row.append(button);
     return row;
   }));
+  $("heads").hidden = !$("all").checked;
   $("byDisk").disabled = !table.disk.way.length;
   $("byLive").disabled = !table.live.length;
   $("source").textContent = `${table.name}: ${table.positions.length} positions, found with ${table.machines.toLocaleString("en")} real machines on Virtax. This page only shows what is in the results folder of the repository.`;

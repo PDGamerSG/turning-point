@@ -1,6 +1,10 @@
 # Turning Point
 
-Turning Point solves a live incident completely. It starts from a real machine with a fault that exists partly in memory, such as a payout that stopped halfway. It tries every command of the runbook in its own whole [Virtax](https://virtax.dev) copy, treats copies that reached the same state as one position, grades each position in a throwaway copy, and then works backwards. Every position ends up as won in N commands, proven lost, or open. A files-only copy is one more move in the same table: the power is cut. So the table also shows where the command that looks best in plain copies of the disk loses on the real machine. We use the tables to teach a small open model, and to measure what it learns when the copies forget the memory.
+Turning Point maps a live incident completely, **in copies**. It never acts on the original machine and repairs nothing by itself: it tells you which commands of your runbook solve the incident, which change nothing, and after which ones no listed command helps any more.
+
+It starts from a real machine with a fault that exists partly in memory, such as a payout that stopped halfway. Every listed command is tried in its own whole [Virtax](https://virtax.dev) copy. Copies that reached the same state are treated as one position, each position is graded in a throwaway copy, and then the map is worked out backwards: won in N commands, lost, or left open. A copy of the disk alone is one more move in the same map, a power cut. So the map also shows where the command that looks best in copies of the disk loses on the real machine.
+
+**What has a result, and what has not.** The maps and their audits are done. We are also training a small open model twice, once on lessons from whole copies and once on lessons from copies of the disk. **That part has no result yet.**
 
 ## The idea in one incident
 
@@ -134,7 +138,7 @@ What does the best command according to a copy of the disk alone do on the real 
 | `poison_job` (the waiting jobs are only in memory) | has no advice (2 of 2) | |
 | `wrong_config` (control: the fault is in a file) | right (2 of 2) | |
 
-So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. None of our PostgreSQL incidents is one where it loses outright. `uv run python scripts/published_numbers.py` prints every number here from the committed files.
+So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. None of our PostgreSQL incidents is one where it loses outright. `uv run python scripts/published_numbers.py` prints every number in these tables from the committed files.
 
 **Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](results/rules.jsonl)). A trained student that does not beat 108 has not shown judgement. We wrote this down before opening any student's score.
 
