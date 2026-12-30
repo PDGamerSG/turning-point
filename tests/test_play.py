@@ -79,6 +79,12 @@ def test_rows_of_the_database_are_facts_too():
     assert play.grouped(play.facts(state)) == ["items: tea: price 5", "work: none"]
 
 
+def test_numbers_in_a_row_are_written_as_one():
+    assert play.spans(["7", "8", "9", "12", "13"]) == ["7-9", "12", "13"]
+    assert play.spans(["tea", "8"]) == ["tea", "8"]
+    assert play.plain([{"id": 1, "value": 5}, {"id": 2, "value": 5}, {"id": 3, "value": 5}]) == "1-3"
+
+
 def test_the_way_to_a_position_uses_a_power_cut_only_where_it_must():
     table = small()
     assert play.way(table, 0) == []

@@ -57,8 +57,20 @@ def plain(thing: Any) -> str:
             if value is not None
         )
     if isinstance(thing, list):
-        return "; ".join(plain(one) for one in thing)
+        words = [plain(one) for one in thing]
+        return ", ".join(spans(words)) if all(map(str.isdigit, words)) else "; ".join(words)
     return str(thing)
+
+
+def spans(names: Sequence[str]) -> list[str]:
+    """Three or more numbers in a row as one: 7, 8, 9, 12 becomes 7-9, 12."""
+    runs: list[list[str]] = []
+    for name in names:
+        if runs and name.isdigit() and runs[-1][-1].isdigit() and int(name) == int(runs[-1][-1]) + 1:
+            runs[-1].append(name)
+        else:
+            runs.append([name])
+    return [part for run in runs for part in ([f"{run[0]}-{run[-1]}"] if len(run) > 2 else run)]
 
 
 def times(count: int) -> str:
@@ -92,7 +104,7 @@ def grouped(found: Facts) -> list[str]:
     names: dict[tuple[str, str], list[str]] = {}
     for (kind, name), value in found.items():
         names.setdefault((kind, value), []).append(name)
-    return [f"{kind} {', '.join(some)}: {value}".strip() for (kind, value), some in names.items()]
+    return [f"{kind} {', '.join(spans(some))}: {value}".strip() for (kind, value), some in names.items()]
 
 
 def changes(before: State, after: State) -> list[str]:
@@ -574,7 +586,10 @@ async def main() -> int:
     needs_machine = table is None or given.at is not None
     if needs_machine and not given.image:
         ask.error("no room image: give --image or set ROOM_IMAGE (scripts/room-image.sh does)")
-    broken = incident(problems.make(family, seed), given.image or "")
+    try:
+        broken = incident(problems.make(family, seed), given.image or "")
+    except NotImplementedError as error:
+        ask.error(str(error))
     engine = engine_for(given) if needs_machine else None
     try:
         return await play(given, engine, broken, table)
