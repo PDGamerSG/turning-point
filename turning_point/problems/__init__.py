@@ -18,10 +18,10 @@ from turning_point.engine import Room
 
 from . import room as _room
 from .base import FINISH, Family, Grade, Kind, Plan, Problem
-from .families import export_job, held_lock, leader_lease, unsent_buffer, wrong_config
+from .families import export_job, held_lock, leader_lease, poison_job, unsent_buffer, wrong_config
 from .room import wait_ready
 
-_MODULES = (export_job, unsent_buffer, held_lock, wrong_config, leader_lease)
+_MODULES = (export_job, unsent_buffer, held_lock, wrong_config, poison_job, leader_lease)
 _ALL: dict[str, Family] = {module.FAMILY.name: module.FAMILY for module in _MODULES}
 FAMILIES: dict[str, str] = {name: "exam" if one.exam_only else "practice" for name, one in _ALL.items()}
 """`practice` families appear in practice and in the exam. `exam` families appear only in the exam."""
