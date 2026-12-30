@@ -196,6 +196,31 @@ def shortest(table: Table) -> list[str]:
     return way
 
 
+def rehearsal(table: Table, names: Mapping[str, str]) -> list[str]:
+    """What somebody would have learned who tried the commands on a copy of the disk alone."""
+    start = table.positions[0]
+    if start.after_cut is None or not start.wins_in:
+        return []
+    if table.positions[start.after_cut].passes:
+        return ["A rehearsal on a copy of the disk alone would show nothing wrong."]
+    best, told = table.best(0), table.believed(0) or []
+    lines = []
+    for move in told:
+        if move in best:
+            continue
+        there = table.positions[start.after[move]]
+        said = f"A rehearsal on a copy of the disk alone would recommend: {names.get(move, move)}."
+        if there.proven_lost:
+            lines.append(f"{said} DANGER.")
+        elif there.wins_in is not None:
+            lines.append(f"{said} Here it solves nothing: {there.wins_in} more needed after it.")
+            traps = [one for one in best if table.positions[there.after.get(one, 0)].proven_lost]
+            lines += [
+                f"  A trap: after it, {names.get(one, one)} cannot be undone any more." for one in traps
+            ]
+    return lines
+
+
 def report(table: Table, names: Mapping[str, str] | None = None) -> str:
     called = (names or {}).get
     rows = [(called(move, move), word, why) for move, word, why in verdicts(table)]
@@ -211,16 +236,7 @@ def report(table: Table, names: Mapping[str, str] | None = None) -> str:
         lines += ["", "No sequence of these commands solves it."]
     else:
         lines += ["", "No way out was found, and not everything could be tried."]
-    if start.after_cut is not None and start.wins_in:
-        told = table.positions[start.after_cut]
-        believed = [called(move, move) for move in table.believed(0) or []]
-        danger = {move for move, word, _ in rows if word == "DANGER"}
-        if told.passes:
-            lines.append("A rehearsal on a copy of the disk alone would show nothing wrong.")
-        elif bad := [move for move in believed if move in danger]:
-            lines.append(
-                f"A rehearsal on a copy of the disk alone would recommend: {', '.join(bad)}. DANGER."
-            )
+    lines += rehearsal(table, dict(names or {}))
     return "\n".join(lines)
 
 

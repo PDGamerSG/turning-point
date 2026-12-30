@@ -5,7 +5,7 @@ import pytest
 from turning_point.check import incident, read, report, shortest, verdicts
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
-from turning_point.solve import Solver
+from turning_point.solve import Position, Solver, Table, work_backwards
 
 FILE = """
 name = "payout"
@@ -141,3 +141,17 @@ async def test_an_incident_that_heals_by_itself_is_not_called_lost():
         FakeEngine(start, healing), incident(read(HEALING + "wait_seconds = 15\n"))
     ).solve()
     assert patient.positions[0].wins_in == 2 and shortest(patient) == ["sleep 15", "sleep 15"]
+
+
+def test_a_trap_is_told_as_a_trap():
+    """Advice that loses nothing by itself, but turns the right command into the one that does."""
+    places = [Position(n, {"at": n}, 0) for n in range(5)]
+    start, solved, line, lost, cut = places
+    solved.passes, lost.lost_because = True, "booked twice"
+    start.after, start.after_cut = {"end console": 1, "run again": 2}, 4
+    line.after = {"end console": 3, "restart": 1}
+    cut.after = {"run again": 1}
+    work_backwards(places)
+    text = report(Table("batch", ["end console", "run again", "restart"], places))
+    assert "would recommend: run again. Here it solves nothing: 1 more needed" in text
+    assert "A trap: after it, end console cannot be undone any more." in text

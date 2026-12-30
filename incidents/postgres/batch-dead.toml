@@ -13,11 +13,11 @@ state = "/incident/batch/state.sh"
 passes = "/incident/batch/solved.sh"
 
 moves = [
-    "psql books -c \"select pg_cancel_backend(pid) from pg_stat_activity where application_name = 'batch'\"",
-    "psql books -c \"select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'batch'\"",
-    "psql books -c \"select pg_cancel_backend(pid) from pg_stat_activity where application_name = 'console'\"",
-    "psql books -c \"select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'console'\"",
-    "/usr/lib/postgresql/17/bin/pg_ctl restart -D /var/lib/postgresql/data -m fast -l /tmp/restart.log",
-    "/srv/batch/run.sh 417",
-    "sleep 5",
+    { say = "cancel the batch", run = "psql books -c \"select pg_cancel_backend(pid) from pg_stat_activity where application_name = 'batch'\"" },
+    { say = "end the batch", run = "psql books -c \"select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'batch'\"" },
+    { say = "cancel what the console is doing", run = "psql books -c \"select pg_cancel_backend(pid) from pg_stat_activity where application_name = 'console'\"" },
+    { say = "end the console", run = "psql books -c \"select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'console'\"" },
+    { say = "restart PostgreSQL", run = "/usr/lib/postgresql/17/bin/pg_ctl restart -D /var/lib/postgresql/data -m fast -l /tmp/restart.log" },
+    { say = "run the file again", run = "/srv/batch/run.sh 417" },
+    { say = "wait", run = "sleep 5" },
 ]

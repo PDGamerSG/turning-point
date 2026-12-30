@@ -1,7 +1,7 @@
 """Every number the README uses, worked out again from the files in results/.
 
-python scripts/numbers.py            # prints them
-python scripts/numbers.py --json     # the same, for programs
+python scripts/published_numbers.py            # prints them
+python scripts/published_numbers.py --json     # the same, for programs
 """
 
 from __future__ import annotations

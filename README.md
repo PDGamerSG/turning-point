@@ -27,6 +27,16 @@ Shortest way out: end laptop
 
 [Solved on real Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52840147037) from [one small file](incidents/postgres/incident.toml). Nobody told the solver that ending `payouts` is wrong: it tried every sequence and none came back from there. The payout script, the tables and the checks are ours, and the harm rests on a bank that acts on every order it gets. A copy of the disk alone gives no wrong advice here. It gives none, because nothing in it is waiting any more.
 
+**Where a copy without the memory misleads.** The same database, another incident: a batch that books 436 lines waits behind a forgotten console. It is still alive.
+
+| | Best first command | A copy of the disk alone recommends |
+|---|---|---|
+| [Batch alive](incidents/postgres/batch-live.toml) | end the console | **run the file again** |
+| [Batch dead](incidents/postgres/batch-dead.toml) | end the console, or run the file again | run the file again |
+| [Control: the same batch, its unfinished work kept on disk](incidents/postgres/batch-prepared.toml) | commit the prepared work | commit the prepared work |
+
+On the live machine the wrong advice loses nothing by itself: the second batch only waits in line and can still be cancelled. But it sets a trap. After it, ending the console, which was the right command a moment ago, books 872 lines and cannot be undone. In the control only the place of the unfinished work differs, and both kinds of copy agree. One longer recipe wins whether the batch is alive or dead: end both sessions, then run the file. [Run](https://github.com/PDGamerSG/turning-point/actions/runs/52841604767), [tables](results/incidents/).
+
 ## One incident, solved
 
 `export_job-1`: a file with claims has stopped at row 327 of 436. The run is still alive in the worker's memory. The insurer books every file it receives, so the file must arrive exactly once. This is part of what `turning_point.play` prints (4 of 14 positions):
@@ -87,7 +97,7 @@ uv run python -m turning_point.play --table docs/example/export_job-1.json
 
 We wrote these problems, and chose five of the six kinds because memory matters in them. The totals describe this set. They do not say how often files-only copies are wrong in general.
 
-**Solved tables, all kinds.** *GAP: positions, machines, audits and files-only advice over all solved incidents. The tables will be in `results/tables/`, and `scripts/numbers.py` will print every number of this page from committed files.*
+**Solved tables, all kinds.** *GAP: positions, machines, audits and files-only advice over all solved incidents. The tables will be in `results/tables/`, and `scripts/published_numbers.py` will print every number of this page from committed files.*
 
 **Training.** The exam is fixed in [docs/exam-plan.md](docs/exam-plan.md); it has not been sat yet.
 
@@ -109,6 +119,8 @@ A failed Virtax call is "no result". It is tried again, and if it keeps failing 
 ## Run it
 
 **Without a server, about five minutes.** Fork this repository, open Actions, allow workflows, choose **try** and press **Run workflow**. It needs no keys. Two free GitHub runners each install Virtax and build the room. One solves an incident whose work is still alive, the other one whose work is dead. Each then arms a fresh machine, checks that it is at the start position, and runs in separate copies the command that files-only copies recommend and the one the table recommends. The result is a table on the run's summary page ([an example](https://github.com/PDGamerSG/turning-point/actions/runs/52838545579)).
+
+**The PostgreSQL incidents, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](incidents/postgres/README.md) is solved on a runner of its own, in about five minutes each, and its verdicts are on the run's summary page.
 
 **On your own Virtax.** Set `VIRTAX_API` and `VIRTAX_API_KEY`. The room is an OCI image that your workers must be able to pull. [`scripts/room-image.sh`](scripts/room-image.sh) builds it and serves it from a registry on a Linux machine with Docker:
 
