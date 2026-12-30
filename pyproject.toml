@@ -22,6 +22,13 @@ packages = ["turning_point"]
 
 [dependency-groups]
 dev = ["pytest>=9", "pytest-asyncio>=1.2", "ruff>=0.14"]
+train = [
+    "accelerate>=1.16.0",
+    "gguf>=0.19.0",
+    "peft>=0.22.0",
+    "torch>=2.16.0",
+    "transformers>=5.27.1",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
