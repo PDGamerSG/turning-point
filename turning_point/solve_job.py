@@ -20,22 +20,27 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import problems
+from .agent import Plan
 from .engine import EngineError
 from .engine.virtax import Shape, VirtaxEngine
 from .jobs import CONTEXT, Notes, share, span
 from .model import Model, serve
-from .search import Plan
 from .solve import Solver, Table, findings
 from .tasks import incident, task
 from .teach import follow
 
 
 def describe(table: Table, seconds: float) -> str:
-    kinds = Counter("lost" if one.wins_in is None else "won" for one in table.positions if not one.needs_cut)
+    kinds = Counter(
+        "won" if one.wins_in is not None else "lost" if one.proven_lost else "open"
+        for one in table.positions
+        if not one.needs_cut
+    )
     only_cut = sum(one.needs_cut for one in table.positions)
     lines = [
-        f"{table.name}: {kinds['won']} won, {kinds['lost']} lost, {only_cut} more after a power cut; "
-        f"{'complete' if table.complete else 'NOT complete'}",
+        f"{table.name}: {kinds['won']} won, {kinds['lost']} proven lost, {kinds['open']} open, "
+        f"{only_cut} more after a power cut; "
+        f"{'complete' if table.complete else 'NOT COMPLETE'}",
         f"  {table.machines} machines in {seconds:.0f} s, {table.merged} merges, audit {table.audit}",
         f"  at the start: best is {table.best(0)}, files-only copies say {table.believed(0)}",
     ]
@@ -116,7 +121,14 @@ async def main() -> int:
     finally:
         await engine.close()
     print(json.dumps(asdict(findings(tables))))
-    return 0 if tables and all(one.complete and not one.audit.get("different") for one in tables) else 1
+    return (
+        0
+        if tables
+        and all(
+            one.complete and not (one.audit.get("different") or one.audit.get("repaired")) for one in tables
+        )
+        else 1
+    )
 
 
 if __name__ == "__main__":

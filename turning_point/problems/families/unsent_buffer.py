@@ -106,6 +106,7 @@ def build(rng: random.Random, live: bool) -> Plan:
                 asks("buffer status"), gets("/state", relay_port), reads_log(relay), reads_status(relay)
             ),
         ),
+        moves=[flush, resend, f"origin resend --from {start - 1}", f"origin resend --from {start + 1}"],
         others={
             "restart alone": ([f"svc restart {relay}"], live),
             "restart, then redo": ([f"svc restart {relay}", resend], not live),

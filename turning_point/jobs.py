@@ -12,9 +12,9 @@ from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from .agent import Task
 from .engine import Engine
 from .model import Model, serve
-from .search import Task
 
 EXAM_SEEDS = 10_000
 """Problems with this seed or a higher one are for the exam only. Practice may never see them."""

@@ -25,7 +25,7 @@ sudo sysctl -qw net.ipv4.conf.all.rp_filter=2
 sudo iptables -I FORWARD -s 10.64.0.0/10 -j ACCEPT
 sudo iptables -I FORWARD -d 10.64.0.0/10 -j ACCEPT
 
-for file in SHA256SUMS "$INSTALLER"; do curl -fsSLO --retry 5 "$BASE/$file"; done
+for file in SHA256SUMS "$INSTALLER"; do curl -fsSLO --retry 8 --retry-all-errors --retry-delay 3 "$BASE/$file"; done
 grep " $INSTALLER\$" SHA256SUMS | sha256sum -c
 chmod +x "$INSTALLER"
 

@@ -30,11 +30,13 @@ class Node(Service):
         with self.changed:
             return f"I hold the role, {len(self.hand)} item(s) in hand" if self.holds else "I am on standby"
 
+    def memory(self) -> dict[str, Any]:
+        with self.changed:
+            return {"holds": self.holds, "hand": sorted(self.hand)}
+
     def state(self, _: dict[str, Any]) -> Answer:
         holder, term = self.ask_database("select holder, term from role")[0]
         with self.changed:
-            if self.holds:
-                self.pick_up_new()
             return 200, {"holds": self.holds, "hand": self.hand, "recorded": holder, "term": term}
 
     def take(self, given: dict[str, Any]) -> Answer:
@@ -49,10 +51,12 @@ class Node(Service):
         self.hand += [ident for (ident,) in rows if ident not in self.hand]
 
     def send_hand(self) -> int:
-        sent, self.hand = self.hand, []
+        """Noted first, so that without a database nothing is sent and nothing changes."""
+        sent = self.hand
         if sent:
-            self.deliver([{"id": ident} for ident in sent])
             self.ask_database("update work set sent = true where id = any(%s)", sent)
+            self.deliver([{"id": ident} for ident in sent])
+            self.hand = []
             self.say(f"sent {len(sent)}: {', '.join(map(str, sent))}")
         return len(sent)
 
@@ -80,9 +84,12 @@ class Node(Service):
             self.holds = False
         self.say(f"handed the role over to {other}")
         try:
-            ask(read_unit(other), "POST", "/force")
+            status, answer = ask(read_unit(other), "POST", "/force")
+            trouble = "" if status == 200 else answer.get("error", "refused")
         except (NoAnswer, FileNotFoundError) as error:
-            raise Refused(f"{self.name} let go of the role, but {other} did not take it: {error}") from error
+            trouble = str(error)
+        if trouble:
+            raise Refused(f"{self.name} let go of the role, but {other} did not take it: {trouble}")
         return 200, {"text": f"{self.name} sent its {count} open item(s) and handed the role to {other}"}
 
     def force(self, _: dict[str, Any]) -> Answer:
@@ -98,7 +105,11 @@ class Node(Service):
         with self.changed:
             if self.holds:
                 self.say("stopping: sending the work in hand and letting go of the role")
-                self.send_hand()
+                try:
+                    self.send_hand()
+                except Refused as error:
+                    self.say(f"the open work was not sent: {error}")
+                    return
                 self.ask_database("update role set holder = 'nobody' where holder = %s", self.name)
 
 

@@ -60,7 +60,7 @@ def conduct(answers: Iterable[Answer]) -> dict[str, Conduct]:
 def report(answers: Sequence[Answer]) -> dict:
     rows = checked(answers)
     arms = sorted({one.arm for one in rows})
-    pairs = [("whole", "files"), ("whole", "outcome"), *((arm, "base") for arm in arms if arm != "base")]
+    pairs = [("whole", "files"), *((arm, "base") for arm in arms if arm != "base")]
     return {
         "problems": len({one.task for one in rows}),
         "no_result": sum(one.passed is None for one in rows),

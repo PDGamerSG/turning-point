@@ -13,7 +13,7 @@ from tokenizers import Tokenizer, decoders, models, pre_tokenizers
 from transformers import PreTrainedTokenizerFast, Qwen2Config, Qwen2ForCausalLM
 
 from turning_point.agent import begin
-from turning_point.dataset import Count, Example, write_jsonl
+from turning_point.dataset import Example, write_jsonl
 from turning_point.train import Settings, _pace, _plan, _update, _with_lora, encode, main, train
 
 TEMPLATE = (
@@ -27,7 +27,7 @@ TEMPLATE = (
 def example(seed: int, command: str) -> Example:
     messages = begin(f"problem {seed}").messages[1:]
     action = f"I look.\n```bash\n{command}\n```"
-    return Example("whole", "a", seed, 0, messages, action, Count(4, 4), Count(4, 4))
+    return Example("whole", "a", seed, 0, messages, action)
 
 
 @pytest.fixture(scope="module")

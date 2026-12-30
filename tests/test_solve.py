@@ -6,7 +6,7 @@ import pytest
 
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
-from turning_point.solve import Incident, Solver, Table, findings
+from turning_point.solve import Incident, Position, Solver, Table, findings, work_backwards
 
 MOVES = ["resume", "resubmit", "kill"]
 
@@ -48,6 +48,10 @@ async def passes(room):
     return await state(room) == {"work": "none", "paid": 1}
 
 
+async def never(room):
+    return False
+
+
 def beyond_repair(state):
     return "paid twice" if state["paid"] > 1 else None
 
@@ -77,6 +81,7 @@ async def test_every_position_is_found_and_proven():
         ("none", 1): 0,
         ("none", 2): None,
     }
+    assert [one.state["paid"] for one in table.positions if one.proven_lost] == [2]
     assert table.complete and table.audit["different"] == 0 and table.audit["moves_compared"] > 0
     assert not engine.rooms and not engine.moments
 
@@ -90,6 +95,30 @@ async def test_a_power_cut_turns_the_best_move_into_a_losing_one():
     assert (seen.decisions, seen.files_wrong, seen.files_right) == (2, 1, 1)
 
 
+async def test_advice_that_only_costs_time_is_a_detour_not_right():
+    """Files-only copies say `resubmit`. While the work is alive that only fills a line one has to clear."""
+    places = [Position(n, {"at": n}, 0) for n in range(5)]
+    start, solved, longer, cut, almost = places
+    solved.passes = True
+    start.after, start.after_cut = {"resume": 1, "resubmit": 2}, 3
+    longer.after, almost.after = {"clear": 4}, {"resume": 1}
+    cut.after = {"resubmit": 1}
+    longer.after_cut = almost.after_cut = 1
+    work_backwards(places)
+    seen = findings([Table("toy", ["resume", "resubmit", "clear"], places)])
+    assert (seen.files_right, seen.files_detour, seen.extra_commands) == (0, 1, 2)
+
+
+async def test_a_rule_that_gives_up_too_early_is_caught():
+    table = await Solver(
+        FakeEngine(boot, shell),
+        incident(beyond_repair=lambda state: "gone" if state["work"] == "none" else None),
+    ).solve(audits=1)
+    assert table.audit["repaired"] > 0
+    honest = await Solver(FakeEngine(boot, shell), incident()).solve(audits=1)
+    assert honest.audit["repaired"] == 0 and honest.audit["moves_from_lost"] > 0
+
+
 async def test_a_table_survives_being_written_down():
     table = await Solver(FakeEngine(boot, shell), incident()).solve()
     assert Table.from_dict(table.to_dict()) == table
@@ -97,7 +126,8 @@ async def test_a_table_survives_being_written_down():
 
 async def test_a_limit_makes_the_table_incomplete_and_says_so():
     table = await Solver(FakeEngine(boot, shell), incident(), max_positions=2).solve()
-    assert len(table.positions) == 2 and not table.complete
+    assert len(table.positions) == 2
+    assert table.positions[0].open_because == "the table is full" and not table.positions[1].proven_lost
 
 
 async def test_the_audit_catches_a_state_that_leaves_something_out():
@@ -118,7 +148,18 @@ async def test_a_move_that_cannot_be_measured_is_unknown_not_lost():
         return found
 
     table = await Solver(FakeEngine(boot, shell), incident(state=fragile)).solve()
-    assert not table.complete and (0, "resume") in table.unknown
+    start = table.positions[0]
+    assert start.open_because.startswith("resume") and start.wins_in is None and not start.proven_lost
+
+
+async def test_where_we_stop_on_purpose_is_open_and_so_is_all_that_only_leads_there():
+    broken = incident(
+        moves=["resubmit"], too_far=lambda state: "far" if state["paid"] else None, passes=never
+    )
+    table = await Solver(FakeEngine(boot, shell), broken).solve()
+    proven = {(one.state["work"], one.state["paid"]): one.proven_lost for one in table.positions}
+    # From the start the only command pays twice: lost. After a power cut it leads where we did not look.
+    assert proven == {("paused", 0): True, ("none", 2): True, ("none", 0): False, ("none", 1): False}
 
 
 @pytest.mark.parametrize("passes_at_start", [True, False])

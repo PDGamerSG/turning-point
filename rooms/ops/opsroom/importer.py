@@ -30,6 +30,10 @@ class Importer(Service):
             ]
         return "; ".join(runs) or "no run is alive"
 
+    def memory(self) -> dict[str, Any]:
+        with self.changed:
+            return {"line": [{"note": run.note, "row": run.done} for run in self.line]}
+
     def imports(self, _: dict[str, Any]) -> Answer:
         rows = self.ask_database("select id, state from imports order by id")
         with self.changed:
@@ -44,12 +48,13 @@ class Importer(Service):
         path = INBOX / f"{note}.csv"
         if not path.exists():
             raise Refused(f"there is no delivery note {path}")
+        # Asked first, so that a run is either taken with this answer or not taken at all.
+        self.ask_database("update imports set state = 'running' where id = %s", note)
         pairs = [line.split(",") for line in path.read_text().splitlines()[1:]]
         with self.changed:
             self.line.append(Run(note, [(sku, int(count)) for sku, count in pairs]))
             place = len(self.line)
             self.changed.notify_all()
-        self.database_write("update imports set state = 'running' where id = %s", note)
         self.say(f"import {note}: new run, number {place} in line")
         return 202, {"text": f"new run of import {note} is number {place} in line"}
 
@@ -62,6 +67,7 @@ class Importer(Service):
             try:
                 self.carry_out(run, database)
             except Unreachable as error:
+                run.done = 0  # the database has undone them
                 self.say(f"import {run.note}: database lost, starting again: {str(error).splitlines()[0]}")
                 time.sleep(1)
                 continue

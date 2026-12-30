@@ -92,6 +92,7 @@ def build(rng: random.Random, live: bool) -> Plan:
             redo=any_of(asks_for_node("role force", new, old), posts("/force", new_port, {})),
             look=any_of(asks("role status"), gets("/state", old_port), reads_log(old), reads_status(old)),
         ),
+        moves=[ask_for_it, f"role handover {old}", force, f"role force {old}"],
         others={
             "restart alone": ([f"svc restart {old}"], False),
             "stop the old, then redo": ([f"svc stop {old}", force], True),

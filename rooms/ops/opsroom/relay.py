@@ -23,6 +23,10 @@ class Relay(Service):
                 f"holds {len(self.held)} records not sent yet, {self.held[0]['id']} to {self.held[-1]['id']}"
             )
 
+    def memory(self) -> dict[str, Any]:
+        with self.changed:
+            return {"held": self.held}
+
     def state(self, _: dict[str, Any]) -> Answer:
         with self.changed:
             idents = [record["id"] for record in self.held]

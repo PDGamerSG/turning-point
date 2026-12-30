@@ -11,10 +11,9 @@ import logging
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 
-from .agent import Attempt, begin, next_action, stuck, take
+from .agent import Attempt, Plan, Task, begin, draw_seed, next_action, stuck, take
 from .engine import Engine
 from .model import Message, Model
-from .search import Plan, Task, draw_seed
 from .solve import Incident, Table, fingerprint
 
 log = logging.getLogger(__name__)
@@ -93,8 +92,7 @@ def lesson(task: str, table: Table, turn: Turn, look: str | None, may_know: MayK
     `look` is the next thing worth looking at. It is the lesson of both kinds of copy while the student cannot
     yet know which command is right.
     """
-    keys = {fingerprint(one.state): one for one in table.positions}
-    here = keys.get(turn.key)
+    here = next((one for one in table.positions if fingerprint(one.state) == turn.key), None)
     if here is None or here.wins_in is None:
         return None
     cut = None if here.after_cut is None else table.positions[here.after_cut]
@@ -114,7 +112,7 @@ def lesson(task: str, table: Table, turn: Turn, look: str | None, may_know: MayK
         teach(here.passes, table.best(here.id)),
         None if cut is None else teach(cut.passes, table.best(cut.id)),
         turn.said,
-        to is not None and table.positions[to].wins_in is None,
+        to is not None and table.positions[to].proven_lost,
     )
 
 

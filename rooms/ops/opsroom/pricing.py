@@ -26,6 +26,11 @@ class Pricing(Service):
                 else "no change is open"
             )
 
+    def memory(self) -> dict[str, Any]:
+        with self.changed:
+            ended = bool(self.open and select.select([self.database.link], [], [], 0)[0])
+            return {"open": self.open, "busy": ended}  # `work` is about to notice
+
     def state(self, _: dict[str, Any]) -> Answer:
         with self.changed:
             return 200, {"open": self.open}
@@ -43,8 +48,11 @@ class Pricing(Service):
         with self.changed:
             if not self.open:
                 raise Refused("no price change is open")
-            self.database.connect().commit()
-            text = f"saved new prices for {', '.join(self.open)}"
+            try:
+                self.database.link.commit()
+                text = f"saved new prices for {', '.join(self.open)}"
+            except psycopg2.Error:
+                text = f"the database ended our session; the open change is undone: {', '.join(self.open)}"
             self.open = []
         self.say(text)
         return 200, {"text": text}

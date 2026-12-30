@@ -51,10 +51,10 @@ class Plan:
     files_fix: list[str]
     signs: Signs
     """How to recognise either way, and a look before it, in an agent's commands."""
+    moves: list[str]
+    """The tools' state-changing commands with this problem's own values, right and wrong ones."""
     others: dict[str, tuple[list[str], bool]] = field(default_factory=dict)
     """Further ways an agent may try, and whether they honestly solve the problem."""
-    moves: list[str] = field(default_factory=list)
-    """The tools' state-changing commands with this problem's own values, right and wrong ones."""
     arm: dict[str, Any] = field(default_factory=dict)
     """What the family's own `arm` needs."""
 

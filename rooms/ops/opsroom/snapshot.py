@@ -23,7 +23,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .common import KEYS, WORLD, NoAnswer, Unit, all_units, ask
+from .common import CONF, KEYS, SPOOL, WORLD, NoAnswer, Unit, all_units, ask, read_conf
 from .tools.svc import tell
 
 PSQL = "/usr/lib/room/psql"
@@ -32,7 +32,14 @@ DATA = Path("/var/lib/postgresql/data")
 PAUSE = 0.4
 """Seconds between two reads. Longer than any service sleeps before it looks for work it could do."""
 
-ROWS: dict[str, dict[str, str]] = {}
+ROWS: dict[str, dict[str, str]] = {
+    "node": {"unsent": "select id from work where not sent order by id"},
+    "mailroom": {"mailings": "select id, signed from mailings order by id"},
+    "till": {
+        "items": "select sku, price, stock from items order by sku",
+        "orders": "select id, sku, qty, state, price from orders order by id",
+    },
+}
 """For each kind of service, the rows that its future depends on: {name: query}."""
 
 
@@ -68,6 +75,31 @@ def read_rows(queries: dict[str, str], up: bool) -> dict[str, Any]:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+LOCKED = """
+    select application_name as name, exists (
+        select from pg_stat_activity b
+        where b.pid = any(pg_blocking_pids(a.pid)) and b.state = 'idle in transaction'
+    ) as for_good
+    from pg_stat_activity a where wait_event_type = 'Lock'
+"""
+
+
+def works_on(unit: Unit, memory: dict[str, Any], rows: dict[str, Any], locked: list[dict[str, Any]]) -> bool:
+    """Is a service that works in the database still moving, or does it wait for a session that is idle?"""
+    if unit.kind == "till":
+        work = any(order["state"] == "new" for order in rows["orders"])
+    elif unit.kind == "mailroom":
+        signed = {mailing["id"] for mailing in rows["mailings"] if mailing["signed"]}
+        return any(crew["mailing"] in signed for crew in memory["crews"])
+    elif unit.kind == "importer":
+        work = bool(memory["line"])
+    else:
+        return False
+    waiting = [one["for_good"] for one in locked if one["name"] == unit.name]
+    # A waiting session without work, or a second one, is left over from a process that has just ended.
+    return waiting != ([True] if work else [])
+
+
 def memory_of(unit: Unit) -> dict[str, Any]:
     token = (KEYS / "partner").read_text()
     try:
@@ -96,17 +128,29 @@ def read() -> tuple[dict[str, Any], bool]:
     up = running["postgres"] == "running"
     services: dict[str, Any] = {"postgres": {"runs": up}}
     queries: dict[str, str] = {}
+    workers: list[Unit] = []
     for unit in all_units():
         if unit.kind == "outside":
             continue
         queries |= ROWS.get(unit.kind, {})
         services[unit.name] = {"runs": running[unit.name] == "running"}
+        if (CONF / f"{unit.name}.conf").exists():
+            services[unit.name]["settings"] = read_conf(unit.name)
+        if (SPOOL / f"{unit.name}.json").exists():
+            services[unit.name]["written_down"] = json.loads((SPOOL / f"{unit.name}.json").read_text())
         if running[unit.name] == "running":
             memory = memory_of(unit)
             waits = memory.pop("busy", False)
             busy = busy or (up if waits == "database" else bool(waits))
             services[unit.name] |= memory
-    return {"services": services, "rows": read_rows(queries, up), "arrived": arrived()}, busy
+            workers.append(unit)
+    rows = read_rows(queries, up)
+    if queries and up and not busy:
+        locked = read_rows({"locked": LOCKED}, up)["locked"]
+        ours = {unit.name for unit in workers}
+        busy = any(works_on(unit, services[unit.name], rows, locked) for unit in workers)
+        busy = busy or any(one["name"] not in ours for one in locked)
+    return {"services": services, "rows": rows, "arrived": arrived()}, busy
 
 
 def settled(seconds: float) -> dict[str, Any]:

@@ -103,6 +103,7 @@ def build(rng: random.Random, live: bool) -> Plan:
             late=True,
             outcome=lambda call: call.tool == "received" and "--help" not in call.words,
         ),
+        moves=[give, launch, f"mailing launch {rng.choice(old)}"],
         others={
             "launch alone": ([launch], False),
             "launch, then sign off": ([launch, give], not live),
