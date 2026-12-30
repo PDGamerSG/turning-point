@@ -31,7 +31,7 @@ jobs:
         run: gh release download "${{ inputs.release }}" -p "${{ matrix.arm }}.gguf" -O models/adapter.gguf
       - name: Sit the exam
         run: >
-          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }}
+          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }}${{ inputs.tell-the-rule && '-told' || '' }}
           ${{ matrix.arm != 'base' && '--adapter models/adapter.gguf' || '' }}
           --families export_job unsent_buffer held_lock wrong_config poison_job leader_lease sign_off
           ${{ inputs.tell-the-rule && '--tell-the-rule' || '' }} --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
