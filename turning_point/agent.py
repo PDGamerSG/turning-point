@@ -6,12 +6,13 @@ problems solved to 11 of 24, for about 12 more tokens per answer.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shlex
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, Protocol
 
 from turning_point.engine import Result, Room, shorten
 from turning_point.model import Message, Model
@@ -84,12 +85,49 @@ class Attempt:
         return cls([dict(message) for message in data["messages"]], steps, data["done"])
 
 
+class Verdict(Protocol):
+    passed: bool
+
+
+@dataclass(frozen=True)
+class Task:
+    """One problem, as an agent and its examiner need it."""
+
+    name: str
+    image: str
+    arm: Callable[[Room], Awaitable[None]]
+    brief: Callable[[Room], Awaitable[str]]
+    """What the agent is told, once the room is armed."""
+    ready: Callable[[Room], Awaitable[None]]
+    grade: Callable[[Room], Awaitable[Verdict]]
+
+
+@dataclass(frozen=True)
+class Plan:
+    max_steps: int = 8
+    temperature: float = 0.8
+    rule: str = ""
+    """Added to what the agent is told about its job."""
+
+
+def draw_seed(*parts: object) -> int:
+    """A seed for the model that belongs to exactly this draw, whatever else is drawn."""
+    return int.from_bytes(hashlib.sha256("/".join(map(str, parts)).encode()).digest()[:4]) >> 1
+
+
 OnStep = Callable[[Attempt], Awaitable[bool | None]]
 """Called after every step, for example to save the machine. Return False to stop the attempt here."""
 
 
-def begin(problem_prompt: str) -> Attempt:
-    return Attempt([{"role": "system", "content": SYSTEM}, {"role": "user", "content": problem_prompt}])
+RULE = """
+- Work in progress lives in the memory of a service. If it is still alive, let it continue: never start it \
+a second time. If it is gone, start it again."""
+"""The whole lesson, in words. For the follow-up question whether telling is as good as teaching."""
+
+
+def begin(problem_prompt: str, *, rule: str = "") -> Attempt:
+    system = SYSTEM + rule
+    return Attempt([{"role": "system", "content": system}, {"role": "user", "content": problem_prompt}])
 
 
 async def next_action(

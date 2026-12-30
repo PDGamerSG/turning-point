@@ -70,7 +70,8 @@ def _plan(family: str, seed: int) -> Plan:
 
 def make(family: str, seed: int) -> Problem:
     plan = _plan(family, seed)
-    return Problem(family, seed, plan.prompt, {"truth": plan.truth, "secrets": plan.secrets, "arm": plan.arm})
+    spec = {"setup": plan.setup, "truth": plan.truth, "secrets": plan.secrets, "arm": plan.arm}
+    return Problem(family, seed, plan.prompt, spec)
 
 
 def solution_kind(problem: Problem) -> Kind:
@@ -142,19 +143,16 @@ async def state_key(room: Room, problem: Problem) -> _state.Key:
 
     Call `settle` first: while something is going on by itself, two reads may differ.
     """
-    _state.must_know(problem.family)
     return await _state.read_key(room)
 
 
 async def settle(room: Room, problem: Problem, seconds: float = 30) -> _state.Key:
     """Wait until nothing goes on by itself, then return the key. EngineError if that never happens."""
-    _state.must_know(problem.family)
     return await _state.settle(room, seconds)
 
 
 def moves(problem: Problem) -> list[str]:
     """Every state-changing command of the runbook with this problem's own values, wrong ones included."""
-    _state.must_know(problem.family)
     plan = _plan(problem.family, problem.seed)
     ours = [service["name"] for service in plan.setup["services"] if service["kind"] != "outside"]
     return [*plan.moves, *_state.service_moves([*ours, "postgres"])]
@@ -163,8 +161,7 @@ def moves(problem: Problem) -> list[str]:
 def beyond_repair(problem: Problem, key: _state.Key) -> str | None:
     """Why no command of the runbook can ever make this state pass, or None if that is not certain.
 
-    Only facts that cannot be undone count: the partner never gives back what it has received. A power cut is
-    not a command of the runbook, and it cannot undo them either.
+    Only what no command can undo counts, above all that the partner never gives back what it has received. A
+    power cut is not a command. It can undo one of the reasons: a crew too many in `sign_off`.
     """
-    _state.must_know(problem.family)
     return _state.beyond_repair(problem.family, problem.spec["truth"], key)

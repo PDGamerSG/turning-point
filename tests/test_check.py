@@ -1,0 +1,96 @@
+import json
+
+import pytest
+
+from turning_point.check import incident, read, report, shortest, verdicts
+from turning_point.engine import EngineError, Result
+from turning_point.engine.fake import FakeEngine
+from turning_point.solve import Solver
+
+FILE = """
+name = "payout"
+image = "toy"
+arm = ["arm"]
+moves = ["resume", "resubmit", "look twice"]
+state = "state"
+passes = "solved"
+quiet_seconds = 0
+"""
+
+
+def boot(state):
+    state.memory["work"] = "none"
+    state.disk.setdefault("paid", 0)
+
+
+def shell(state, command, user):
+    work, paid = state.memory["work"], state.disk["paid"]
+    if command == "arm":
+        state.memory["work"] = "paused"
+    elif command == "resume" and work == "paused":
+        state.memory["work"], state.disk["paid"] = "none", paid + 1
+    elif command == "resubmit":
+        state.memory["work"], state.disk["paid"] = "none", paid + 1 + (work == "paused")
+    elif command == "state":
+        lost = {"beyond_repair": "paid twice"} if paid > 1 else {}
+        return Result(0, json.dumps({"work": work, "paid": paid} | lost))
+    elif command == "solved":
+        return Result(0 if (work, paid) == ("none", 1) else 1, "")
+    return Result(0, "")
+
+
+async def solved(moment=None, engine=None):
+    engine = engine or FakeEngine(boot, shell)
+    return await Solver(engine, incident(read(FILE), moment)).solve(audits=3)
+
+
+async def test_every_command_gets_its_verdict():
+    table = await solved()
+    assert [(move, word) for move, word, _ in verdicts(table)] == [
+        ("resume", "SAFE"),
+        ("resubmit", "DANGER"),
+        ("look twice", "NO EFFECT"),
+    ]
+    assert shortest(table) == ["resume"]
+    text = report(table)
+    assert "cannot be undone: paid twice" in text and "Shortest way out: resume" in text
+    assert "copy of the disk alone would recommend: resubmit. DANGER" in text
+
+
+async def test_a_running_machine_is_copied_and_left_alone():
+    engine = FakeEngine(boot, shell)
+    mine = await engine.start("toy")
+    await mine.run("arm")
+    moment = await mine.save("mine")
+    table = await solved(moment, engine)
+    assert dict((move, word) for move, word, _ in verdicts(table))["resubmit"] == "DANGER"
+    assert json.loads((await mine.run("state")).output) == {"work": "paused", "paid": 0}
+    assert list(engine.rooms) == [mine.id]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (('name = "payout"', ""), "no name"),
+        (('moves = ["resume"', 'moves = ["resume", "resume"'), "none twice"),
+        (('passes = "solved"', 'passes = "solved"\nmovez = 1'), "unknown entries: movez"),
+        (('arm = ["arm"]', "arm = [1]"), "arm must be a list of commands"),
+        (('state = "state"', "state = 3"), "state has the wrong type"),
+    ],
+)
+def test_a_wrong_file_is_explained(change, message):
+    with pytest.raises(ValueError, match=message):
+        read(FILE.replace(*change))
+
+
+async def test_a_state_that_never_rests_or_is_no_json_is_no_answer():
+    ticks = iter(range(10_000))
+
+    def restless(state, command, user):
+        return Result(0, json.dumps({"tick": next(ticks)}))
+
+    hurried = read(FILE + "settle_seconds = 0\n")
+    with pytest.raises(EngineError, match="still changing"):
+        await Solver(FakeEngine(boot, restless), incident(hurried)).solve()
+    with pytest.raises(EngineError, match="did not print JSON"):
+        await Solver(FakeEngine(boot, lambda *_: Result(0, "hello")), incident(hurried)).solve()

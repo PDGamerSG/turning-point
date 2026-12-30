@@ -8,16 +8,24 @@ import pytest
 from test_problems_in_docker import IMAGE, have_image
 
 from turning_point.engine.docker import DockerEngine
-from turning_point.problems import actions, arm, beyond_repair, grade, make, moves, settle, state_key
-
-SOLVED = ("export_job", "unsent_buffer", "held_lock")
+from turning_point.problems import (
+    FAMILIES,
+    actions,
+    arm,
+    beyond_repair,
+    grade,
+    make,
+    moves,
+    settle,
+    state_key,
+)
 
 
 def key_with(arrived: list[dict]) -> dict:
     return {"services": {}, "rows": {}, "arrived": arrived}
 
 
-@pytest.mark.parametrize("family", SOLVED)
+@pytest.mark.parametrize("family", FAMILIES)
 def test_moves_hold_both_ways_and_no_looks(family):
     for seed in range(20):
         problem = make(family, seed)
@@ -75,6 +83,36 @@ def test_held_lock_is_lost_by_prices_and_by_stock_that_never_arrived():
     assert "saved" in beyond_repair(problem, key([item | {"price": 1} for item in items]))
 
 
+def test_a_good_job_is_lost_when_it_is_nowhere():
+    problem = make("poison_job", 0)
+    jobs = problem.spec["truth"]["jobs"]
+    arrived, waiting = [job | {"times": 1} for job in jobs[:-2]], jobs[-2:]
+
+    def key(arrived: list[dict], waiting: list[dict]) -> dict:
+        return key_with(arrived) | {"services": {"line": {"runs": True, "jobs": waiting}}}
+
+    assert beyond_repair(problem, key(arrived, waiting)) is None
+    assert "no longer in the line" in beyond_repair(problem, key(arrived, waiting[1:]))
+    assert "no longer in the line" in beyond_repair(problem, key_with(arrived))
+    assert "more than once" in beyond_repair(problem, key([job | {"times": 2} for job in arrived], waiting))
+
+
+def test_a_second_crew_is_lost_also_while_the_mailroom_is_stopped():
+    problem = make("sign_off", 0)
+    waiting = problem.spec["arm"]["waiting"]
+    copies = next(one for one in problem.spec["truth"]["copies"] if one["id"] == waiting)
+    crew = {"mailing": waiting, "copies": copies["copies"]}
+
+    def key(arrived: list[dict], **service) -> dict:
+        return key_with(arrived) | {"services": {"mailroom": service}}
+
+    assert beyond_repair(problem, key([], crews=[crew])) is None
+    assert beyond_repair(problem, key([copies | {"times": 1}], crews=[])) is None
+    assert "too many" in beyond_repair(problem, key([], crews=[crew, crew]))
+    assert "too many" in beyond_repair(problem, key([], written_down=[crew, crew]))
+    assert "too many" in beyond_repair(problem, key([copies | {"times": 1}], crews=[crew]))
+
+
 def same_state(family: str, seed: int) -> list[list[str]]:
     """Different commands that really lead to the same state."""
     problem = make(family, seed)
@@ -108,6 +146,39 @@ def same_state(family: str, seed: int) -> list[list[str]]:
             [again, end],
             [f"svc stop {shop}", again, "svc restart postgres", f"svc start {shop}"],
         ]
+    if family == "wrong_config":
+        service, (_, other, *_) = problem.spec["arm"]["service"], moves(problem)
+        edit = ways["continue"]
+        return [
+            edit,
+            [*edit, f"svc restart {service}"],
+            [f"svc stop {service}", other, *edit, f"svc start {service}"],
+        ]
+    if family == "poison_job":
+        aside = ways["continue"]
+        return [aside, ["svc stop postgres", "svc start postgres", *aside], [*aside, *ways["redo"]]]
+    if family == "leader_lease":
+        old, (new_way,) = problem.spec["arm"]["old"], ways["redo"]
+        if seed == 0:  # live
+            stopped = [f"svc stop {old}", new_way, f"svc start {old}"]
+            down = [
+                "svc stop postgres",
+                *ways["continue"],
+                "role status",
+                "svc start postgres",
+                *ways["continue"],
+            ]
+            return [ways["continue"], stopped, down]
+        return [[new_way], [f"svc restart {old}", "role status", new_way]]
+    if family == "sign_off":
+        restart = f"svc restart {problem.spec['arm']['service']}"
+        if seed == 1:
+            return [
+                ways["continue"],
+                [restart, *ways["continue"]],
+                ["svc stop postgres", restart, "svc start postgres", *ways["continue"]],
+            ]
+        return [ways["redo"], ways["redo"][::-1], [restart, *ways["redo"]]]
     raise KeyError(family)
 
 
@@ -140,7 +211,7 @@ def when_asked(request: pytest.FixtureRequest) -> None:
 @pytest.mark.usefixtures("when_asked")
 @pytest.mark.skipif(not have_image(), reason=f"docker or the image {IMAGE} is missing")
 @pytest.mark.parametrize("seed", [0, 1])
-@pytest.mark.parametrize("family", SOLVED)
+@pytest.mark.parametrize("family", FAMILIES)
 async def test_equal_states_have_equal_keys_and_reading_changes_nothing(family: str, seed: int):
     first, *others = same_state(family, seed)
     key, passed = await key_after(family, seed, first, reads=0)

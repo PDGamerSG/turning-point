@@ -10,9 +10,6 @@ dependencies = []
 [project.optional-dependencies]
 virtax = ["virtax==0.1.28"]
 
-[project.scripts]
-turning-point = "turning_point.cli:main"
-
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

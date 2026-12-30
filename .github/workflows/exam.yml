@@ -5,10 +5,11 @@ on:
     inputs:
       model-url: { description: GGUF file of the student, required: true }
       release: { description: release that holds ARM.gguf for each trained arm, required: true }
-      arms: { description: JSON list, default: '["base","outcome","files","whole"]' }
-      seeds: { description: "first:last+1, never used in practice", default: "10000:10004" }
-      shards: { description: JSON list of shard numbers, default: "[0,1]" }
+      arms: { description: JSON list, default: '["base","files","whole"]' }
+      seeds: { description: "first:last+1, never used in practice", default: "10000:10024" }
+      shards: { description: JSON list of shard numbers, default: "[0,1,2,3,4,5]" }
       minutes: { description: start no new problem after this long, default: "300" }
+      tell-the-rule: { description: "follow-up, not part of exam-1: tell the student the lesson in words", type: boolean, default: false }
 jobs:
   sit:
     name: ${{ matrix.arm }}, shard ${{ matrix.shard }}
@@ -30,10 +31,10 @@ jobs:
         run: gh release download "${{ inputs.release }}" -p "${{ matrix.arm }}.gguf" -O models/adapter.gguf
       - name: Sit the exam
         run: >
-          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }}
+          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }}${{ inputs.tell-the-rule && '-told' || '' }}
           ${{ matrix.arm != 'base' && '--adapter models/adapter.gguf' || '' }}
           --families export_job unsent_buffer held_lock wrong_config poison_job leader_lease sign_off
-          --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
+          ${{ inputs.tell-the-rule && '--tell-the-rule' || '' }} --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
           --minutes ${{ inputs.minutes }} --out runs/exam
       - uses: actions/upload-artifact@v4
         if: always()

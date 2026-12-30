@@ -1,12 +1,21 @@
 from dataclasses import replace
 
 import pytest
-from test_search import TASK, RandomModel, boot, shell
+from test_solve import boot, incident, shell
+from test_teach import bash, toy
 
+from turning_point.agent import RULE, Plan
 from turning_point.engine import EngineError
 from turning_point.engine.fake import FakeEngine
 from turning_point.exam import Answer, checked, compare, exam, scores
-from turning_point.search import Plan
+from turning_point.model import ScriptedModel
+
+TASK = toy(incident())
+
+
+def guess(messages, seed):
+    """Tries something once, then stops."""
+    return "DONE" if len(messages) > 2 else bash(["resume", "resubmit"][seed % 2])
 
 
 def answers(arm, passed):
@@ -38,7 +47,7 @@ async def test_exam_runs_and_cleans_up():
     engine = FakeEngine(boot, shell)
     got = await exam(
         engine,
-        RandomModel(),
+        ScriptedModel(guess),
         [(replace(TASK, name=f"t{i}"), "g") for i in range(12)],
         arm="base",
         plan=Plan(),
@@ -59,7 +68,7 @@ async def test_a_machine_failure_is_tried_again_and_never_a_fail():
         return await real(image)
 
     engine.start = start
-    got = await exam(engine, RandomModel(), [(TASK, "g")], arm="base", plan=Plan(), seed=0)
+    got = await exam(engine, ScriptedModel(guess), [(TASK, "g")], arm="base", plan=Plan(), seed=0)
     assert got[0].passed is None and len(calls) == 2
 
 
@@ -70,3 +79,15 @@ def test_an_incomplete_or_doubled_exam_is_refused():
         checked(whole + files[:1])
     with pytest.raises(ValueError, match="more than once"):
         checked(whole + files + files[:1])
+
+
+async def test_the_follow_up_rule_is_told_and_nothing_else_changes():
+    told = {}
+    for rule in ("", RULE):
+        engine = FakeEngine(boot, shell)
+        [one] = await exam(
+            engine, ScriptedModel(guess), [(TASK, "g")], arm="base", plan=Plan(rule=rule), seed=0
+        )
+        told[rule] = one.talk
+    plain, ruled = told[""], told[RULE]
+    assert ruled[0]["content"] == plain[0]["content"] + RULE and ruled[1:] == plain[1:]

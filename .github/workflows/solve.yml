@@ -11,13 +11,17 @@ on:
       attempts: { description: attempts of the student per problem, default: "6" }
   pull_request:
     paths: ["turning_point/solve*.py", "turning_point/problems/state.py", ".github/workflows/solve.yml"]
+concurrency:
+  # A newer push replaces the quick check of an older one. Runs that somebody asked for are never cut short.
+  group: solve-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   solve:
     name: shard ${{ matrix.shard }}
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(inputs.shards || '[0,1,2]') }}
+        shard: ${{ fromJSON(inputs.shards || '[0]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 350
     steps:
@@ -31,7 +35,7 @@ jobs:
         run: ./scripts/get-llama.sh "${{ inputs.model-url }}" models/student.gguf
       - name: Solve
         run: >
-          uv run python -m turning_point.solve_job --families ${{ inputs.families || 'export_job unsent_buffer held_lock' }}
+          uv run python -m turning_point.solve_job --families ${{ inputs.families || 'export_job' }}
           --seeds ${{ inputs.seeds || '0:2' }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
           --rooms ${{ inputs.rooms || '12' }} --out runs/tables --attempts ${{ inputs.attempts || '6' }}
           ${{ inputs.model-url && '--model models/student.gguf' || '' }}

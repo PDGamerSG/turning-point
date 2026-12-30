@@ -1,8 +1,6 @@
 name: labels
 on:
   workflow_dispatch:
-  pull_request:
-    paths: ["rooms/**", "turning_point/problems/**", "turning_point/engine/**", "scripts/**", "uv.lock", ".github/workflows/labels.yml"]
 concurrency:
   group: labels-${{ github.ref }}
   cancel-in-progress: true

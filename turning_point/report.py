@@ -16,6 +16,7 @@ from . import problems
 from .agent import parse
 from .exam import Answer, checked, compare, scores
 
+PRACTISED = ("export_job", "unsent_buffer", "held_lock", "wrong_config")
 RIGHT = {"live": "continue", "dead": "redo"}
 
 
@@ -57,15 +58,37 @@ def conduct(answers: Iterable[Answer]) -> dict[str, Conduct]:
     return dict(out)
 
 
+def parts(answers: Iterable[Answer]) -> dict[str, list[Answer]]:
+    """The parts that docs/exam-plan.md names, and every kind of problem by itself."""
+    out: dict[str, list[Answer]] = defaultdict(list)
+    for one in answers:
+        family, _, seed = one.task.rpartition("-")
+        out[f"work {problems.solution_kind(problems.make(family, int(seed)))}"].append(one)
+        out["practised kinds" if family in PRACTISED else "kinds never practised"].append(one)
+        out[family].append(one)
+    return dict(out)
+
+
+def _pairs(arms: Sequence[str]) -> list[tuple[str, str]]:
+    wanted = [("whole", "files"), *((arm, "base") for arm in arms if arm != "base")]
+    return [(a, b) for a, b in wanted if a in arms and b in arms]
+
+
 def report(answers: Sequence[Answer]) -> dict:
     rows = checked(answers)
     arms = sorted({one.arm for one in rows})
-    pairs = [("whole", "files"), ("whole", "outcome"), *((arm, "base") for arm in arms if arm != "base")]
     return {
         "problems": len({one.task for one in rows}),
         "no_result": sum(one.passed is None for one in rows),
         "scores": [asdict(one) for one in scores(rows)],
-        "comparisons": [asdict(compare(rows, a, b)) for a, b in pairs if a in arms and b in arms],
+        "comparisons": [asdict(compare(rows, a, b)) for a, b in _pairs(arms)],
+        "parts": {
+            name: {
+                "scores": {one.arm: [one.passes, one.runs] for one in scores(some) if one.group == "all"},
+                "comparisons": [asdict(compare(some, a, b)) for a, b in _pairs(arms)],
+            }
+            for name, some in sorted(parts(rows).items())
+        },
         "conduct": {arm: asdict(row) for arm, row in sorted(conduct(rows).items())},
     }
 
@@ -91,6 +114,10 @@ def main() -> None:
             f"{one['first']} against {one['second']}: {one['gain']:+.1%} "
             f"({one['low']:+.1%} to {one['high']:+.1%}), p = {one['chance']:.3f}, {one['problems']} problems"
         )
+    for name, some in made["parts"].items():
+        shares = ", ".join(f"{arm} {passes}/{runs}" for arm, (passes, runs) in some["scores"].items())
+        gaps = [f"{one['first']}-{one['second']} {one['gain']:+.0%}" for one in some["comparisons"]]
+        print(f"  {name:22}{shares}   {', '.join(gaps)}")
     for arm, row in made["conduct"].items():
         print(arm, row)
 

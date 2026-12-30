@@ -20,11 +20,11 @@ from dataclasses import asdict
 from pathlib import Path
 
 from . import problems
+from .agent import Plan
 from .engine import EngineError
 from .engine.virtax import Shape, VirtaxEngine
 from .jobs import CONTEXT, Notes, share, span
 from .model import Model, serve
-from .search import Plan
 from .solve import Solver, Table, findings
 from .tasks import incident, task
 from .teach import follow
@@ -121,7 +121,14 @@ async def main() -> int:
     finally:
         await engine.close()
     print(json.dumps(asdict(findings(tables))))
-    return 0 if tables and all(one.complete and not one.audit.get("different") for one in tables) else 1
+    return (
+        0
+        if tables
+        and all(
+            one.complete and not (one.audit.get("different") or one.audit.get("repaired")) for one in tables
+        )
+        else 1
+    )
 
 
 if __name__ == "__main__":

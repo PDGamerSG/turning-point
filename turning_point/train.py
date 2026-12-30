@@ -301,6 +301,8 @@ def main() -> None:
         type=Path,
         help="folder for the adapter; with several arms, one folder in it each",
     )
+    parser.add_argument("--seed", type=int, default=0, help="another start and order, for repeats")
+    parser.add_argument("--epochs", type=int, default=Settings.epochs)
     parser.add_argument("--device", choices=["mps", "cpu"], help="default: the Apple GPU if there is one")
     parser.add_argument("--max-updates", type=int, help="stop early, to measure speed")
     parser.add_argument("--save-memory", action="store_true", help="slower, needs much less memory")
@@ -308,7 +310,7 @@ def main() -> None:
     given = parser.parse_args()
 
     # Read everything first: a missing or empty file must not surface in the middle of the night.
-    arms = {path.stem: read_jsonl(path, Example) for path in given.examples}
+    arms = {path.stem: read_jsonl(path) for path in given.examples}
     if len(arms) < len(given.examples):
         parser.error("two example files have the same name")
     if empty := [arm for arm, examples in arms.items() if not examples]:
@@ -323,6 +325,7 @@ def main() -> None:
             examples,
             given.base,
             given.out / arm if len(arms) > 1 else given.out,
+            Settings(seed=given.seed, epochs=given.epochs),
             device=given.device,
             max_updates=given.max_updates,
             save_memory=given.save_memory,
