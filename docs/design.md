@@ -1,114 +1,89 @@
 # Design
 
-Working name: **Turning Point**. Deadline: 2 Jan 2027, 23:59 CET.
+Working name: **Turning Point**.
 
 ## What it is
 
-A training ground for AI agents that operate live software. The agent practises on problems inside a real running machine. We save the whole machine after every step, copy it, and try different next actions from the same moment. That shows which action lost the task. The model is trained on those choices and then sits an exam on problems it has never seen.
+A training ground for AI agents that operate live software. An agent practises inside a real running machine. We save the whole machine after every step, copy it, and try other next actions from the same moment. That shows which action won or lost the task. A small open model is trained on those choices and then sits an exam on problems it has never seen.
 
-    practise -> find the turning point -> learn -> exam -> compare before and after
-
-The software inside the machine is an example. The training loop is the product.
+    practise -> try other actions from every moment -> learn -> exam -> compare
 
 ## The question we answer
 
-Many agent sandboxes save only files. A copy made that way loses open transactions, waiting jobs, unsaved buffers and running processes.
+When something breaks in live software, the right action often depends on something that is only in memory: is the half-done work still alive? If it is, continue it. If it is dead, do it again. Mix them up and a customer is charged twice, or never served.
 
-> If you label an agent's choices with files-only copies, do you teach it the wrong thing?
+Many agent sandboxes save only files. Copy a machine that way and it boots again: the work is always dead. So:
 
-We train one small open model several times. Only the source of the labels changes.
+> If you score an agent's choices in files-only copies, do you teach it the opposite of what is right?
 
-| Arm | Labels come from |
+We measure this in two stages.
+
+**1. The labels.** The same saved moment, the same next actions, the same seeds, the same grader. One set of copies keeps everything (Virtax points), the other only the disk. How often do the two agree, disagree, or say nothing?
+
+**2. The lesson.** Train the same model on each set of labels, and give every version the same exam on whole machines.
+
+| Arm | What it learns from |
 |---|---|
-| `base` | no training |
-| `restart` | whole attempts, repeated from the start |
-| `files` | copies from each step that keep only the disk |
-| `whole` | copies from each step that keep memory, processes and disk (Virtax points) |
+| `base` | nothing |
+| `outcome` | whole attempts that passed, repeated from the start (the usual way) |
+| `files` | choices scored in files-only copies |
+| `whole` | choices scored in whole copies |
 
-`restart`, `files` and `whole` get the same number of agent steps to collect data, the same number of training examples and the same training settings. The exam always runs on whole machines. We publish the result whichever way it goes.
-
-## Parts
-
-| Module | Job | Runs without Virtax? |
-|---|---|---|
-| `turning_point/engine` | Start a room, run a command, save a moment, open a copy, clean up | Docker engine for local work (no saving), fake engine for tests |
-| `turning_point/problems` | Make a problem from a family and a seed; set it up; grade it | Yes, in Docker |
-| `rooms/ops` | The container image the problems run in | Yes |
-| `turning_point/agent.py` | One-command-per-turn loop against a local open model | Yes |
-| `turning_point/search.py` | Choose which steps to copy, estimate success chance, name the turning point | Yes, pure functions |
-| `turning_point/dataset.py` | Turn measured choices into training pairs | Yes |
-| `turning_point/train.py` | Train a LoRA adapter | Yes |
-| `turning_point/exam.py` | Run held-out problems, report scores with intervals | Pure parts yes |
-| `screen/` | Attempt tree, success-chance line, exam scores | Yes, from a results file |
-
-## Contracts
-
-```python
-@dataclass(frozen=True)
-class Result:  # one finished command
-    code: int  # 124 = our time limit
-    output: str  # stdout and stderr, joined and shortened
-
-
-class Room(Protocol):
-    async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result: ...
-    async def save(self, label: str) -> Moment: ...
-    async def close(self) -> None: ...
-
-
-class Engine(Protocol):
-    async def start(self, image: str) -> Room: ...
-    async def open(self, moment: Moment, *, keep: Literal["whole", "files"] = "whole") -> Room: ...
-    async def drop(self, moment: Moment) -> None: ...
-
-
-@dataclass(frozen=True)
-class Problem:
-    family: str
-    seed: int
-    prompt: str  # what the agent is told
-    spec: dict  # values used to set up and grade; never shown to the agent
-
-
-def make(family: str, seed: int) -> Problem: ...
-async def arm(room: Room, problem: Problem) -> None: ...  # cause the fault, wait until it is really present
-async def grade(room: Room, problem: Problem) -> Grade: ...  # passed: bool, reasons: list[str]
-```
-
-The agent is user `ops`. Grading data belongs to user `world`, which `ops` cannot read or change.
+Each trained arm may spend the same number of agent steps on collecting. We report usable examples per 1,000 steps, then train on equal numbers of examples with equal settings. Examples are never duplicated to fill an arm. `whole` against `files` is the main comparison, on the same exam problems, with an exact paired test. We publish the result whichever way it goes.
 
 ## Problems
 
-Short: a good answer needs 2 to 5 commands. Each problem has a tempting shortcut that destroys live state. Names, numbers and symptoms change with the seed.
+A solution takes 2 to 5 commands. Names, numbers and symptoms change with the seed. Each "continue or redo" problem has a **live** and a **dead** version. The agent is not told which one it has, but an honest status command shows it. So neither "always redo" nor "never restart" can win.
 
-| Family | Live state at risk | Used for |
-|---|---|---|
-| `poison_job` | Jobs waiting in memory behind one bad job | practice and exam |
-| `held_lock` | An open transaction with unwanted changes | practice and exam |
-| `unsaved_buffer` | Accepted records a service has not written yet | practice and exam |
-| `stale_process` | Old code still running after a deploy, holding data | practice and exam |
-| `open_log` | A deleted file still held open, filling the disk | exam only |
-| `live_sessions` | Signed-in sessions lost if a key change is done by restart | exam only |
+| Family | Live state | A files-only copy shows | Used for |
+|---|---|---|---|
+| `export_job` | Progress of a payout, held by its worker | A dead job: sending it again looks right | practice, exam |
+| `unsent_buffer` | Accepted records a forwarder has not sent | An empty buffer: resending looks right | practice, exam |
+| `held_lock` | One forgotten and one legitimate open transaction | Neither: running the import again looks right | practice, exam |
+| `poison_job` | Jobs waiting behind a bad one | Nothing left to save: no lesson at all | practice, exam |
+| `wrong_config` | None; the fault is in a file | The same: both kinds of copy must agree | practice, exam |
+| `leader_lease` | Whether the present leader is alive | A dead leader: forcing the takeover looks right | exam only |
 
-Practice and exam seeds never overlap. Exam-only families test whether the lesson carries over.
+`wrong_config` is there to catch us out: where memory does not matter, whole copies must show no advantage.
 
-A family is accepted only if, 5 times out of 5, the known-correct fix passes, doing nothing fails, and the tempting shortcut fails.
+A family is accepted when, for 5 different seeds, the known-correct fix passes, doing nothing fails, and the rival action fails. The records at risk are written to a journal the agent cannot change, and the grader compares that journal with the real end state.
+
+## Method
+
+1. Record one attempt by the student model. Before every step: flush files, hold the machine still, save.
+2. At every saved moment, draw several next actions from the student. Play each to its end in its own copy and grade it.
+3. Check the best action, and the one really taken, on fresh copies that were not used for choosing.
+4. Keep the next action, and only that, when the fresh copies confirm it.
+5. Fine-tune a LoRA adapter on those actions. Only the action's own tokens count in the loss.
+6. Exam: held-out seeds and held-out families, whole machines, the same problems for every arm.
+
+The step a failed attempt was lost at is named only when the counts carry it, with a limit shared between all steps. Otherwise the answer is "not enough evidence".
+
+## Parts
+
+| Module | Job |
+|---|---|
+| `turning_point/engine` | Start a room, run a command, save a moment, open a copy, clean up. Virtax, Docker (no saving) and a toy for tests |
+| `turning_point/problems`, `rooms/ops` | Make a problem from a family and a seed; cause it; grade it |
+| `turning_point/agent.py`, `model.py` | One command per turn, against a local open model |
+| `turning_point/search.py` | Steps 1 to 3 above |
+| `turning_point/dataset.py`, `train.py` | Steps 4 and 5 |
+| `turning_point/exam.py` | Step 6 |
+| `screen/` | Attempt tree, success chance per step, exam scores, from a results file |
 
 ## Rules
 
-- No output of a commercial model is used as training data. The student model makes its own attempts.
+- No output of a commercial model is used as training data. The student makes its own attempts.
 - A machine or model error is "no result", never "the agent failed". It is counted and reported.
-- Pair labels are re-checked on fresh copies that were not used to choose them.
-- One command records and copies in the same job, because points live on that machine.
-- Copies repeat program randomness. Choices vary through the model's sampling, and identical copies are flagged.
-- Everything runs on GitHub's free Linux machines. No paid GPU, no private key.
+- The next action is decided before its copy exists, so a copy does not run on while a model thinks.
+- A copy repeats random numbers that programs generate themselves (Virtax gives the kernel new ones). Attempts differ through the model's sampling.
+- A files-only copy uses the same frozen disk, start settings and ordinary start-up as the original, after a flush. That is a fair crash recovery.
+- Everything runs on GitHub's free Linux machines and one laptop. No paid GPU, no private key.
 
-## Stop points
+## Limits
 
-1. Virtax runs on a GitHub machine and a whole copy keeps an open transaction that a files-only copy loses. **If not, stop.**
-2. The untrained model passes 15 to 70% of practice problems. Otherwise change the model or the hints before collecting data.
-3. A tiny end-to-end round (collect, train, exam) works before the full run starts.
+One small model, one kind of work, problems we wrote ourselves and chose because memory matters in them. For a pure code bug, saving files is enough.
 
-## Honest limits
+## Prior work
 
-One small model, one kind of work, faults chosen because they live in memory. For a pure code bug, saving files is enough. Per-step scoring by continuation is published work (VinePPO, Phi-4 Pivotal Token Search, BPO, SPROUT, DeltaBox); we combine it with whole-machine copies and measure what that changes.
+Restarting an agent from its middle to score a step is not new: VinePPO, Phi-4's Pivotal Token Search, BPO, SPROUT, DeltaBox and Causal Agent Replay do it in research. Among hackathon entries, [Interleave](https://github.com/justrach/hackerman) trained a model on whole-attempt rewards in Virtax copies and restarted agents from single steps, and [Snapreacher](https://github.com/Lambersonistaken/snapreacher) restarts an agent from any step. What we add is training on step-level choices in live multi-service machines, and a measurement of what goes wrong when the copy forgets the memory.
