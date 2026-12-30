@@ -31,7 +31,7 @@ We applied the two questions to every position of our 18 published incidents tha
 
 ## Where the rule fails
 
-- **It is too careful.** In 12 of the 125 positions with work in memory the copy of the disk was right all the same, and in 97 it only cost time. An example is an import whose repetition is harmless as long as the lock is there. The rule sends you to the dearer copy without need.
+- **It is too careful.** In 12 of the 125 positions with work in memory the copy of the disk was right all the same, and in 97 it only cost time. In `held_lock-0` and `postgres-batch-dead`, for example, a forgotten session is all that is in memory. The import itself is dead, so running it again is right. The rule sends you to the dearer copy without need.
 - **The middle row is a repair we have not tested.** That the copy misleads because it starts what was stopped, we saw in the tables. That stopping the same services in it first is enough, we have not tried.
 - **It needs an honest answer to the first question.** We read it from a command that prints all that can still matter. In a real system somebody has to know that. Work that nobody knows of makes the rule say "safe" when it is not.
 - **Nineteen is a small number.** The first row has few positions, and all are from incidents we wrote or arranged.
