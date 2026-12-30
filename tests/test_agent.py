@@ -48,7 +48,6 @@ def block(command: str) -> str:
         ("```sh\n$ ls -la\n```", "ls -la"),
         ("```bash\nls -la", "ls -la"),
         ("```ls -la```", "ls -la"),
-        ("I will look first.\n" + block("ls -la") + "\nThen I check.", "ls -la"),
         (block("ls") + "\nexit code 0\n" + block("rm x"), "ls"),
         ("<think>rm it?</think>\n" + block("ls"), "ls"),
         ('{"command": "echo \\"hi\\""}', 'echo "hi"'),
@@ -68,7 +67,21 @@ def test_reads_the_first_command(answer, command):
     assert parse(action.text) == action
 
 
-@pytest.mark.parametrize("answer", ["DONE", "done.", "**DONE**", block("DONE"), "It is fixed.\nDONE"])
+def test_the_sentence_before_the_command_is_kept_and_the_rest_is_dropped():
+    action = parse(
+        "The queue is stuck.\n\nI look  at it.\n" + block("ls") + "\nexit code 0\n" + block("rm x")
+    )
+    assert action.text == "The queue is stuck. I look at it.\n" + block("ls")
+    assert parse(action.text) == action
+
+
+def test_the_system_prompt_shows_the_form_the_parser_reads():
+    assert parse(agent.SYSTEM).command == "<command>"
+
+
+@pytest.mark.parametrize(
+    "answer", ["DONE", "done.", "**DONE**", block("DONE"), "It is fixed.\nDONE", "All good. DONE."]
+)
 def test_done(answer):
     assert parse(answer).kind == "done"
 
