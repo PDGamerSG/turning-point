@@ -36,10 +36,9 @@ class Incident:
     moves: Sequence[str]
     arm: Callable[[Room], Awaitable[None]]
     ready: Callable[[Room], Awaitable[None]]
-    settle: Callable[[Room], Awaitable[None]]
-    """Wait until nothing goes on by itself any more."""
     state: Callable[[Room], Awaitable[State]]
-    """All that can still matter. Machines with equal states must act alike under every move."""
+    """Wait until nothing goes on by itself any more, then tell all that can still matter. Machines with equal
+    states must act alike under every move."""
     beyond_repair: Callable[[State], str | None]
     passes: Callable[[Room], Awaitable[bool]]
     """May change the room: it only ever gets a copy."""
@@ -198,7 +197,7 @@ class Solver:
         return None
 
     async def _open(self, moment: Moment, move: str | None) -> Room:
-        """A copy in which the move has been made and everything has come to rest."""
+        """A copy in which the move has been made."""
         room = await self.engine.open(moment, keep="whole" if move is not None else "files")
         self.table.machines += 1
         try:
@@ -206,7 +205,6 @@ class Solver:
                 await self.incident.ready(room)
             else:
                 await room.run(move)
-            await self.incident.settle(room)
             return room
         except BaseException:
             await room.close()
@@ -271,6 +269,7 @@ class Solver:
             try:
                 room = await self._open(self.moments[at], move)
                 try:
+                    await self.incident.state(room)
                     await room.flush()
                     await room.hold()
                     twin = await room.save(f"{self.incident.name}-twin")

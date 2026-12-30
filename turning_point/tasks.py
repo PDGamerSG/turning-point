@@ -82,8 +82,7 @@ def incident(problem: Problem, image: str) -> Incident:
         moves=problems.moves(problem),
         arm=arm,
         ready=problems.wait_ready,
-        settle=partial(problems.settle, problem=problem),
-        state=partial(problems.state_key, problem=problem),
+        state=partial(problems.settle, problem=problem),
         beyond_repair=partial(problems.beyond_repair, problem),
         passes=passes,
     )

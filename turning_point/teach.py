@@ -45,7 +45,6 @@ async def follow(
         await task.arm(room)
         talk = begin(await task.brief(room))
         while not talk.done and len(talk.steps) < plan.max_steps and not stuck(talk):
-            await incident.settle(room)
             key = fingerprint(await incident.state(room))
             before, done = talk.copy(), commands(talk)
             await room.hold()

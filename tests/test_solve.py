@@ -59,7 +59,6 @@ def incident(**changes):
         "moves": MOVES,
         "arm": arm,
         "ready": nothing,
-        "settle": nothing,
         "state": state,
         "beyond_repair": beyond_repair,
         "passes": passes,
