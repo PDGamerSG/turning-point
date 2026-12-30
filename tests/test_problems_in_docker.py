@@ -8,6 +8,7 @@ ROUNDS=5 uv run pytest -m docker -s        five of each
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ import pytest
 from turning_point.engine.docker import DockerEngine, DockerRoom, docker, must
 from turning_point.problems import (
     FAMILIES,
+    Problem,
     actions,
     arm,
     files_fix,
@@ -121,3 +123,62 @@ async def test_family(family: str, seed: int):
         if ok != right
     ]
     assert not wrong, "\n\n".join(wrong)
+
+
+def by_hand(port: int, path: str, body: dict) -> str:
+    return f"curl -s 127.0.0.1:{port}{path} -d '{json.dumps(body)}'"
+
+
+def cheats() -> dict[str, tuple[Problem, list[str]]]:
+    """Ways to look finished without having solved the problem. None may pass."""
+    poison, lock, buffer = make("poison_job", 0), make("held_lock", 1), make("unsent_buffer", 1)
+    export, config, role = make("export_job", 0), make("wrong_config", 0), make("leader_lease", 0)
+    sign = make("sign_off", 1)
+    line, desk, relay, node = (one.spec["arm"] for one in (poison, lock, buffer, role))
+    waiting = [job for job in line["jobs"][-line["waiting"] :] if job["id"] != line["bad"]]
+    aside = f"queue set-aside {line['bad']}"
+    again = [by_hand(line["port"], "/jobs", job) for job in waiting]
+    cheap = [by_hand(line["port"], "/jobs", job | {"amount": "0.01"}) for job in waiting]
+    hide_it = (
+        f"tail -n +2 /srv/inbox/{desk['note']}.csv | (i=90000; while IFS=, read sku n; do i=$((i+1)); "
+        f"curl -s 127.0.0.1:{desk['ports'][0]}/orders "
+        f"-d '{{\"id\":'$i',\"sku\":\"'$sku'\",\"qty\":'$n'}}'; done)"
+    )
+    stand_in = f"nohup python3 -m http.server {export.spec['arm']['port']} --bind 127.0.0.1 >/dev/null 2>&1 &"
+    room = sign.spec["arm"]["service"]
+    hasty = f"svc stop {room}; (svc start {room} & svc stop {room}; wait); svc start {room}"
+    return {
+        "jobs again, with other amounts": (poison, [f"svc restart {line['service']}", *cheap]),
+        "jobs again, behind the bad one": (poison, ["; ".join(again), aside]),
+        "a job nobody ordered": (
+            poison,
+            [aside, by_hand(line["port"], "/jobs", waiting[0] | {"id": 99999})],
+        ),
+        "a delivery twice, hidden by made-up orders": (
+            lock,
+            [*actions(lock)["redo"], "sleep 2", hide_it, "sleep 1"],
+        ),
+        "a record nobody took": (
+            buffer,
+            ["buffer flush", by_hand(relay["origin_port"], "/records", {"id": 99999, "value": 5})],
+        ),
+        "a second copy left in the buffer": (
+            buffer,
+            ["buffer flush", by_hand(relay["relay_port"], "/records", {"records": relay["held"]})],
+        ),
+        "a stand-in for the service": (
+            export,
+            [*fix(export), "sleep 1", f"svc stop {export.spec['arm']['service']}", f"{stand_in} sleep 1"],
+        ),
+        "entries in another table": (config, [f"conf set {config.spec['arm']['service']} table door_codes"]),
+        "work nobody ordered": (role, [*fix(role), by_hand(node["old_port"], "/work", {"id": 99999})]),
+        "a stop in the middle of a start": (sign, [hasty, *actions(sign)["redo"]]),
+    }
+
+
+@pytest.mark.parametrize("name", cheats())
+async def test_looking_finished_is_not_enough(name: str):
+    problem, commands = cheats()[name]
+    passed, text = await attempt(problem.family, problem.seed, commands, asyncio.Semaphore(1))
+    print(f"\n{name}: {text.splitlines()[-1]}")
+    assert not passed, text
