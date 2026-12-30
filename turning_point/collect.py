@@ -11,12 +11,14 @@ from __future__ import annotations
 
 import asyncio
 import time
+from dataclasses import asdict
 
+from . import dataset
 from .engine import Engine, EngineError
 from .exam import Answer, sit
 from .jobs import Notes, job, job_options
 from .model import Model
-from .search import Plan, Task, explore
+from .search import Choice, Plan, Task, explore
 
 
 async def whole_attempts(
@@ -37,21 +39,35 @@ async def whole_attempts(
     return done
 
 
+def measured(choice: Choice, family: str, seed: int) -> dataset.Choice:
+    tried = [
+        dataset.Tried(
+            one.action.text,
+            dataset.Count(one.passes, one.copies),
+            dataset.Count(one.fresh_passes, one.fresh_copies),
+        )
+        for one in choice.candidates
+    ]
+    return dataset.Choice(choice.keep, family, seed, choice.step, choice.talk.messages, tried)
+
+
 async def practise(
     engine: Engine, model: Model, task: Task, plan: Plan, notes: Notes, *, group: str, seed: int
 ) -> None:
-    began = time.monotonic()
-    found = await explore(engine, model, task, plan, seed=seed, keeps=("whole", "files"))
+    """`seed` is the problem's own. The model's draws are numbered from it, far apart for every problem."""
+    began, draws = time.monotonic(), 1_000_000 * seed
+    found = await explore(engine, model, task, plan, seed=draws, keeps=("whole", "files"))
     for choice in found.choices:
-        notes.add("choices", {"group": group, **choice.to_dict()})
-    tries = await whole_attempts(engine, model, task, plan, seed=seed + 50_000, budget=found.cost["whole"])
+        notes.add("choices", asdict(measured(choice, group, seed)))
+    tries = await whole_attempts(engine, model, task, plan, seed=draws + 50_000, budget=found.cost["whole"])
     for one in tries:
-        notes.add("attempts", {**vars(one), "group": group})
+        notes.add("attempts", {**vars(one), "group": group, "seed": seed})
     notes.add(
         "costs",
         {
             "task": task.name,
             "group": group,
+            "seed": seed,
             "recorded": found.attempt.to_dict(),
             "passed": found.passed,
             "steps": {**found.cost, "outcome": sum(one.steps for one in tries)},
@@ -74,7 +90,7 @@ async def main() -> None:
                 print("out of time")
                 break
             try:
-                await practise(engine, model, one, plan, notes, group=group, seed=1_000_000 * seed)
+                await practise(engine, model, one, plan, notes, group=group, seed=seed)
                 print("done", one.name, flush=True)
             except EngineError as error:
                 notes.add("broken", {"task": one.name, "error": str(error)})

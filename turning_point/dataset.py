@@ -117,6 +117,18 @@ def good_actions(
     return distinct(examples)
 
 
+def from_attempts(arm: str, family: str, seed: int, talk: list[Message], passed: bool) -> list[Example]:
+    """The usual way to learn from outcomes: every action of an attempt that passed counts as good."""
+    if not passed:
+        return []
+    acts = [i for i, message in enumerate(talk) if message["role"] == "assistant"]
+    return [
+        Example(arm, family, seed, step, talk[:i], talk[i]["content"], Count(1, 1), Count(0, 0), 0.0)
+        for step, i in enumerate(acts)
+        if parse(talk[i]["content"]).kind != "invalid"
+    ]
+
+
 def pairs(choices: Iterable[Choice], *, min_copies: int = 4, min_gap: float = 0.5) -> list[Pair]:
     """Every two actions from one moment whose success on fresh copies differs by `min_gap` or more."""
     found = []
