@@ -11,3 +11,11 @@ Written on 31 December 2026, 02:40 Indian time. No adapter had been trained, and
 **Does the exam plan allow it?** The plan fixes that both adapters learn from the same conversations, in the same number and order, on practice seeds and four kinds. It does not say how the conversations come about. The exam itself is untouched. We name this change wherever the result is shown.
 
 **Kept of each attempt.** At most two lessons where the arms part, two other commands, one look and one stop; every conversation once.
+
+## A fault in the solver's audit, found before training
+
+Written on 31 December 2026, 04:00 Indian time. Still no adapter, and no exam result looked at.
+
+A second reviewer found that the audit left out merges entered through a power cut. The lessons of the files-only arm rest on exactly those. We repaired the audit. It does not change any table or lesson; it only checks more.
+
+**Are the practice tables right without it?** We went through all 948 power cuts in the 72 tables that were finished then. Each leads to the state that [`turning_point.paper`](../turning_point/paper.py) works out by itself, live work included. No position was open and no power-cut mark was out of date. The tables of `held_lock` were still being made and get the same check before training. What this cannot find is something that neither the state nor the paper model describes. For that, the new audit on real machines is run on the exam kinds' published tables.

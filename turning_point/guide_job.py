@@ -16,8 +16,7 @@ from pathlib import Path
 
 from . import problems
 from .agent import Plan, draw_seed
-from .engine import EngineError
-from .engine.virtax import Shape, VirtaxEngine
+from .engine import Engine, EngineError
 from .jobs import CONTEXT, Notes, share
 from .model import Model, serve
 from .prepare import look_up
@@ -40,7 +39,7 @@ def solved(folder: Path, families: list[str]) -> list[Path]:
     return paths
 
 
-async def lead(engine: VirtaxEngine, model: Model, table: Table, given: argparse.Namespace) -> None:
+async def lead(engine: Engine, model: Model, table: Table, given: argparse.Namespace) -> None:
     family, _, seed = table.name.rpartition("-")
     problem = problems.make(family, int(seed))
     one, broken = task(problem, given.image), incident(problem, given.image)
@@ -62,6 +61,8 @@ async def lead(engine: VirtaxEngine, model: Model, table: Table, given: argparse
 
 
 async def main() -> None:
+    from .engine.virtax import Shape, VirtaxEngine  # the rest can be tested without Virtax
+
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("--tables", type=Path, required=True, help="folder with solved tables, at any depth")
     ask.add_argument("--families", nargs="+", default=list(problems.FAMILIES))

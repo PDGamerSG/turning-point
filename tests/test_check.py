@@ -53,7 +53,7 @@ async def test_every_command_gets_its_verdict():
     ]
     assert shortest(table) == ["resume"]
     text = report(table)
-    assert "cannot be undone: paid twice" in text and "Shortest way out: resume" in text
+    assert "these commands cannot undo it: paid twice" in text and "Shortest way out: resume" in text
     assert "copy of the disk alone would recommend: resubmit. DANGER" in text
 
 
@@ -154,4 +154,4 @@ def test_a_trap_is_told_as_a_trap():
     work_backwards(places)
     text = report(Table("batch", ["end console", "run again", "restart"], places))
     assert "would recommend: run again. Here it solves nothing: 1 more needed" in text
-    assert "A trap: after it, end console cannot be undone any more." in text
+    assert "A trap: after it, these commands cannot undo end console any more." in text
