@@ -26,6 +26,9 @@ log = logging.getLogger(__name__)
 
 State = dict[str, Any]
 
+REPEATS = 3
+"""How often the audit gives a command that seems to change nothing."""
+
 
 @dataclass(frozen=True)
 class Incident:
@@ -44,6 +47,8 @@ class Incident:
     """May change the room: it only ever gets a copy."""
     user: str = "ops"
     """Who gives the commands."""
+    move_seconds: float = 20
+    """The longest one command may take. A command that waits is a move like any other."""
     begin: Callable[[Engine], Awaitable[Room]] | None = None
     """Another way to get the broken machine than starting `image` and arming it."""
     too_far: Callable[[State], str | None] = lambda state: None
@@ -138,6 +143,27 @@ def work_backwards(positions: Sequence[Position]) -> None:
         one.proven_lost = one.wins_in is None and one.id not in in_doubt
 
 
+def walk_forwards(positions: Sequence[Position]) -> None:
+    """Fill in how far each position is from the start, and which are only reached through a power cut.
+
+    This is worked out from the finished table. While solving, copies run side by side, and a position can be
+    met through a cut first and without one later.
+    """
+    for cuts in (True, False):
+        far, line = {0: 0}, deque([0])
+        while line:
+            here = positions[line.popleft()]
+            for to in (*here.after.values(), *([here.after_cut] if cuts else [])):
+                if to is not None and to not in far:
+                    far[to] = far[here.id] + 1
+                    line.append(to)
+        for one in positions:
+            if cuts:
+                one.depth = far.get(one.id, one.depth)
+            else:
+                one.needs_cut = one.id not in far
+
+
 class Solver:
     def __init__(
         self, engine: Engine, incident: Incident, *, max_positions: int = 400, tries: int = 3
@@ -147,8 +173,8 @@ class Solver:
         self.table = Table(incident.name, list(incident.moves), [])
         self.known: dict[str, int] = {}
         self.moments: dict[int, Moment] = {}
-        self.twins: list[tuple[int, int, str]] = []
-        """(from, to, move): another way into a position that was already known."""
+        self.twins: list[tuple[int, int, str | None]] = []
+        """(from, to, move): another way into a position that was already known. `None` is the power cut."""
         self.lock = asyncio.Lock()
 
     async def solve(self, *, audits: int = 0, seed: int = 0) -> Table:
@@ -158,6 +184,7 @@ class Solver:
             while line:
                 found = await asyncio.gather(*(self._expand(at) for at in line))
                 line = sorted({new for some in found for new in some})
+            walk_forwards(self.table.positions)
             work_backwards(self.table.positions)
             await self._audit(audits, random.Random(seed))
             if audits:
@@ -216,7 +243,7 @@ class Solver:
                 here.after[move] = to
             if not new:
                 self.table.merged += 1
-                self.twins.append((at, to, move or ""))
+                self.twins.append((at, to, move))
             return to if new else None
         return None
 
@@ -228,7 +255,7 @@ class Solver:
             if move is None:
                 await self.incident.ready(room)
             else:
-                await room.run(move, user=self.incident.user)
+                await room.run(move, user=self.incident.user, timeout=self.incident.move_seconds)
             return room
         except BaseException:
             await room.close()
@@ -240,32 +267,19 @@ class Solver:
         key = fingerprint(state)
         async with self.lock:
             if key in self.known:
-                one = self.table.positions[self.known[key]]
-                self._shorter(one, depth, by_cut)
-                return one.id, False
+                return self.known[key], False
             if len(self.table.positions) >= self.max_positions:
                 return None, False
             await room.flush()
             await room.hold()
             one = Position(len(self.table.positions), state, depth, needs_cut=by_cut)
-            one.lost_because = self.incident.beyond_repair(state)
+            one.lost_because = self.incident.beyond_repair(state) or None
             if not one.lost_because:
                 one.open_because = self.incident.too_far(state)
             self.moments[one.id] = await room.save(f"{self.incident.name}-{one.id}")
             self.known[key] = one.id
             self.table.positions.append(one)
             return one.id, True
-
-    def _shorter(self, one: Position, depth: int, by_cut: bool) -> None:
-        """A position can be met first after a power cut, and later without one."""
-        one.depth = min(one.depth, depth)
-        if one.needs_cut and not by_cut:
-            line = [one.id]
-            while line:
-                here = self.table.positions[line.pop()]
-                if here.needs_cut:
-                    here.needs_cut = False
-                    line += here.after.values()
 
     async def _judge(self, at: int) -> None:
         for left in reversed(range(self.tries)):
@@ -286,12 +300,23 @@ class Solver:
         """Were we right to merge? Enter a position the other way, make every move, and compare.
 
         The state we compare is our own description. If it left out something that matters, two ways into one
-        position would sooner or later act differently here.
+        position would sooner or later act differently here. The power cut is compared like any other move.
+        Half of the ways we enter by are power cuts, because what files-only copies advise rests on those.
+
+        A command that seems to change nothing at the start is also given `REPEATS` times in one copy. It may
+        count its tries where our description does not look.
         """
         followed = {one.id for one in self.table.positions if not (one.lost_because or one.open_because)}
-        ways = [one for one in self.twins if one[1] in followed and one[2]]
-        report = {"merges_checked": 0, "moves_compared": 0, "different": 0}
-        for at, to, move in dice.sample(ways, min(times, len(ways))):
+        ways = [one for one in self.twins if one[1] in followed]
+        cuts = [one for one in ways if one[2] is None]
+        commands = [one for one in ways if one[2] is not None]
+        by_cut = min(len(cuts), max(times // 2, times - len(commands)))
+        dice.shuffle(cuts)
+        cuts.sort(key=lambda one: one[0] != 0)  # what files-only copies say at the start is always checked
+        chosen = cuts[:by_cut] + dice.sample(commands, min(times - by_cut, len(commands)))
+        names = ("merges_checked", "cut_merges_checked", "moves_compared", "cuts_compared", "repeats_checked")
+        report = dict.fromkeys((*names, "different", "failed"), 0)
+        for at, to, move in chosen:
             try:
                 room = await self._open(self.moments[at], move)
                 try:
@@ -302,24 +327,47 @@ class Solver:
                 finally:
                     await room.close()
                 try:
-                    seen = await asyncio.gather(*(self._peek(twin, one) for one in self.table.moves))
+                    seen = await asyncio.gather(*(self._peek(twin, one) for one in (*self.table.moves, None)))
                 finally:
                     await self.engine.drop(twin)
             except EngineError as error:
                 log.warning("%s: audit: %s", self.incident.name, error)
+                report["failed"] += 1
                 continue
-            expected = [self.table.positions[to].after.get(one) for one in self.table.moves]
+            there = self.table.positions[to]
+            expected = [*(there.after.get(one) for one in self.table.moves), there.after_cut]
             report["merges_checked"] += 1
+            report["cut_merges_checked"] += move is None
+            report["cuts_compared"] += there.after_cut is not None
             for got, wanted in zip(seen, expected, strict=True):
                 if wanted is not None:
                     report["moves_compared"] += 1
                     report["different"] += got != wanted
+        idle = [move for move, to in self.table.positions[0].after.items() if to == 0] if times else []
+        for same in await asyncio.gather(*(self._again(move) for move in idle)):
+            report["failed" if same is None else "repeats_checked"] += 1
+            report["different"] += same is False
         self.table.audit = report
+
+    async def _again(self, move: str) -> bool | None:
+        """Does a command that changed nothing still change nothing after `REPEATS` times?"""
+        try:
+            room = await self._open(self.moments[0], move)
+            try:
+                for _ in range(REPEATS - 1):
+                    await room.run(move, user=self.incident.user, timeout=self.incident.move_seconds)
+                return self.known.get(fingerprint(await self.incident.state(room))) == 0
+            finally:
+                await room.close()
+        except EngineError as error:
+            log.warning("%s: %s, again: %s", self.incident.name, move, error)
+            return None
 
     async def _check_lost(self) -> None:
         """Is lost really lost? `beyond_repair` is our own rule, so try every move from every lost position.
 
-        The rule must still hold for each result. By induction no sequence of these commands then repairs it.
+        The rule must still hold for each result. That tests it one command deep. A longer way back is ruled
+        out by the rule alone, which only names facts that no command can undo.
         """
         lost = [one for one in self.table.positions if one.lost_because and one.id in self.moments]
         report = {"lost_checked": len(lost), "moves_from_lost": 0, "repaired": 0}
@@ -328,7 +376,7 @@ class Solver:
             try:
                 room = await self._open(self.moments[at], move)
                 try:
-                    return self.incident.beyond_repair(await self.incident.state(room)) is not None
+                    return bool(self.incident.beyond_repair(await self.incident.state(room)))
                 finally:
                     await room.close()
             except EngineError as error:
@@ -339,10 +387,11 @@ class Solver:
         for answer in await asyncio.gather(*(still_lost(*job) for job in jobs)):
             report["moves_from_lost"] += answer is not None
             report["repaired"] += answer is False
+            self.table.audit["failed"] += answer is None
         report["repaired"] += sum(bool(one.passes) for one in lost)
         self.table.audit |= report
 
-    async def _peek(self, moment: Moment, move: str) -> int | None:
+    async def _peek(self, moment: Moment, move: str | None) -> int | None:
         room = await self._open(moment, move)
         try:
             return self.known.get(fingerprint(await self.incident.state(room)))

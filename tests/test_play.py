@@ -75,8 +75,13 @@ def test_a_difference_that_the_short_form_does_not_show_is_still_told():
 
 
 def test_rows_of_the_database_are_facts_too():
-    state = {"rows": {"items": [{"sku": "tea", "price": 5}]}, "work": "none"}
-    assert play.grouped(play.facts(state)) == ["items: tea: price 5", "work: none"]
+    state = {"services": {}, "arrived": [], "rows": {"items": [{"sku": "tea", "price": 5}]}}
+    assert play.grouped(play.facts(state)) == ["items: tea: price 5"]
+
+
+def test_a_state_of_somebody_elses_machine_can_be_shown():
+    state = {"services": {"web": "up"}, "queue": [3, 4, 5], "locked": True}
+    assert play.grouped(play.facts(state)) == ["services: web up", "queue: 3-5", "locked: True"]
 
 
 def test_numbers_in_a_row_are_written_as_one():
@@ -241,6 +246,28 @@ async def test_a_saved_table_is_read_without_virtax(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(play, "engine_for", lambda given: pytest.fail("no machine is needed"))
     assert await play.main() == 0
     assert "export_job-1: 4 positions" in capsys.readouterr().out
+
+
+async def test_a_table_of_somebody_elses_incident_can_be_read_but_not_opened(tmp_path, monkeypatch, capsys):
+    table = small()
+    table.name = "stuck-queue"
+    path = tmp_path / "table.json"
+    path.write_text(json.dumps(table.to_dict()))
+    monkeypatch.setattr(sys, "argv", ["play", "--table", str(path)])
+    assert await play.main() == 0
+    monkeypatch.setattr(sys, "argv", ["play", "--table", str(path), "--at", "0", "--image", "x"])
+    with pytest.raises(SystemExit):
+        await play.main()
+    assert "not opened again" in capsys.readouterr().err
+
+
+def test_a_repaired_lost_position_spoils_the_table():
+    table = small()
+    assert play.trusted(table) and "lost positions" not in play.effort(table)
+    table.audit |= {"lost_checked": 1, "moves_from_lost": 2, "repaired": 1}
+    assert not play.trusted(table) and "2 commands from 1 lost positions, 1 repaired one" in play.effort(
+        table
+    )
 
 
 def test_cells_cannot_break_a_table():

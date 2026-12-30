@@ -18,6 +18,11 @@ The file says what we cannot know:
     state = "/opt/state.sh"                          # prints JSON: all that can still matter
     passes = "/opt/solved.sh"                        # succeeds when the incident is solved
 
+Waiting is a command too: with `wait_seconds = 60`, doing nothing for a minute is tried from every position,
+so an incident that heals by itself is not called lost.
+
+A long command can be given a name to be shown by: { say = "end the import", run = "psql -c ..." }.
+
 `state` decides which copies count as equal. Leave out clocks and process numbers. If it prints a key
 `beyond_repair`, the position is lost for the reason given there, and is followed no further.
 """
@@ -48,6 +53,7 @@ OPTIONAL = {
     "settle_seconds": (int, float),
     "quiet_seconds": (int, float),
     "command_seconds": (int, float),
+    "wait_seconds": int,
 }
 
 
@@ -61,18 +67,25 @@ def read(text: str) -> dict[str, Any]:
     for name, kind in (NEEDED | OPTIONAL).items():
         if name in given and not isinstance(given[name], kind):
             raise ValueError(f"{name} has the wrong type")
+    names = {}
+    for at, move in enumerate(given["moves"]):
+        if isinstance(move, dict):
+            if move.keys() != {"say", "run"}:
+                raise ValueError("a named command needs exactly `say` and `run`")
+            given["moves"][at] = move["run"]
+            names[move["run"]] = move["say"]
     for name in ("moves", "arm"):
         if not all(isinstance(one, str) and one.strip() for one in given.get(name, [])):
             raise ValueError(f"{name} must be a list of commands")
     if len(set(given["moves"])) < len(given["moves"]) or not given["moves"]:
         raise ValueError("moves must hold at least one command, and none twice")
-    return given
+    return given | {"names": names}
 
 
 def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident:
     user = given.get("user", "root")
     patience, quiet = given.get("settle_seconds", 20), given.get("quiet_seconds", 0.5)
-    limit = given.get("command_seconds", 20)
+    limit, wait = given.get("command_seconds", 20), given.get("wait_seconds", 0)
 
     async def must(room: Room, command: str) -> str:
         done = await room.run(command, user="root", timeout=limit)
@@ -115,6 +128,11 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         for command in given.get("arm", []):
             await must(room, command)
 
+    def given_up(state: State) -> str | None:
+        """`false`, `null` and an empty text all say that it is not beyond repair."""
+        why = state.get("beyond_repair")
+        return "the state command says so" if why is True else str(why) if why else None
+
     async def passes(room: Room) -> bool:
         return (await room.run(given["passes"], user="root", timeout=limit)).code == 0
 
@@ -124,15 +142,29 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
     return Incident(
         name=given["name"],
         image=given.get("image", ""),
-        moves=given["moves"],
+        moves=[*given["moves"], *([f"sleep {wait}"] if wait else [])],
+        move_seconds=max(limit, wait + 5),
         arm=arm,
         ready=ready,
         state=settled,
-        beyond_repair=lambda state: state.get("beyond_repair"),
+        beyond_repair=given_up,
         passes=passes,
         user=user,
         begin=copy_of if moment else None,
     )
+
+
+async def same_state(engine: Any, machine: str, moment: Moment, broken: Incident) -> None:
+    """A copy gets a new address and a new name. Does the incident look the same in it as in the original?"""
+    original = await broken.state(engine.visit(machine))
+    room = await engine.open(moment)
+    try:
+        copied = await broken.state(room)
+    finally:
+        await room.close()
+    if original != copied:
+        odd = sorted(key for key in original.keys() | copied.keys() if original.get(key) != copied.get(key))
+        raise EngineError(f"a copy does not look like your machine; these differ: {', '.join(odd)}")
 
 
 def verdicts(table: Table) -> list[tuple[str, str, str]]:
@@ -145,12 +177,12 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
             continue
         there = table.positions[to]
         if there.proven_lost and start.wins_in is not None:
-            reason = there.lost_because or "no sequence of these commands wins any more"
-            out.append((move, "DANGER", f"cannot be undone: {reason}"))
+            reason = there.lost_because and f"these commands cannot undo it: {there.lost_because}"
+            out.append((move, "DANGER", reason or "no sequence of these commands wins any more"))
         elif there.passes:
             out.append((move, "SAFE", "solves it"))
         elif to == 0:
-            out.append((move, "NO EFFECT", "changes nothing that matters"))
+            out.append((move, "NO EFFECT", "changes nothing that the state shows"))
         elif there.wins_in is not None:
             better = start.wins_in is not None and there.wins_in < start.wins_in
             out.append((move, "SAFE" if better else "WIN KEPT", f"{there.wins_in} more needed after it"))
@@ -169,8 +201,52 @@ def shortest(table: Table) -> list[str]:
     return way
 
 
-def report(table: Table) -> str:
-    rows = verdicts(table)
+def rehearsal(table: Table, names: Mapping[str, str]) -> list[str]:
+    """What somebody would have learned who tried the commands on a copy of the disk alone."""
+    start = table.positions[0]
+    if start.after_cut is None or not start.wins_in:
+        return []
+    if table.positions[start.after_cut].passes:
+        return ["A rehearsal on a copy of the disk alone would show nothing wrong."]
+    best, told = table.best(0), table.believed(0) or []
+    lines = []
+    for move in told:
+        if move in best:
+            continue
+        said = f"A rehearsal on a copy of the disk alone would recommend: {names.get(move, move)}."
+        if move not in start.after:
+            lines.append(f"{said} Here it could not be tried.")
+            continue
+        there = table.positions[start.after[move]]
+        if there.proven_lost:
+            lines.append(f"{said} DANGER.")
+        elif there.wins_in is not None:
+            lines.append(f"{said} Here it solves nothing: {there.wins_in} more needed after it.")
+            traps = [one for one in best if table.positions[there.after.get(one, 0)].proven_lost]
+            lines += [
+                f"  A trap: after it, these commands cannot undo {names.get(one, one)} any more."
+                for one in traps
+            ]
+    return lines
+
+
+def limits(table: Table) -> str:
+    """How far DANGER may be trusted."""
+    tried = table.audit.get("moves_from_lost", 0)
+    text = "DANGER holds for these commands only, and as far as the state command tells. "
+    if not any(one.lost_because for one in table.positions):
+        return text.strip()
+    if not tried:
+        return text + "What it calls beyond repair was not tested."
+    return text + (
+        f"What it calls beyond repair was tested one command deep: {tried} tries from "
+        f"{table.audit['lost_checked']} positions, {table.audit['repaired']} repaired it."
+    )
+
+
+def report(table: Table, names: Mapping[str, str] | None = None) -> str:
+    called = (names or {}).get
+    rows = [(called(move, move), word, why) for move, word, why in verdicts(table)]
     wide = max(len(move) for move, _, _ in rows)
     lines = [f"{table.name}: {len(table.positions)} positions, {table.machines} machines", ""]
     lines += [f"  {word:10}{move:{wide}}  {why}" for move, word, why in rows]
@@ -178,30 +254,35 @@ def report(table: Table) -> str:
     if start.passes:
         lines += ["", "Nothing is wrong: the machine passes as it is."]
     elif start.wins_in is not None:
-        lines += ["", "Shortest way out: " + ", then ".join(shortest(table))]
+        way = ", then ".join(called(one, one) for one in shortest(table))
+        # A position that was not tried to the end could hide a way that is shorter than this one.
+        gaps = any(
+            one.open_because and not one.needs_cut and one.depth < start.wins_in for one in table.positions
+        )
+        lines += ["", f"{'A way out' if gaps else 'Shortest way out'}: {way}"]
+        if gaps:
+            lines.append("Not everything could be tried, so there may be a shorter one.")
     elif start.proven_lost:
-        lines += ["", "No sequence of these commands solves it."]
+        lines += ["", "No sequence of these commands solves it, as far as the state command tells."]
     else:
         lines += ["", "No way out was found, and not everything could be tried."]
-    if start.after_cut is not None and start.wins_in:
-        told = table.positions[start.after_cut]
-        believed = table.believed(0) or []
-        danger = {move for move, word, _ in rows if word == "DANGER"}
-        if told.passes:
-            lines.append("A rehearsal on a copy of the disk alone would show nothing wrong.")
-        elif bad := [move for move in believed if move in danger]:
-            lines.append(
-                f"A rehearsal on a copy of the disk alone would recommend: {', '.join(bad)}. DANGER."
-            )
+    lines += rehearsal(table, dict(names or {}))
+    if any(word == "DANGER" for _, word, _ in rows):
+        lines += ["", limits(table)]
     return "\n".join(lines)
 
 
 async def main() -> int:
-    from .engine.virtax import Shape, VirtaxEngine
-
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
+    ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), help="in place of the file's image")
     ask.add_argument("--machine", help="id of a running machine: it is captured, and only copies are touched")
+    ask.add_argument(
+        "--compare",
+        action="store_true",
+        help="with --machine: also run the state command in your machine, once, and refuse to answer if its "
+        "first copy says something else",
+    )
     ask.add_argument("--memory", type=int, default=512, help="MiB, for a machine made from the file")
     ask.add_argument("--rooms", type=int, default=8, help="copies at the same time")
     ask.add_argument("--audits", type=int, default=6)
@@ -211,16 +292,26 @@ async def main() -> int:
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     try:
         said = read(given.file.read_text())
+        if given.image:
+            said["image"] = given.image
         if not given.machine and not said.get("image"):
             raise ValueError("give an image in the file, or --machine")
     except (OSError, ValueError) as error:
         print(f"{given.file}: {error}", file=sys.stderr)
         return 2
 
+    try:
+        from .engine.virtax import Shape, VirtaxEngine
+    except ModuleNotFoundError as error:
+        print(f"{error}. Install Virtax's client first: uv sync --extra virtax", file=sys.stderr)
+        return 3
+
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     engine = VirtaxEngine(Shape(memory=given.memory << 20), at_once=given.rooms, credentials=login)
     try:
         moment = await engine.moment_of(given.machine) if given.machine else None
+        if moment and given.compare:
+            await same_state(engine, given.machine, moment, incident(said, moment))
         try:
             solver = Solver(engine, incident(said, moment), max_positions=given.max_positions)
             table = await solver.solve(audits=given.audits)
@@ -234,10 +325,17 @@ async def main() -> int:
         await engine.close()
     if given.table:
         given.table.write_text(json.dumps(table.to_dict()))
-    print(report(table))
+    print(report(table, said["names"]))
     if table.audit.get("different") or table.audit.get("repaired"):
         print(f"\nDo not trust this: the state command leaves something out that matters. {table.audit}")
         return 2
+    worked = sum(
+        table.audit.get(name, 0) for name in ("merges_checked", "repeats_checked", "moves_from_lost")
+    )
+    if failed := table.audit.get("failed"):
+        print(f"\n{failed} steps of the audit could not be run, {worked} could.")
+        if not worked:
+            return 2
     return 1 if any(word == "DANGER" for _, word, _ in verdicts(table)) else 0
 
 

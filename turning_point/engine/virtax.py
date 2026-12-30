@@ -183,6 +183,15 @@ class VirtaxRoom:
             self.engine.places.release()
 
 
+class Visit(VirtaxRoom):
+    """Somebody else's machine. Nothing here may change whether it runs."""
+
+    async def _refuse(self) -> None:
+        raise EngineError(f"{self.id} is not ours to hold, save or stop")
+
+    hold = go = close = _refuse
+
+
 class VirtaxEngine:
     """Every thing it makes carries one run label, so `close` can sweep up whatever is left.
 
@@ -274,6 +283,10 @@ class VirtaxEngine:
             blocks=blocks,
         )
         return Moment(point.id, f"of-{machine}", seconds, handle=(point, shape))
+
+    def visit(self, machine: str) -> VirtaxRoom:
+        """A machine that is not ours, to run a command in it. It holds no place, and must never be closed."""
+        return Visit(self, machine, Shape())
 
     async def _new(self, disk: str, point: str | None, shape: Shape, frozen: Any = ()) -> VirtaxRoom:
         await self.places.acquire()

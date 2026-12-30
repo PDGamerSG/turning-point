@@ -1,0 +1,54 @@
+# Solve incidents in public software, from their own files.
+name: incidents
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["incidents/**", ".github/workflows/incidents.yml"]
+concurrency:
+  group: incidents-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  find:
+    runs-on: ubuntu-26.04
+    outputs:
+      files: ${{ steps.list.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: echo "files=$(ls incidents/*/*.toml | jq -Rcn '[inputs]')" >> "$GITHUB_OUTPUT"
+  solve:
+    needs: find
+    name: ${{ matrix.file }}
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJSON(needs.find.outputs.files) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      # A pull request can choose this name, so it must never be pasted into a script.
+      FILE: ${{ matrix.file }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh "$(dirname "$FILE")"
+      - run: ./scripts/install-virtax.sh
+      - name: Check every command
+        run: |
+          mkdir -p runs/incidents
+          name=$(echo "$FILE" | tr '/.' '--')
+          uv run python -m turning_point.check "$FILE" --table "runs/incidents/$name.json" | tee "runs/incidents/$name.txt" || true
+          test -s "runs/incidents/$name.json"
+          uv run python -m turning_point.play --table "runs/incidents/$name.json"
+          { echo "### $FILE"; echo '```'; cat "runs/incidents/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: incident-${{ strategy.job-index }}
+          path: runs/incidents
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager

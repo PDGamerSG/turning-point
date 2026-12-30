@@ -5,7 +5,7 @@ import pytest
 from turning_point.check import incident, read, report, shortest, verdicts
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
-from turning_point.solve import Solver
+from turning_point.solve import Position, Solver, Table, work_backwards
 
 FILE = """
 name = "payout"
@@ -53,7 +53,7 @@ async def test_every_command_gets_its_verdict():
     ]
     assert shortest(table) == ["resume"]
     text = report(table)
-    assert "cannot be undone: paid twice" in text and "Shortest way out: resume" in text
+    assert "these commands cannot undo it: paid twice" in text and "Shortest way out: resume" in text
     assert "copy of the disk alone would recommend: resubmit. DANGER" in text
 
 
@@ -66,6 +66,16 @@ async def test_a_running_machine_is_copied_and_left_alone():
     assert dict((move, word) for move, word, _ in verdicts(table))["resubmit"] == "DANGER"
     assert json.loads((await mine.run("state")).output) == {"work": "paused", "paid": 0}
     assert list(engine.rooms) == [mine.id]
+
+
+async def test_a_long_command_is_shown_by_its_name():
+    named = FILE.replace('"resubmit"', '{ say = "pay again", run = "resubmit" }')
+    said = read(named)
+    table = await Solver(FakeEngine(boot, shell), incident(said)).solve()
+    text = report(table, said["names"])
+    assert "DANGER    pay again" in text and "would recommend: pay again. DANGER" in text
+    with pytest.raises(ValueError, match="say"):
+        read(FILE.replace('"resubmit"', '{ run = "resubmit" }'))
 
 
 @pytest.mark.parametrize(
@@ -94,3 +104,54 @@ async def test_a_state_that_never_rests_or_is_no_json_is_no_answer():
         await Solver(FakeEngine(boot, restless), incident(hurried)).solve()
     with pytest.raises(EngineError, match="did not print JSON"):
         await Solver(FakeEngine(boot, lambda *_: Result(0, "hello")), incident(hurried)).solve()
+
+
+HEALING = """
+name = "cache warms up"
+image = "toy"
+arm = ["arm"]
+moves = ["restart"]
+state = "state"
+passes = "solved"
+quiet_seconds = 0
+"""
+
+
+def healing(state, command, user):
+    """Only time helps: it takes 30 s, and every restart begins anew."""
+    clock = state.memory.setdefault("waited", 0)
+    if command.startswith("sleep "):
+        state.memory["waited"] = min(30, clock + int(command.split()[1]))
+    elif command == "restart":
+        state.memory["waited"] = 0
+    elif command == "state":
+        return Result(0, json.dumps({"waited": clock}))
+    elif command == "solved":
+        return Result(0 if clock == 30 else 1, "")
+    return Result(0, "")
+
+
+async def test_an_incident_that_heals_by_itself_is_not_called_lost():
+    def start(state):
+        state.memory["waited"] = 0
+
+    without = await Solver(FakeEngine(start, healing), incident(read(HEALING))).solve()
+    assert without.positions[0].proven_lost  # with the commands listed, and nobody waiting
+    patient = await Solver(
+        FakeEngine(start, healing), incident(read(HEALING + "wait_seconds = 15\n"))
+    ).solve()
+    assert patient.positions[0].wins_in == 2 and shortest(patient) == ["sleep 15", "sleep 15"]
+
+
+def test_a_trap_is_told_as_a_trap():
+    """Advice that loses nothing by itself, but turns the right command into the one that does."""
+    places = [Position(n, {"at": n}, 0) for n in range(5)]
+    start, solved, line, lost, cut = places
+    solved.passes, lost.lost_because = True, "booked twice"
+    start.after, start.after_cut = {"end console": 1, "run again": 2}, 4
+    line.after = {"end console": 3, "restart": 1}
+    cut.after = {"run again": 1}
+    work_backwards(places)
+    text = report(Table("batch", ["end console", "run again", "restart"], places))
+    assert "would recommend: run again. Here it solves nothing: 1 more needed" in text
+    assert "A trap: after it, these commands cannot undo end console any more." in text
