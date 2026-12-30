@@ -1,0 +1,25 @@
+# etcd refuses every write: "mvcc: database space exceeded". Get it to work again and lose nothing.
+#
+# etcd 3.6.18, unchanged. See README.md for what is ours. Here we expect a copy of the disk alone to be right.
+
+name = "etcd-space-exceeded"
+image = "turning-point-etcd"  # docker build -t turning-point-etcd incidents/etcd
+
+ready = "etcdctl endpoint status"
+arm = ["/incident/arm.sh"]
+state = "/incident/state.sh"
+passes = "/incident/solved.sh"
+quiet_seconds = 1
+command_seconds = 60  # the arming takes the longest
+
+moves = [
+    { say = "look", run = "etcdctl endpoint status; etcdctl alarm list" },
+    # The next three are etcd's own: https://etcd.io/docs/v3.6/op-guide/maintenance/#space-quota
+    { say = "compact away the old versions", run = "etcdctl compact $(etcdctl endpoint status --write-out json | grep -Eo '\"revision\":[0-9]*' | grep -Eo '[0-9]*$')" },
+    { say = "defragment", run = "etcdctl defrag" },
+    { say = "disarm the alarm", run = "etcdctl alarm disarm" },
+    { say = "delete the report, the biggest key", run = "etcdctl del /shop/report" },
+    { say = "restart etcd", run = "/incident/etcd.sh restart" },
+    { say = "start with an empty data directory", run = "/incident/etcd.sh empty" },
+    { say = "wait", run = "sleep 5" },
+]

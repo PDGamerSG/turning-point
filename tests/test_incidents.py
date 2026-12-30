@@ -2,6 +2,7 @@
 
 docker build -t turning-point-postgres incidents/postgres
 docker build -t turning-point-graphile-worker incidents/graphile-worker
+docker build -t turning-point-etcd incidents/etcd
 """
 
 from __future__ import annotations
@@ -46,6 +47,13 @@ def test_the_job_queue_is_the_official_one():
     images = re.findall(r"^FROM (\S+)", text, re.M)
     assert images == ["docker.io/library/node:24.24.0-alpine", "docker.io/library/postgres:17.12-alpine"]
     assert not re.search(r"apk|npm install|patch|ENTRYPOINT", text)
+
+
+def test_etcd_is_the_official_one():
+    text = (HERE / "etcd" / "Dockerfile").read_text()
+    images = re.findall(r"^FROM (\S+)", text, re.M)
+    assert images == ["gcr.io/etcd-development/etcd:v3.6.18", "docker.io/library/debian:trixie-slim"]
+    assert not re.search(r"apt|curl|ENTRYPOINT", text)
 
 
 def test_live_and_dead_differ_in_nothing_but_how_they_are_broken():
@@ -135,6 +143,22 @@ WORKER_DEAD = {
     ("pg_ctl", "force_unlock", "sleep"): True,
     ("power cut", "force_unlock", "sleep"): True,
 }
+ETCD = {
+    (): False,
+    ("compact", "defrag", "disarm"): True,
+    ("compact", "disarm", "defrag"): True,
+    ("disarm", "compact", "defrag"): True,
+    ("disarm",): False,
+    ("compact", "disarm"): False,
+    ("defrag", "disarm"): False,
+    ("compact", "defrag"): False,
+    ("defrag", "compact", "disarm"): False,
+    ("restart", "sleep", "compact", "defrag", "disarm"): True,
+    ("del /shop/report", "compact", "defrag", "disarm"): False,
+    ("empty",): False,
+    ("power cut", "compact", "defrag", "disarm"): True,
+    ("compact", "power cut", "defrag", "power cut", "disarm"): True,
+}
 WAYS = {
     "postgres/incident": PAYOUT,
     "postgres/batch-live": BATCH_LIVE,
@@ -142,6 +166,7 @@ WAYS = {
     "postgres/batch-prepared": BATCH_PREPARED,
     "graphile-worker/live": WORKER_LIVE,
     "graphile-worker/dead": WORKER_DEAD,
+    "etcd/incident": ETCD,
 }
 
 
@@ -230,3 +255,27 @@ async def test_a_power_cut_turns_the_live_worker_into_the_dead_one(request: pyte
     _, dead = await walk(folder / "dead.toml", ("power cut", "force_unlock"))
     assert live[0] != live[1] == dead[0] == dead[1]
     assert dead[2] == live[0], "the right command on the dead machine leads to the live one"
+
+
+ETCD_PLACES = [
+    (*steps, *report, *alarm)
+    for steps in ((), ("compact",), ("compact", "defrag"))
+    for report in ((), ("del /shop/report",))
+    for alarm in ((), ("disarm",))
+] + [("empty",)]
+
+
+@pytest.mark.docker
+@pytest.mark.parametrize("way", ETCD_PLACES, ids=str)
+async def test_a_power_cut_changes_nothing_in_etcd(request: pytest.FixtureRequest, way: tuple[str, ...]):
+    need(request, "etcd/incident")
+    _, states = await walk(HERE / "etcd" / "incident.toml", (*way, "power cut"))
+    assert states[-1] == states[-2], states
+
+
+@pytest.mark.docker
+async def test_what_changes_nothing_in_etcd(request: pytest.FixtureRequest):
+    need(request, "etcd/incident")
+    way = ("alarm list", "defrag", "restart", "sleep")
+    _, states = await walk(HERE / "etcd" / "incident.toml", way)
+    assert all(one == states[0] for one in states), states
