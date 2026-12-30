@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import os
+import random
 import time
 from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
@@ -14,6 +15,9 @@ from pathlib import Path
 from .engine import Engine
 from .model import Model, serve
 from .search import Task
+
+EXAM_SEEDS = 10_000
+"""Problems with this seed or a higher one are for the exam only. Practice may never see them."""
 
 
 class Notes:
@@ -69,7 +73,9 @@ async def job(given: argparse.Namespace) -> AsyncIterator[Job]:
 
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     families = given.families or list(problems.PRACTICE)
-    pairs = list(share([(family, seed) for seed in given.seeds for family in families], given.shard))
+    every = [(family, seed) for seed in given.seeds for family in families]
+    random.Random(0).shuffle(every)  # so that no share gets only one family
+    pairs = list(share(every, given.shard))
     tasks = [(task(problems.make(family, seed), given.image), family, seed) for family, seed in pairs]
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     end = time.monotonic() + 60 * given.minutes

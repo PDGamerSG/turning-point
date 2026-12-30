@@ -1,8 +1,6 @@
 name: pilot
 on:
   workflow_dispatch:
-  pull_request:
-    paths: [".github/workflows/pilot.yml", "turning_point/agent.py", "scripts/get-*.sh"]
 concurrency:
   group: pilot-${{ github.ref }}
   cancel-in-progress: true
@@ -39,7 +37,7 @@ jobs:
       - name: Sit the problems
         run: >
           uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.name }}
-          --seeds 0:8 --temperature 0.8 --minutes 30 --out runs/pilot
+          --pilot --seeds 0:8 --temperature 0.8 --minutes 30 --out runs/pilot
       - uses: actions/upload-artifact@v4
         if: always()
         with:

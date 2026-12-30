@@ -106,6 +106,9 @@ class Manager:
             line.settimeout(1)
             return line.connect_ex(("127.0.0.1", read_unit(one.name).port)) == 0
 
+    def all_answer(self) -> bool:
+        return all(one.process is not None and self.answers(one) for one in list(self.all.values()))
+
     def start(self, one: Running, seconds: float = 15) -> str:
         with self.changed:
             if one.process:
@@ -243,7 +246,10 @@ def main() -> None:
     manager.refresh()
     for unit in all_units():
         print(manager.start(manager.all[unit.name]), flush=True)
-    manager.booted.set()
+    manager.booted.set()  # from here on `svc` answers, also when something is broken
+    # Nobody may take a half-started machine for a whole one, so say "ready" only when everything answers.
+    while not manager.all_answer():
+        time.sleep(0.1)
     READY.touch()
     print(f"ready after {time.monotonic() - began:.1f}s", flush=True)
     while True:

@@ -4,7 +4,7 @@ import pytest
 from test_search import TASK, RandomModel, boot, shell
 
 from turning_point.collect import practise
-from turning_point.dataset import Choice, from_attempts, good_actions, read_jsonl
+from turning_point.dataset import Choice, from_attempts, read_jsonl, verified
 from turning_point.engine.fake import FakeEngine
 from turning_point.jobs import Notes, share, span
 from turning_point.search import Plan
@@ -17,12 +17,8 @@ async def test_every_arm_spends_about_the_same(tmp_path):
     cost = json.loads((tmp_path / "costs.jsonl").read_text())["steps"]
     assert cost["whole"] <= cost["outcome"] < cost["whole"] + 4 * plan.max_steps
     choices = read_jsonl(tmp_path / "choices.jsonl", Choice)
-    good = {
-        arm: good_actions([one for one in choices if one.arm == arm], min_copies=2)
-        for arm in ("whole", "files")
-    }
-    first = {arm: [one.action for one in rows if one.step == 0] for arm, rows in good.items()}
-    assert "resume" in first["whole"][0] and "resubmit" in first["files"][0]
+    first = {one.arm: verified(one, min_copies=2)[0].action for one in choices if one.step == 0}
+    assert "resume" in first["whole"] and "resubmit" in first["files"]
     assert not engine.rooms and not engine.moments
 
 

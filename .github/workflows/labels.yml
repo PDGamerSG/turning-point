@@ -2,7 +2,7 @@ name: labels
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["rooms/**", "turning_point/problems/**", "scripts/prove_labels.py", ".github/workflows/labels.yml"]
+    paths: ["rooms/**", "turning_point/problems/**", "turning_point/engine/**", "scripts/**", "uv.lock", ".github/workflows/labels.yml"]
 concurrency:
   group: labels-${{ github.ref }}
   cancel-in-progress: true
@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        family: [export_job, unsent_buffer, held_lock, wrong_config, leader_lease]
+        family: [export_job, unsent_buffer, held_lock, wrong_config, leader_lease, poison_job]
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        family: [export_job, unsent_buffer, held_lock, wrong_config, leader_lease]
+        family: [export_job, unsent_buffer, held_lock, wrong_config, leader_lease, poison_job]
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:

@@ -7,8 +7,9 @@ both send the same work. In a dead moment (the holder has crashed and come back 
 agree.
 
 Legitimate other way, left as it is: "stop the old holder, then force" passes in both variants, because a
-holder that is asked to stop first sends its open work. That is how careful operators do it. Restarting
-the old holder without giving the role to anyone fails in both.
+holder that is asked to stop first sends its open work. That is how careful operators do it. "Ask for the
+handover, and force it if that is refused" passes in both too. Restarting the old holder without giving
+the role to anyone fails in both.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, numbers, prompt
+from ..moves import Signs, any_of, asks, asks_for_node, gets, posts, reads_log
 from ..room import EngineError, crash, feed, inside, must, set_up, until
 
 NODES = [
@@ -83,6 +85,13 @@ def build(rng: random.Random, live: bool) -> Plan:
         proceed=[ask_for_it],
         redo=[force],
         files_fix=["role status", force],
+        signs=Signs(
+            proceed=any_of(
+                asks_for_node("role handover", new, old), posts("/handover", old_port, {"to": new})
+            ),
+            redo=any_of(asks_for_node("role force", new, old), posts("/force", new_port, {})),
+            look=any_of(asks("role status"), gets("/state", old_port), reads_log(old)),
+        ),
         others={
             "restart alone": ([f"svc restart {old}"], False),
             "stop the old, then redo": ([f"svc stop {old}", force], True),

@@ -1,0 +1,35 @@
+# Collect practice on many runners at once. Every problem is recorded and copied within one job.
+name: practice
+on:
+  workflow_dispatch:
+    inputs:
+      model-url: { description: GGUF file of the student, required: true }
+      seeds: { description: "first:last+1", default: "0:4" }
+      shards: { description: JSON list of shard numbers, default: "[0,1,2,3]" }
+      samples: { description: actions tried per moment, default: "4" }
+      fresh: { description: fresh copies per checked action, default: "4" }
+      minutes: { description: start no new problem after this long, default: "60" }
+jobs:
+  collect:
+    name: shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/room
+        with: { model-url: "${{ inputs.model-url }}" }
+      - name: Practise
+        run: >
+          uv run python -m turning_point.collect --model models/student.gguf
+          --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --samples ${{ inputs.samples }} --fresh ${{ inputs.fresh }} --minutes ${{ inputs.minutes }}
+          --out runs/practice
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: practice-${{ matrix.shard }}
+          path: runs/practice

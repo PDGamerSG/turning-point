@@ -99,7 +99,13 @@ async def main() -> int:
     for keep in ("whole", "files"):
         print(f"  {keep:6}{right[keep]}/{labels}")
     print(f"{time.monotonic() - began:.0f} s, {len(broken)} problems without a result")
-    return 0 if rows and not broken and right["whole"] == labels else 1
+    # A problem where both ways fail, or both work, would prove nothing. What files-only copies say is only
+    # reported: this test must be able to come out against us.
+    ways = [(row["continue/truth"], row["redo/truth"], row["kind"]) for row in rows]
+    useless = [way for way in ways if way[0] == way[1] or way[2] == ("dead" if way[0] else "live")]
+    if useless:
+        print(f"{len(useless)} problems do not have the one right way they should have")
+    return 0 if rows and not broken and not useless and right["whole"] == labels else 1
 
 
 if __name__ == "__main__":

@@ -30,6 +30,15 @@ train = [
     "transformers>=5.27.1",
 ]
 
+# On Linux the default torch brings several GB of CUDA libraries. Our runners have no GPU.
+[tool.uv.sources]
+torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["docker: needs Docker and the turning-point-ops image; slow"]
