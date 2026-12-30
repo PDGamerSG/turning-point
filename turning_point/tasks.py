@@ -11,6 +11,7 @@ from .engine import EngineError
 from .problems import Problem
 from .problems.base import RUNBOOK
 from .search import Task
+from .solve import Incident
 
 
 def task(problem: Problem, image: str) -> Task:
@@ -64,3 +65,25 @@ def offered(problem: Problem, attempt: Attempt) -> list[str]:
 def _values(command: str) -> list[str]:
     """Numbers and names in a command that only the machine can tell."""
     return [word for word in command.split() if re.search(r"\d{3}|_", word)]
+
+
+def incident(problem: Problem, image: str) -> Incident:
+    """The same problem, as the solver needs it."""
+
+    async def arm(room):
+        await problems.arm(room, problem)
+
+    async def passes(room):
+        return (await problems.grade(room, problem)).passed
+
+    return Incident(
+        name=f"{problem.family}-{problem.seed}",
+        image=image,
+        moves=problems.moves(problem),
+        arm=arm,
+        ready=problems.wait_ready,
+        settle=partial(problems.settle, problem=problem),
+        state=partial(problems.state_key, problem=problem),
+        beyond_repair=partial(problems.beyond_repair, problem),
+        passes=passes,
+    )

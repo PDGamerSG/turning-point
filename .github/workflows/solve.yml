@@ -1,0 +1,37 @@
+# Solve incidents completely: every position, won or lost. No language model.
+name: solve
+on:
+  workflow_dispatch:
+    inputs:
+      families: { description: problem types, default: "export_job" }
+      seeds: { description: "first:last+1", default: "0:2" }
+      shards: { description: JSON list of shard numbers, default: "[0]" }
+      rooms: { description: machines at once, default: "12" }
+jobs:
+  solve:
+    name: shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh
+      - run: ./scripts/install-virtax.sh
+      - name: Solve
+        run: >
+          uv run python -m turning_point.solve_job --families ${{ inputs.families }}
+          --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --rooms ${{ inputs.rooms }} --out runs/tables
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tables-${{ matrix.shard }}
+          path: runs/tables
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager

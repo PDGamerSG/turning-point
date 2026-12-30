@@ -1,0 +1,342 @@
+"""Solve an incident completely, the way an endgame table solves a chess position.
+
+From the armed machine every command is tried in a whole copy of its own. Copies that reach the same state are
+one position. Every position is graded in a copy that is thrown away. Then we work backwards: a position is
+won if it passes as it is, or if some command leads to a won position. No language model takes part.
+
+A files-only copy is one more move in the same table: the power is cut. So for every position we know what is
+right, and what somebody would believe who tried the commands in files-only copies.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import random
+from collections import deque
+from collections.abc import Awaitable, Callable, Iterable, Sequence
+from dataclasses import asdict, dataclass, field
+from typing import Any
+
+from .engine import Engine, EngineError, Moment, Room
+
+log = logging.getLogger(__name__)
+
+State = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class Incident:
+    """One broken machine, as the solver needs it."""
+
+    name: str
+    image: str
+    moves: Sequence[str]
+    arm: Callable[[Room], Awaitable[None]]
+    ready: Callable[[Room], Awaitable[None]]
+    settle: Callable[[Room], Awaitable[None]]
+    """Wait until nothing goes on by itself any more."""
+    state: Callable[[Room], Awaitable[State]]
+    """All that can still matter. Machines with equal states must act alike under every move."""
+    beyond_repair: Callable[[State], str | None]
+    passes: Callable[[Room], Awaitable[bool]]
+    """May change the room: it only ever gets a copy."""
+
+
+@dataclass
+class Position:
+    id: int
+    state: State
+    depth: int
+    """Fewest commands from the start, counting a power cut as one."""
+    passes: bool | None = None
+    lost_because: str | None = None
+    """Beyond repair: no command can help, so none is tried."""
+    after: dict[str, int] = field(default_factory=dict)
+    after_cut: int | None = None
+    needs_cut: bool = False
+    """Only reached through a power cut."""
+    wins_in: int | None = None
+    """Fewest commands to a position that passes. None: no sequence of the commands tried gets there."""
+
+
+@dataclass
+class Table:
+    name: str
+    moves: list[str]
+    positions: list[Position]
+    unknown: list[tuple[int, str]] = field(default_factory=list)
+    """Moves whose result we could not measure. Empty and `complete`: "lost" is a proof, not an opinion."""
+    complete: bool = True
+    machines: int = 0
+    merged: int = 0
+    audit: dict[str, int] = field(default_factory=dict)
+
+    def good(self, at: int) -> dict[str, int]:
+        """Commands that keep a win possible, with the number of commands then still needed."""
+        after = self.positions[at].after
+        rest = {move: self.positions[to].wins_in for move, to in after.items()}
+        return {move: count for move, count in rest.items() if count is not None}
+
+    def best(self, at: int) -> list[str]:
+        good = self.good(at)
+        return [move for move in self.moves if move in good and good[move] == min(good.values())]
+
+    def believed(self, at: int) -> list[str] | None:
+        """The best commands according to files-only copies of this position. None: they see no way to win."""
+        cut = self.positions[at].after_cut
+        return None if cut is None else self.best(cut) or None
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Table:
+        rest = {key: value for key, value in data.items() if key != "positions"}
+        rest["unknown"] = [tuple(one) for one in rest["unknown"]]
+        return cls(positions=[Position(**one) for one in data["positions"]], **rest)
+
+
+def fingerprint(state: State) -> str:
+    return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
+
+
+def work_backwards(positions: Sequence[Position]) -> None:
+    """Fill in `wins_in`, starting from the positions that pass as they are."""
+    before: dict[int, set[int]] = {}
+    for one in positions:
+        one.wins_in = 0 if one.passes else None
+        for to in one.after.values():
+            before.setdefault(to, set()).add(one.id)
+    line = deque(one.id for one in positions if one.passes)
+    while line:
+        to = line.popleft()
+        for at in before.get(to, ()):
+            if positions[at].wins_in is None:
+                positions[at].wins_in = positions[to].wins_in + 1
+                line.append(at)
+
+
+class Solver:
+    def __init__(
+        self, engine: Engine, incident: Incident, *, max_positions: int = 400, tries: int = 3
+    ) -> None:
+        self.engine, self.incident = engine, incident
+        self.max_positions, self.tries = max_positions, tries
+        self.table = Table(incident.name, list(incident.moves), [])
+        self.known: dict[str, int] = {}
+        self.moments: dict[int, Moment] = {}
+        self.twins: list[tuple[int, int, str]] = []
+        """(from, to, move): another way into a position that was already known."""
+        self.lock = asyncio.Lock()
+
+    async def solve(self, *, audits: int = 0, seed: int = 0) -> Table:
+        try:
+            await self._start()
+            line = [0]
+            while line:
+                found = await asyncio.gather(*(self._expand(at) for at in line))
+                line = sorted({new for some in found for new in some})
+            work_backwards(self.table.positions)
+            self.table.complete = self.table.complete and not self.table.unknown
+            await self._audit(audits, random.Random(seed))
+            return self.table
+        finally:
+            await asyncio.gather(*(self.engine.drop(one) for one in self.moments.values()))
+            self.moments.clear()
+
+    async def _start(self) -> None:
+        room = await self.engine.start(self.incident.image)
+        self.table.machines += 1
+        try:
+            await self.incident.ready(room)
+            await self.incident.arm(room)
+            await self._arrive(room, depth=0, by_cut=False)
+        finally:
+            await room.close()
+        await self._judge(0)
+
+    async def _expand(self, at: int) -> list[int]:
+        """Try everything from one position. Answers the positions seen for the first time."""
+        here = self.table.positions[at]
+        if here.lost_because:
+            return []
+        new = await asyncio.gather(*(self._move(at, move) for move in (*self.table.moves, None)))
+        fresh = [one for one in new if one is not None]
+        await asyncio.gather(*(self._judge(one) for one in fresh))
+        return fresh
+
+    async def _move(self, at: int, move: str | None) -> int | None:
+        """Make one move in a copy. `None` is the power cut. Answers the new position, if it is one."""
+        here = self.table.positions[at]
+        for left in reversed(range(self.tries)):
+            try:
+                room = await self._open(self.moments[at], move)
+                try:
+                    to, new = await self._arrive(
+                        room, depth=here.depth + 1, by_cut=here.needs_cut or move is None
+                    )
+                finally:
+                    await room.close()
+            except EngineError as error:
+                log.warning("%s: position %d, %s: %s", self.incident.name, at, move or "power cut", error)
+                if not left:
+                    self.table.unknown.append((at, move or "power cut"))
+                continue
+            if to is None:
+                return None
+            if move is None:
+                here.after_cut = to
+            else:
+                here.after[move] = to
+            if not new:
+                self.table.merged += 1
+                self.twins.append((at, to, move or ""))
+            return to if new else None
+        return None
+
+    async def _open(self, moment: Moment, move: str | None) -> Room:
+        """A copy in which the move has been made and everything has come to rest."""
+        room = await self.engine.open(moment, keep="whole" if move is not None else "files")
+        self.table.machines += 1
+        try:
+            if move is None:
+                await self.incident.ready(room)
+            else:
+                await room.run(move)
+            await self.incident.settle(room)
+            return room
+        except BaseException:
+            await room.close()
+            raise
+
+    async def _arrive(self, room: Room, *, depth: int, by_cut: bool) -> tuple[int | None, bool]:
+        """Which position is this room in? A new one is saved, so that it can be copied in its turn."""
+        state = await self.incident.state(room)
+        key = fingerprint(state)
+        async with self.lock:
+            if key in self.known:
+                one = self.table.positions[self.known[key]]
+                self._shorter(one, depth, by_cut)
+                return one.id, False
+            if len(self.table.positions) >= self.max_positions:
+                self.table.complete = False
+                return None, False
+            await room.flush()
+            await room.hold()
+            one = Position(len(self.table.positions), state, depth, needs_cut=by_cut)
+            one.lost_because = self.incident.beyond_repair(state)
+            self.moments[one.id] = await room.save(f"{self.incident.name}-{one.id}")
+            self.known[key] = one.id
+            self.table.positions.append(one)
+            return one.id, True
+
+    def _shorter(self, one: Position, depth: int, by_cut: bool) -> None:
+        """A position can be met first after a power cut, and later without one."""
+        one.depth = min(one.depth, depth)
+        if one.needs_cut and not by_cut:
+            line = [one.id]
+            while line:
+                here = self.table.positions[line.pop()]
+                if here.needs_cut:
+                    here.needs_cut = False
+                    line += here.after.values()
+
+    async def _judge(self, at: int) -> None:
+        for left in reversed(range(self.tries)):
+            try:
+                room = await self.engine.open(self.moments[at])
+                self.table.machines += 1
+                try:
+                    self.table.positions[at].passes = await self.incident.passes(room)
+                    return
+                finally:
+                    await room.close()
+            except EngineError as error:
+                log.warning("%s: grading position %d: %s", self.incident.name, at, error)
+                if not left:
+                    self.table.unknown.append((at, "grade"))
+
+    async def _audit(self, times: int, dice: random.Random) -> None:
+        """Were we right to merge? Enter a position the other way, make every move, and compare.
+
+        The state we compare is our own description. If it left out something that matters, two ways into one
+        position would sooner or later act differently here.
+        """
+        ways = [one for one in self.twins if not self.table.positions[one[1]].lost_because and one[2]]
+        report = {"merges_checked": 0, "moves_compared": 0, "different": 0}
+        for at, to, move in dice.sample(ways, min(times, len(ways))):
+            try:
+                room = await self._open(self.moments[at], move)
+                try:
+                    await room.flush()
+                    await room.hold()
+                    twin = await room.save(f"{self.incident.name}-twin")
+                finally:
+                    await room.close()
+                try:
+                    seen = await asyncio.gather(*(self._peek(twin, one) for one in self.table.moves))
+                finally:
+                    await self.engine.drop(twin)
+            except EngineError as error:
+                log.warning("%s: audit: %s", self.incident.name, error)
+                continue
+            expected = [self.table.positions[to].after.get(one) for one in self.table.moves]
+            report["merges_checked"] += 1
+            for got, wanted in zip(seen, expected, strict=True):
+                if wanted is not None:
+                    report["moves_compared"] += 1
+                    report["different"] += got != wanted
+        self.table.audit = report
+
+    async def _peek(self, moment: Moment, move: str) -> int | None:
+        room = await self._open(moment, move)
+        try:
+            return self.known.get(fingerprint(await self.incident.state(room)))
+        finally:
+            await room.close()
+
+
+@dataclass
+class Findings:
+    """What files-only copies would have made of the positions where a decision is still to be taken."""
+
+    positions: int = 0
+    won: int = 0
+    decisions: int = 0
+    """Positions reached without a power cut that can be won, but not by stopping now."""
+    files_right: int = 0
+    files_split: int = 0
+    """Some of the commands they call best win, others lose."""
+    files_wrong: int = 0
+    """Every command they call best throws the win away."""
+    files_silent: int = 0
+    files_say_stop: int = 0
+    """They show a problem that is already solved, where in truth it is not."""
+
+
+def findings(tables: Iterable[Table]) -> Findings:
+    out = Findings()
+    for table in tables:
+        for one in table.positions:
+            if one.needs_cut:
+                continue
+            out.positions += 1
+            out.won += one.wins_in is not None
+            if one.wins_in in (None, 0) or one.after_cut is None:
+                continue
+            out.decisions += 1
+            if table.positions[one.after_cut].passes:
+                out.files_say_stop += 1
+                continue
+            believed, good = table.believed(one.id), table.good(one.id)
+            if not believed:
+                out.files_silent += 1
+                continue
+            right = sum(move in good for move in believed)
+            out.files_right += right == len(believed)
+            out.files_wrong += right == 0
+            out.files_split += 0 < right < len(believed)
+    return out

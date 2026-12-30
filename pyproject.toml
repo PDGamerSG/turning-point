@@ -8,7 +8,7 @@ license = "Apache-2.0"
 dependencies = []
 
 [project.optional-dependencies]
-virtax = ["virtax==0.1.27"]
+virtax = ["virtax==0.1.28"]
 
 [project.scripts]
 turning-point = "turning_point.cli:main"
