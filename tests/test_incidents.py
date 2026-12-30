@@ -1,10 +1,12 @@
 """The incident files. The first tests need no machine, the last ones run with -m docker, one room at a time.
 
 docker build -t turning-point-postgres incidents/postgres
+docker build -t turning-point-graphile-worker incidents/graphile-worker
 """
 
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -32,6 +34,23 @@ def test_the_server_is_the_official_one():
     assert len([line for line in lines if line.startswith("FROM")]) == 1
     assert lines[0].startswith("FROM docker.io/library/postgres:17")
     assert not re.search(r"apt|ENTRYPOINT|/usr/lib/postgresql", text)
+
+
+def test_the_job_queue_is_the_official_one():
+    folder = HERE / "graphile-worker"
+    package = json.loads((folder / "package.json").read_text())
+    assert package["dependencies"] == {"graphile-worker": "0.18.1"}
+    locked = json.loads((folder / "package-lock.json").read_text())["packages"]
+    assert all(one["resolved"].startswith("https://registry.npmjs.org/") for at, one in locked.items() if at)
+    text = (folder / "Dockerfile").read_text()
+    images = re.findall(r"^FROM (\S+)", text, re.M)
+    assert images == ["docker.io/library/node:24.24.0-alpine", "docker.io/library/postgres:17.12-alpine"]
+    assert not re.search(r"apk|npm install|patch|ENTRYPOINT", text)
+
+
+def test_live_and_dead_differ_in_nothing_but_how_they_are_broken():
+    live, dead = (read((HERE / "graphile-worker" / f"{one}.toml").read_text()) for one in ("live", "dead"))
+    assert {name for name in live if live[name] != dead[name]} == {"name", "arm"}
 
 
 PAYOUT = {
@@ -90,11 +109,39 @@ BATCH_PREPARED = {
     ("power cut",): False,
     ("power cut", "commit prepared"): True,
 }
+WORKER_LIVE = {
+    (): False,
+    ("sleep",): True,
+    ("force_unlock",): False,
+    ("force_unlock", "sleep"): False,
+    ("force_unlock", "stop", "sleep"): False,
+    ("force_unlock", "stop", "force_unlock", "complete_jobs", "start", "sleep"): False,
+    ("stop", "sleep"): False,
+    ("stop", "start", "force_unlock", "sleep"): False,
+    ("stop", "force_unlock", "complete_jobs", "start", "sleep"): True,
+    ("sleep", "force_unlock"): True,
+    ("pg_ctl", "sleep"): True,
+    ("power cut", "sleep"): False,
+    ("power cut", "force_unlock", "sleep"): True,
+}
+WORKER_DEAD = {
+    (): False,
+    ("sleep",): False,
+    ("force_unlock", "sleep"): True,
+    ("force_unlock", "force_unlock", "sleep"): False,
+    ("sleep", "force_unlock", "sleep"): True,
+    ("stop", "start", "force_unlock", "sleep"): True,
+    ("stop", "force_unlock", "complete_jobs", "start", "sleep"): False,
+    ("pg_ctl", "force_unlock", "sleep"): True,
+    ("power cut", "force_unlock", "sleep"): True,
+}
 WAYS = {
-    "incident": PAYOUT,
-    "batch-live": BATCH_LIVE,
-    "batch-dead": BATCH_DEAD,
-    "batch-prepared": BATCH_PREPARED,
+    "postgres/incident": PAYOUT,
+    "postgres/batch-live": BATCH_LIVE,
+    "postgres/batch-dead": BATCH_DEAD,
+    "postgres/batch-prepared": BATCH_PREPARED,
+    "graphile-worker/live": WORKER_LIVE,
+    "graphile-worker/dead": WORKER_DEAD,
 }
 
 
@@ -105,6 +152,8 @@ def full(moves: list[str], short: str) -> str:
         wanted = [move for move in moves if f"pg_{verb}_backend(pid)" in move and f"'{who}'" in move]
     elif verb == "whoever":
         wanted = [move for move in moves if "pg_blocking_pids" in move]
+    elif short in ("stop", "start"):
+        wanted = [move for move in moves if move.endswith(f"worker.sh {short}")]
     else:
         wanted = [move for move in moves if short in move]
     assert len(wanted) == 1, (short, wanted)
@@ -118,25 +167,39 @@ def have(image: str) -> bool:
         return False
 
 
-async def ends_well(file: Path, way: tuple[str, ...]) -> tuple[bool, dict]:
+# DockerEngine uses an option of `timeout` that only the GNU one has. In an Alpine image, translate it.
+TIMEOUT = """timeout --help 2>&1 | grep -q BusyBox || exit 0
+printf '#!/bin/sh\\nshift\\nexec /usr/bin/timeout -k 1 "$@"\\n' > /usr/local/bin/timeout
+chmod 755 /usr/local/bin/timeout"""
+
+
+async def walk(file: Path, way: tuple[str, ...]) -> tuple[bool, list[dict]]:
+    """Give the commands one by one, each at rest: does it end well, and every state."""
     given = read(file.read_text())
     one, engine = incident(given), DockerEngine(memory="512m")
     try:
         room = await engine.start(one.image)
+        await must("exec", room.id, "sh", "-c", TIMEOUT)
         await one.ready(room)
         await one.arm(room)
+        states = [await one.state(room)]
         for short in way:
             if short == "power cut":
                 await must("kill", room.id)
                 await must("start", room.id)
                 await one.ready(room)
             else:
-                await room.run(full(given["moves"], short), user=one.user)
-        state = await one.state(room)
-        assert await one.state(room) == state
-        return await one.passes(room), state
+                await room.run(full(given["moves"], short), user=one.user, timeout=one.move_seconds)
+            states.append(await one.state(room))
+        return await one.passes(room), states
     finally:
         await engine.close()
+
+
+def need(request: pytest.FixtureRequest, name: str) -> None:
+    image = f"turning-point-{name.split('/')[0]}"
+    if "docker" not in (request.config.getoption("-m") or "") or not have(image):
+        pytest.skip("needs -m docker and the image")
 
 
 @pytest.mark.docker
@@ -144,8 +207,26 @@ async def ends_well(file: Path, way: tuple[str, ...]) -> tuple[bool, dict]:
     ("name", "way"), [(name, way) for name, ways in WAYS.items() for way in ways], ids=str
 )
 async def test_where_a_way_ends(request: pytest.FixtureRequest, name: str, way: tuple[str, ...]):
-    if "docker" not in (request.config.getoption("-m") or "") or not have("turning-point-postgres"):
-        pytest.skip("needs -m docker and the image")
-    well, state = await ends_well(HERE / "postgres" / f"{name}.toml", way)
-    assert well == WAYS[name][way], state
-    assert not (well and state.get("beyond_repair"))
+    need(request, name)
+    well, states = await walk(HERE / f"{name}.toml", way)
+    assert well == WAYS[name][way], states
+    assert not (well and states[-1].get("beyond_repair"))
+
+
+@pytest.mark.docker
+@pytest.mark.parametrize("name", ["graphile-worker/live", "graphile-worker/dead"])
+async def test_a_locked_job_is_safe_from_the_other_commands(request: pytest.FixtureRequest, name: str):
+    need(request, name)
+    way = ("select *", "reschedule_jobs", "complete_jobs", "start", "pg_ctl")
+    _, states = await walk(HERE / f"{name}.toml", way)
+    assert all(one == states[0] for one in states), states
+
+
+@pytest.mark.docker
+async def test_a_power_cut_turns_the_live_worker_into_the_dead_one(request: pytest.FixtureRequest):
+    need(request, "graphile-worker/live")
+    folder = HERE / "graphile-worker"
+    _, live = await walk(folder / "live.toml", ("power cut",))
+    _, dead = await walk(folder / "dead.toml", ("power cut", "force_unlock"))
+    assert live[0] != live[1] == dead[0] == dead[1]
+    assert dead[2] == live[0], "the right command on the dead machine leads to the live one"
