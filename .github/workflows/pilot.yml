@@ -1,0 +1,45 @@
+name: pilot
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/pilot.yml"]
+concurrency:
+  group: pilot-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  untrained:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: qwen2.5-coder-1.5b
+            url: https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf
+          - name: granite-4.2-3b
+            url: https://huggingface.co/ibm-granite/granite-4.2-3b-GGUF/resolve/main/granite-4.2-3b-Q4_K_M.gguf
+          - name: qwen3-4b
+            url: https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - name: Build the room
+        run: ./scripts/room-image.sh
+      - name: Install Virtax
+        run: ./scripts/install-virtax.sh
+      - name: Get the model
+        run: ./scripts/get-llama.sh "${{ matrix.url }}" models/student.gguf
+      - name: Sit the problems
+        run: >
+          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.name }}
+          --seeds 0:8 --temperature 0.8 --minutes 30 --out runs/pilot
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.name }}
+          path: runs/pilot
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager
