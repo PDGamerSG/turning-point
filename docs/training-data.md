@@ -1,6 +1,6 @@
 # How the lessons are made, and one change after the exam plan was fixed
 
-Written on 31 December 2026, 02:45 Indian time. No adapter had been trained, and no exam result had been looked at.
+Written on 31 December 2026, 02:40 Indian time. No adapter had been trained, and no exam result had been looked at.
 
 **As first planned.** The untrained student makes four attempts at each of 96 practice problems (`export_job`, `unsent_buffer`, `held_lock`, `wrong_config`, seeds 100 to 123). Every step it stands before is looked up in the solved table of that problem.
 
