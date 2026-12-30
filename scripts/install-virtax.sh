@@ -8,6 +8,9 @@ INSTALLER=virtax-install-linux-x86_64
 WORK=${RUNNER_TEMP:-/tmp}/virtax
 mkdir -p "$WORK" && cd "$WORK"
 
+# Whole copies end by themselves on some processors (Virtax issue 3000), so every job names its own.
+grep -m1 "model name" /proc/cpuinfo
+
 [ -e /dev/kvm ] || { echo "no /dev/kvm on this machine"; exit 1; }
 
 read -r CARD IP < <(ip -j route get 1.1.1.1 | jq -r '.[0] | "\(.dev) \(.prefsrc)"')
