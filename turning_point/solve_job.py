@@ -31,11 +31,16 @@ from .teach import follow
 
 
 def describe(table: Table, seconds: float) -> str:
-    kinds = Counter("lost" if one.wins_in is None else "won" for one in table.positions if not one.needs_cut)
+    kinds = Counter(
+        "won" if one.wins_in is not None else "lost" if one.proven_lost else "open"
+        for one in table.positions
+        if not one.needs_cut
+    )
     only_cut = sum(one.needs_cut for one in table.positions)
     lines = [
-        f"{table.name}: {kinds['won']} won, {kinds['lost']} lost, {only_cut} more after a power cut; "
-        f"{'complete' if table.complete else 'NOT complete'}",
+        f"{table.name}: {kinds['won']} won, {kinds['lost']} proven lost, {kinds['open']} open, "
+        f"{only_cut} more after a power cut; "
+        f"{'complete' if table.complete else 'NOT COMPLETE'}",
         f"  {table.machines} machines in {seconds:.0f} s, {table.merged} merges, audit {table.audit}",
         f"  at the start: best is {table.best(0)}, files-only copies say {table.believed(0)}",
     ]

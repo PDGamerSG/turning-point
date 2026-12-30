@@ -93,8 +93,7 @@ def lesson(task: str, table: Table, turn: Turn, look: str | None, may_know: MayK
     `look` is the next thing worth looking at. It is the lesson of both kinds of copy while the student cannot
     yet know which command is right.
     """
-    keys = {fingerprint(one.state): one for one in table.positions}
-    here = keys.get(turn.key)
+    here = next((one for one in table.positions if fingerprint(one.state) == turn.key), None)
     if here is None or here.wins_in is None:
         return None
     cut = None if here.after_cut is None else table.positions[here.after_cut]
@@ -114,7 +113,7 @@ def lesson(task: str, table: Table, turn: Turn, look: str | None, may_know: MayK
         teach(here.passes, table.best(here.id)),
         None if cut is None else teach(cut.passes, table.best(cut.id)),
         turn.said,
-        to is not None and table.positions[to].wins_in is None,
+        to is not None and table.positions[to].proven_lost,
     )
 
 

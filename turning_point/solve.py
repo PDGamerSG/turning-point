@@ -42,6 +42,8 @@ class Incident:
     beyond_repair: Callable[[State], str | None]
     passes: Callable[[Room], Awaitable[bool]]
     """May change the room: it only ever gets a copy."""
+    too_far: Callable[[State], str | None] = lambda state: None
+    """Where to stop although commands could still help. Such a position is open, never lost."""
 
 
 @dataclass
@@ -57,8 +59,12 @@ class Position:
     after_cut: int | None = None
     needs_cut: bool = False
     """Only reached through a power cut."""
+    open_because: str | None = None
+    """Not everything was tried from here."""
     wins_in: int | None = None
-    """Fewest commands to a position that passes. None: no sequence of the commands tried gets there."""
+    """Fewest commands to a position that passes."""
+    proven_lost: bool = False
+    """No sequence of the commands wins, and nothing on the way was left untried."""
 
 
 @dataclass
@@ -66,12 +72,14 @@ class Table:
     name: str
     moves: list[str]
     positions: list[Position]
-    unknown: list[tuple[int, str]] = field(default_factory=list)
-    """Moves whose result we could not measure. Empty and `complete`: "lost" is a proof, not an opinion."""
-    complete: bool = True
     machines: int = 0
     merged: int = 0
     audit: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def complete(self) -> bool:
+        """Every position is proven won or lost, apart from those we chose not to follow further."""
+        return all(one.wins_in is not None or one.proven_lost or one.open_because for one in self.positions)
 
     def good(self, at: int) -> dict[str, int]:
         """Commands that keep a win possible, with the number of commands then still needed."""
@@ -94,7 +102,6 @@ class Table:
     @classmethod
     def from_dict(cls, data: dict) -> Table:
         rest = {key: value for key, value in data.items() if key != "positions"}
-        rest["unknown"] = [tuple(one) for one in rest["unknown"]]
         return cls(positions=[Position(**one) for one in data["positions"]], **rest)
 
 
@@ -103,7 +110,7 @@ def fingerprint(state: State) -> str:
 
 
 def work_backwards(positions: Sequence[Position]) -> None:
-    """Fill in `wins_in`, starting from the positions that pass as they are."""
+    """Fill in what is won, starting from the positions that pass as they are, and what is proven lost."""
     before: dict[int, set[int]] = {}
     for one in positions:
         one.wins_in = 0 if one.passes else None
@@ -116,6 +123,15 @@ def work_backwards(positions: Sequence[Position]) -> None:
             if positions[at].wins_in is None:
                 positions[at].wins_in = positions[to].wins_in + 1
                 line.append(at)
+    in_doubt = {one.id for one in positions if one.open_because and one.wins_in is None}
+    line = deque(in_doubt)
+    while line:
+        for at in before.get(line.popleft(), ()):
+            if at not in in_doubt and positions[at].wins_in is None:
+                in_doubt.add(at)
+                line.append(at)
+    for one in positions:
+        one.proven_lost = one.wins_in is None and one.id not in in_doubt
 
 
 class Solver:
@@ -139,7 +155,6 @@ class Solver:
                 found = await asyncio.gather(*(self._expand(at) for at in line))
                 line = sorted({new for some in found for new in some})
             work_backwards(self.table.positions)
-            self.table.complete = self.table.complete and not self.table.unknown
             await self._audit(audits, random.Random(seed))
             return self.table
         finally:
@@ -160,7 +175,7 @@ class Solver:
     async def _expand(self, at: int) -> list[int]:
         """Try everything from one position. Answers the positions seen for the first time."""
         here = self.table.positions[at]
-        if here.lost_because:
+        if here.lost_because or here.open_because:
             return []
         new = await asyncio.gather(*(self._move(at, move) for move in (*self.table.moves, None)))
         fresh = [one for one in new if one is not None]
@@ -182,9 +197,10 @@ class Solver:
             except EngineError as error:
                 log.warning("%s: position %d, %s: %s", self.incident.name, at, move or "power cut", error)
                 if not left:
-                    self.table.unknown.append((at, move or "power cut"))
+                    here.open_because = f"{move or 'power cut'}: {error}"
                 continue
             if to is None:
+                here.open_because = "the table is full"
                 return None
             if move is None:
                 here.after_cut = to
@@ -220,12 +236,13 @@ class Solver:
                 self._shorter(one, depth, by_cut)
                 return one.id, False
             if len(self.table.positions) >= self.max_positions:
-                self.table.complete = False
                 return None, False
             await room.flush()
             await room.hold()
             one = Position(len(self.table.positions), state, depth, needs_cut=by_cut)
             one.lost_because = self.incident.beyond_repair(state)
+            if not one.lost_because:
+                one.open_because = self.incident.too_far(state)
             self.moments[one.id] = await room.save(f"{self.incident.name}-{one.id}")
             self.known[key] = one.id
             self.table.positions.append(one)
@@ -255,7 +272,7 @@ class Solver:
             except EngineError as error:
                 log.warning("%s: grading position %d: %s", self.incident.name, at, error)
                 if not left:
-                    self.table.unknown.append((at, "grade"))
+                    self.table.positions[at].open_because = f"grading: {error}"
 
     async def _audit(self, times: int, dice: random.Random) -> None:
         """Were we right to merge? Enter a position the other way, make every move, and compare.
@@ -263,7 +280,8 @@ class Solver:
         The state we compare is our own description. If it left out something that matters, two ways into one
         position would sooner or later act differently here.
         """
-        ways = [one for one in self.twins if not self.table.positions[one[1]].lost_because and one[2]]
+        followed = {one.id for one in self.table.positions if not (one.lost_because or one.open_because)}
+        ways = [one for one in self.twins if one[1] in followed and one[2]]
         report = {"merges_checked": 0, "moves_compared": 0, "different": 0}
         for at, to, move in dice.sample(ways, min(times, len(ways))):
             try:
@@ -304,6 +322,7 @@ class Findings:
 
     positions: int = 0
     won: int = 0
+    proven_lost: int = 0
     decisions: int = 0
     """Positions reached without a power cut that can be won, but not by stopping now."""
     files_right: int = 0
@@ -324,6 +343,7 @@ def findings(tables: Iterable[Table]) -> Findings:
                 continue
             out.positions += 1
             out.won += one.wins_in is not None
+            out.proven_lost += one.proven_lost
             if one.wins_in in (None, 0) or one.after_cut is None:
                 continue
             out.decisions += 1

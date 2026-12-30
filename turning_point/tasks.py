@@ -11,7 +11,7 @@ from .engine import EngineError
 from .problems import Problem
 from .problems.base import RUNBOOK
 from .search import Task
-from .solve import Incident
+from .solve import Incident, State
 
 
 def task(problem: Problem, image: str) -> Task:
@@ -67,6 +67,15 @@ def _values(command: str) -> list[str]:
     return [word for word in command.split() if re.search(r"\d{3}|_", word)]
 
 
+def _long_line(state: State, most: int = 2) -> str | None:
+    """A blocked line grows by one with every order to run the same thing again, without end.
+
+    Runs that wait together go through together, or are thrown away together by a restart.
+    """
+    lines = [service.get("line") or [] for service in state["services"].values()]
+    return f"more than {most} runs wait in one line" if any(len(line) > most for line in lines) else None
+
+
 def incident(problem: Problem, image: str) -> Incident:
     """The same problem, as the solver needs it."""
 
@@ -85,4 +94,5 @@ def incident(problem: Problem, image: str) -> Incident:
         state=partial(problems.settle, problem=problem),
         beyond_repair=partial(problems.beyond_repair, problem),
         passes=passes,
+        too_far=_long_line if problem.family == "held_lock" else lambda state: None,
     )
