@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import psycopg2
+import psycopg2.errors
 from psycopg2 import sql
 
 from .common import read_conf
@@ -15,6 +15,7 @@ class Counter(Service):
     def __init__(self, name: str) -> None:
         super().__init__(name)
         self.settings: dict[str, str] = {}
+        self.last = "no entry yet"
         self.read_settings()
         self.routes = {"GET /state": self.state, "POST /entries": self.take}
 
@@ -28,6 +29,9 @@ class Counter(Service):
             self.settings = settings
             self.say("settings: " + ", ".join(f"{key}={value}" for key, value in settings.items()))
 
+    def says(self) -> str:
+        return self.last
+
     def state(self, _: dict[str, Any]) -> Answer:
         return 200, {"settings": self.settings}
 
@@ -40,10 +44,14 @@ class Counter(Service):
             database.write((sql.SQL("insert into {} values (%s, %s)").format(table), (ident, value)))
         except (psycopg2.Error, Unreachable) as error:
             reason = str(error).splitlines()[0]
-            self.say(f"entry {ident} refused, cannot store it: {reason}")
+            if isinstance(error, psycopg2.errors.UndefinedTable):
+                reason = f'the setting "table" names a table that does not exist: {self.settings["table"]}'
+            self.last = f"entry {ident} refused, cannot store it: {reason}"
+            self.say(self.last)
             return 503, {"error": reason}
         finally:
             database.close()
+        self.last = f"entry {ident} stored"
         return 202, {"accepted": ident}
 
     def reload(self) -> None:

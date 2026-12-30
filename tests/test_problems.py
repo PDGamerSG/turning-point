@@ -66,3 +66,10 @@ def test_each_pair_of_seeds_has_one_live_and_one_dead_problem():
             assert len(set(kinds[::2])) == 2, "even seeds must not all be the same kind"
         else:
             assert set(kinds) == {"none"}
+
+
+def test_no_listed_recipe_solves_sign_off_in_both_variants():
+    build = problems._ALL["sign_off"].build
+    live, dead = (build(random.Random(1), alive) for alive in (True, False))
+    assert live.others.keys() == dead.others.keys()
+    assert not [name for name in live.others if live.others[name][1] and dead.others[name][1]]

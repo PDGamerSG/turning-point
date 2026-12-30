@@ -14,6 +14,9 @@ class Origin(Service):
         self.relay = read_unit(self.unit.options["relay"])
         self.routes = {"GET /state": self.state, "POST /records": self.take, "POST /resend": self.resend}
 
+    def says(self) -> str:
+        return f"the last record in the log is {self.ask_database('select max(id) from log')[0][0]}"
+
     def state(self, _: dict[str, Any]) -> Answer:
         count, first, last = self.ask_database("select count(*), min(id), max(id) from log")[0]
         return 200, {"count": count, "first": first, "last": last}

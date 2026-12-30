@@ -26,6 +26,10 @@ class Node(Service):
             "POST /force": self.force,
         }
 
+    def says(self) -> str:
+        with self.changed:
+            return f"I hold the role, {len(self.hand)} item(s) in hand" if self.holds else "I am on standby"
+
     def state(self, _: dict[str, Any]) -> Answer:
         holder, term = self.ask_database("select holder, term from role")[0]
         with self.changed:

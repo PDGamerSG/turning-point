@@ -8,6 +8,7 @@ from typing import Any
 from .service import Answer, Database, Service, Unreachable, main
 
 NEXT = "select id, sku, qty from orders where state = 'new' order by id limit 1"
+WAITING = "select count(*) from orders where state = 'new'"
 TAKE = "update items set stock = stock - %s where sku = %s"
 CLOSE = "update orders o set state = 'done', price = i.price from items i where o.id = %s and i.sku = o.sku"
 
@@ -16,6 +17,9 @@ class Till(Service):
     def __init__(self, name: str) -> None:
         super().__init__(name)
         self.routes = {"GET /orders": self.orders, "POST /orders": self.take}
+
+    def says(self) -> str:
+        return f"{self.ask_database(WAITING)[0][0]} order(s) waiting"
 
     def orders(self, _: dict[str, Any]) -> Answer:
         rows = self.ask_database("select id, sku, qty, state from orders order by id")

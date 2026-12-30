@@ -16,7 +16,7 @@ import random
 from turning_point.engine import Room
 
 from ..base import Family, Plan, noise, prompt
-from ..moves import Signs, any_of, asks, asks_one_number, gets, posts, reads_log
+from ..moves import Signs, any_of, asks, asks_one_number, gets, posts, reads_log, reads_status
 from ..room import crash, feed, inside, must, set_up, until
 
 THEMES = [
@@ -102,7 +102,9 @@ def build(rng: random.Random, live: bool) -> Plan:
         signs=Signs(
             proceed=any_of(asks("buffer flush"), posts("/flush", relay_port, {})),
             redo=any_of(asks_one_number("origin resend"), posts("/resend", origin_port, {"from": start})),
-            look=any_of(asks("buffer status"), gets("/state", relay_port), reads_log(relay)),
+            look=any_of(
+                asks("buffer status"), gets("/state", relay_port), reads_log(relay), reads_status(relay)
+            ),
         ),
         others={
             "restart alone": ([f"svc restart {relay}"], live),

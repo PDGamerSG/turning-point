@@ -19,9 +19,9 @@ def main() -> None:
     action, rest = words(__doc__, ALIASES)
     unit = only("exporter")
     if action == "list":
-        rows = [("REQUEST", "TITLE", "RECORDED", "RUN IN MEMORY")]
+        rows = [("REQUEST", "TITLE", "RECORDED", "RUN")]
         for one in call(unit, "GET", "/requests")["requests"]:
-            runs = "; ".join(one["runs"]) or ("-" if one["recorded"] == "sent" else "no run")
+            runs = "; ".join(one["runs"]) or ("-" if one["recorded"] == "sent" else "none is alive")
             rows.append((str(one["id"]), one["title"], one["recorded"], runs))
         print(table(rows))
     elif action == "resume":

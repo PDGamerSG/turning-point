@@ -15,6 +15,14 @@ class Relay(Service):
         self.held: list[dict[str, int]] = []
         self.routes = {"GET /state": self.state, "POST /records": self.take, "POST /flush": self.flush}
 
+    def says(self) -> str:
+        with self.changed:
+            if not self.held:
+                return "holds no records"
+            return (
+                f"holds {len(self.held)} records not sent yet, {self.held[0]['id']} to {self.held[-1]['id']}"
+            )
+
     def state(self, _: dict[str, Any]) -> Answer:
         with self.changed:
             idents = [record["id"] for record in self.held]
