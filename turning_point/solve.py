@@ -323,7 +323,8 @@ class Solver:
     async def _check_lost(self) -> None:
         """Is lost really lost? `beyond_repair` is our own rule, so try every move from every lost position.
 
-        The rule must still hold for each result. By induction no sequence of these commands then repairs it.
+        The rule must still hold for each result. This tests it one command deep; a longer way back is ruled out
+        by the rule alone, which only names facts that no command can undo.
         """
         lost = [one for one in self.table.positions if one.lost_because and one.id in self.moments]
         report = {"lost_checked": len(lost), "moves_from_lost": 0, "repaired": 0}
