@@ -36,7 +36,7 @@ jobs:
           sed -i -E '/^outside = /a ${{ matrix.worker }}' cluster.toml
           grep -A6 '^\[cluster.worker\]' cluster.toml
           ./virtax-install-linux-x86_64 up cluster.toml
-      - run: df -h / && ls -lsh /var/lib/virtax/
+      - run: df -h / && sudo ls -lsh /var/lib/virtax/
       - run: uv run python scripts/tree.py --out runs/depth cost --label ${{ matrix.label }} --depths 1 4 8 16 32 48 72
       - uses: actions/upload-artifact@v4
         if: always()
