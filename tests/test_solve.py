@@ -1,0 +1,130 @@
+"""The solver on a toy payout: one export, half done in memory, that must be paid exactly once."""
+
+from __future__ import annotations
+
+import pytest
+
+from turning_point.engine import EngineError, Result
+from turning_point.engine.fake import FakeEngine
+from turning_point.solve import Incident, Solver, Table, findings
+
+MOVES = ["resume", "resubmit", "kill"]
+
+
+def boot(state):
+    state.memory |= {"work": "none", "clock": 0}
+    state.disk.setdefault("paid", 0)
+
+
+def shell(state, command, user):
+    state.memory["clock"] += 1  # always differs, and must not matter
+    if command == "arm":
+        state.memory["work"] = "paused"
+    elif command == "resume" and state.memory["work"] == "paused":
+        state.memory["work"] = "none"
+        state.disk["paid"] += 1
+    elif command == "resubmit":
+        state.disk["paid"] += 1 + (state.memory["work"] == "paused")
+        state.memory["work"] = "none"
+    elif command == "kill":
+        state.memory["work"] = "none"
+    return Result(0, f"{state.memory['work']} {state.disk['paid']}")
+
+
+async def nothing(room):
+    return None
+
+
+async def arm(room):
+    await room.run("arm")
+
+
+async def state(room):
+    work, paid = (await room.run("look")).output.split()
+    return {"work": work, "paid": int(paid)}
+
+
+async def passes(room):
+    return await state(room) == {"work": "none", "paid": 1}
+
+
+def beyond_repair(state):
+    return "paid twice" if state["paid"] > 1 else None
+
+
+def incident(**changes):
+    given = {
+        "name": "payout",
+        "image": "toy",
+        "moves": MOVES,
+        "arm": arm,
+        "ready": nothing,
+        "state": state,
+        "beyond_repair": beyond_repair,
+        "passes": passes,
+    }
+    return Incident(**(given | changes))
+
+
+async def test_every_position_is_found_and_proven():
+    engine = FakeEngine(boot, shell)
+    table = await Solver(engine, incident()).solve(audits=5)
+    seen = {(one.state["work"], one.state["paid"]): one for one in table.positions}
+    assert set(seen) == {("paused", 0), ("none", 0), ("none", 1), ("none", 2)}
+    assert {key: one.wins_in for key, one in seen.items()} == {
+        ("paused", 0): 1,
+        ("none", 0): 1,
+        ("none", 1): 0,
+        ("none", 2): None,
+    }
+    assert table.complete and table.audit["different"] == 0 and table.audit["moves_compared"] > 0
+    assert not engine.rooms and not engine.moments
+
+
+async def test_a_power_cut_turns_the_best_move_into_a_losing_one():
+    table = await Solver(FakeEngine(boot, shell), incident()).solve()
+    assert table.best(0) == ["resume"]
+    assert table.believed(0) == ["resubmit"]
+    assert "resubmit" not in table.good(0)
+    seen = findings([table])
+    assert (seen.decisions, seen.files_wrong, seen.files_right) == (2, 1, 1)
+
+
+async def test_a_table_survives_being_written_down():
+    table = await Solver(FakeEngine(boot, shell), incident()).solve()
+    assert Table.from_dict(table.to_dict()) == table
+
+
+async def test_a_limit_makes_the_table_incomplete_and_says_so():
+    table = await Solver(FakeEngine(boot, shell), incident(), max_positions=2).solve()
+    assert len(table.positions) == 2 and not table.complete
+
+
+async def test_the_audit_catches_a_state_that_leaves_something_out():
+    async def careless(room):
+        return {"paid": (await state(room))["paid"]}
+
+    table = await Solver(
+        FakeEngine(boot, shell), incident(state=careless, beyond_repair=lambda state: None), max_positions=6
+    ).solve(audits=20)
+    assert table.audit["different"] > 0
+
+
+async def test_a_move_that_cannot_be_measured_is_unknown_not_lost():
+    async def fragile(room):
+        found = await state(room)
+        if found["paid"] == 1:
+            raise EngineError("gone")
+        return found
+
+    table = await Solver(FakeEngine(boot, shell), incident(state=fragile)).solve()
+    assert not table.complete and (0, "resume") in table.unknown
+
+
+@pytest.mark.parametrize("passes_at_start", [True, False])
+async def test_an_incident_that_is_no_incident(passes_at_start):
+    async def always(room):
+        return passes_at_start
+
+    table = await Solver(FakeEngine(boot, shell), incident(moves=[], passes=always)).solve()
+    assert table.positions[0].wins_in == (0 if passes_at_start else None)

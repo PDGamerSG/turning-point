@@ -2,7 +2,7 @@
 # Install a one-node Virtax cluster on a GitHub-hosted Linux runner.
 set -euo pipefail
 
-VERSION=0.1.27
+VERSION=0.1.28
 BASE=https://storage.googleapis.com/virtax-releases/releases/$VERSION
 INSTALLER=virtax-install-linux-x86_64
 WORK=${RUNNER_TEMP:-/tmp}/virtax

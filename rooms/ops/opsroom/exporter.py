@@ -22,6 +22,7 @@ class Run:
     done: int = 0
     cents: int = 0
     paused: bool = field(default=False)
+    sent: bool = field(default=False)
 
     def __str__(self) -> str:
         where = f"at row {self.done} of {len(self.rows)}"
@@ -42,6 +43,24 @@ class Exporter(Service):
     def says(self) -> str:
         with self.changed:
             return "; ".join(f"run of {run.request} is {run}" for run in self.line) or "no run is alive"
+
+    def memory(self) -> dict[str, Any]:
+        with self.changed:
+            line = [
+                {
+                    "request": run.request,
+                    "row": run.done,
+                    "paused": run.paused,
+                    "sent": run.sent,
+                    "stop_at": run.pause_at,
+                }
+                for run in self.line
+            ]
+            head = self.line[0] if self.line else None
+        busy: bool | str = head is not None and not head.paused
+        if head and head.sent:  # the file is gone, only the note in the database is missing
+            busy = "database"
+        return {"line": line, "busy": busy}
 
     def requests(self, _: dict[str, Any]) -> Answer:
         rows = self.ask_database("select id, title, state from requests order by id")
@@ -92,6 +111,7 @@ class Exporter(Service):
                 continue
             file = {"id": run.request, "rows": run.done, "cents": run.cents}
             self.deliver([file])
+            run.sent = True
             self.say(f"request {run.request}: file with {run.done} rows sent")
             self.database_write("update requests set state = 'sent' where id = %s", run.request)
             with self.changed:

@@ -1,0 +1,45 @@
+# Solve incidents completely: every position, won or lost. No language model.
+name: solve
+on:
+  workflow_dispatch:
+    inputs:
+      families: { description: problem types, default: "export_job" }
+      seeds: { description: "first:last+1", default: "0:2" }
+      shards: { description: JSON list of shard numbers, default: "[0]" }
+      rooms: { description: machines at once, default: "12" }
+      model-url: { description: "GGUF file of the student, if it should make attempts too", default: "" }
+      attempts: { description: attempts of the student per problem, default: "6" }
+  pull_request:
+    paths: ["turning_point/solve*.py", "turning_point/problems/state.py", ".github/workflows/solve.yml"]
+jobs:
+  solve:
+    name: shard ${{ matrix.shard }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(inputs.shards || '[0]') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh
+      - run: ./scripts/install-virtax.sh
+      - name: Get the student
+        if: ${{ inputs.model-url }}
+        run: ./scripts/get-llama.sh "${{ inputs.model-url }}" models/student.gguf
+      - name: Solve
+        run: >
+          uv run python -m turning_point.solve_job --families ${{ inputs.families || 'export_job' }}
+          --seeds ${{ inputs.seeds || '0:2' }} --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+          --rooms ${{ inputs.rooms || '12' }} --out runs/tables --attempts ${{ inputs.attempts || '6' }}
+          ${{ inputs.model-url && '--model models/student.gguf' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tables-${{ matrix.shard }}
+          path: runs/tables
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager

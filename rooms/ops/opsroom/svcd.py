@@ -166,6 +166,8 @@ class Manager:
             return 1, f'no service here is called "{name}". Services here: {", ".join(ours)}'
         if action == "status":
             return 0, self.status([name] if name else ours)
+        if action == "states":
+            return 0, json.dumps({one.name: self.state(one) for one in self.all.values()})
         one = self.all[name]
         if action == "logs":
             return 0, tail(name, int(order.get("lines", 15)))
@@ -179,6 +181,11 @@ class Manager:
         lines = actions[action]()
         fresh = [f"  log: {line}" for line in read_from(name, size)[-8:]]
         return 0, "\n".join(lines + fresh)
+
+    def state(self, one: Running) -> str:
+        if one.process is None:
+            return "changing" if one.wanted else "stopped"
+        return "running" if one.wanted and self.answers(one) else "changing"
 
     def says(self, name: str) -> str:
         if name == POSTGRES:
