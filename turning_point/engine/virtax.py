@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import shlex
 import time
 import uuid
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -13,12 +14,14 @@ from typing import Any
 
 import virtax
 
-from .base import TIMED_OUT, EngineError, Keep, Moment, Result, shorten
+from .base import OUTPUT_LIMIT, TIMED_OUT, EngineError, Keep, Moment, Result, shorten
 
 log = logging.getLogger(__name__)
 
 WAIT = 120.0
 """Seconds we give any single Virtax call. The SDK's own waits have no limit."""
+
+KILLED = 137
 
 
 async def limited[T](what: str, call: Awaitable[T], seconds: float = WAIT) -> T:
@@ -31,17 +34,24 @@ async def limited[T](what: str, call: Awaitable[T], seconds: float = WAIT) -> T:
         raise EngineError(f"{what}: {error}") from error
 
 
-async def retried(what: str, call: Callable[[], Awaitable[Any]], tries: int = 6) -> None:
-    """For clean-up: a stopped machine can hold on to its disks for a moment longer."""
+def is_missing(error: BaseException) -> bool:
+    return isinstance(error.__cause__, virtax.Missing)
+
+
+async def removed(what: str, call: Callable[[], Awaitable[Any]], tries: int = 7) -> Any:
+    """Ask until it is gone. A stopped machine can hold on to its disks for a moment longer.
+
+    Answers None when it was already gone, and raises EngineError when it will not go.
+    """
     for attempt in range(tries):
         try:
-            await limited(what, call(), 30)
-            return
+            return await limited(what, call(), 30)
         except EngineError as error:
+            if is_missing(error):
+                return None
             if attempt == tries - 1:
-                log.warning("left behind: %s", error)
-                return
-            await asyncio.sleep(0.2 * 2**attempt)
+                raise
+            await asyncio.sleep(0.1 * 2**attempt)
 
 
 def arrived(what: str, arrival: Any) -> str:
@@ -50,28 +60,64 @@ def arrived(what: str, arrival: Any) -> str:
     return arrival.machine.id
 
 
+def usable(what: str, disk: Any) -> Any:
+    if disk.failed:
+        raise EngineError(f"{what}: {disk.failed}")
+    return disk
+
+
 @dataclass(frozen=True)
 class Shape:
-    """How a room is started. A files-only copy must be started in exactly the same way."""
+    """How a room is started. A files-only copy is started in exactly the same way."""
 
-    memory: int = 1 << 30
-    cpus: int = 2
+    memory: int = 512 << 20
+    cpus: int = 1
     env: Mapping[str, str] | None = None
     command: Sequence[str] | None = None
     args: Sequence[str] | None = None
 
 
+class Tail:
+    """The start and the end of a command's output, however much it writes."""
+
+    def __init__(self, room: int = 4 * OUTPUT_LIMIT) -> None:
+        self.room, self.head, self.tail, self.lost = room, bytearray(), bytearray(), 0
+
+    def add(self, more: bytes) -> None:
+        space = self.room - len(self.head)
+        self.head += more[:space]
+        self.tail += more[space:]
+        if (extra := len(self.tail) - self.room) > 0:
+            del self.tail[:extra]
+            self.lost += extra
+
+    def text(self) -> str:
+        gap = f"\n... [{self.lost} bytes left out] ...\n".encode() if self.lost else b""
+        return shorten(bytes(self.head + gap + self.tail).decode(errors="replace"))
+
+
 class VirtaxRoom:
-    def __init__(self, engine: VirtaxEngine, machine: str, says: Any) -> None:
-        self.engine, self.id, self.says = engine, machine, says
+    """One machine. It holds one of the engine's places until it is closed."""
+
+    def __init__(self, engine: VirtaxEngine, machine: str, shape: Shape) -> None:
+        self.engine, self.id, self.shape = engine, machine, shape
+        self.closed = False
 
     async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result:
-        return await limited("run", self._run(command, user, timeout), timeout + 15)
+        # The limit is kept inside the machine, so a command that ran too long and a call that broke
+        # can be told apart.
+        guarded = f"exec timeout -k 1 {timeout:g} sh -c {shlex.quote(command)}"
+        result = await limited("run", self._run(guarded, user, timeout + 10), timeout + 20)
+        if result is not None:
+            return result
+        # Something killed even the guard. If the machine still answers, the command did it to itself.
+        alive = await limited("run", self._run("exit 0", "root", 5), 15)
+        if alive is None or alive.code != 0:
+            raise EngineError("run: the machine stopped answering")
+        return Result(KILLED, "Killed")
 
-    async def _run(self, command: str, user: str, timeout: float) -> Result:
-        out = bytearray()
-        end: Any = None
-        started = time.monotonic()
+    async def _run(self, command: str, user: str, timeout: float) -> Result | None:
+        out, end = Tail(), None
         call = await self.engine.client.inside.exec(
             self.id, ["sh", "-c", command], user=user, timeout=timedelta(seconds=timeout)
         )
@@ -79,44 +125,56 @@ class VirtaxRoom:
             await process.end()
             async for word in process:
                 if isinstance(word, virtax.Output | virtax.Errors):
-                    out += word.bytes
+                    out.add(word.bytes)
                 elif isinstance(word, virtax.Exited | virtax.Signalled):
                     end = word
-        text = shorten(out.decode(errors="replace"))
         if isinstance(end, virtax.Exited):
-            return Result(end.code, text)
+            text = out.text()
+            return Result(end.code, text + "\n[stopped: time limit]" if end.code == TIMED_OUT else text)
         if isinstance(end, virtax.Signalled):
-            late = time.monotonic() - started >= timeout - 0.5
-            return Result(TIMED_OUT if late else 128, text)
+            return None
         raise EngineError("run: the command's end was never told")
 
     async def save(self, label: str) -> Moment:
-        await self.run("sync", user="root")
+        client = self.engine.client
         began = time.monotonic()
-        machine = self.engine.client.machine
-        point = await limited("capture", machine.capture(self.id, name=label, labels=self.engine.labels))
+        point = await limited(
+            "capture", client.machine.capture(self.id, name=label, labels=self.engine.labels)
+        )
         taken = time.monotonic()
-        point = await limited("point ready", self.engine.client.point.ready(point))
+        point = await limited("point ready", client.point.ready(point))
         if point.failed:
             raise EngineError(f"point {label}: {point.failed}")
         seconds = {"capture": taken - began, "ready": time.monotonic() - began}
-        return Moment(point.id, label, seconds, handle=(point, self.says))
+        return Moment(point.id, label, seconds, handle=(point, self.shape))
+
+    async def flush(self) -> None:
+        if (done := await self.run("sync", user="root")).code != 0:
+            raise EngineError(f"sync: {done}")
 
     async def hold(self) -> None:
-        await limited("pause", self.engine.client.machine.pause(self.id, wait=True))
+        arrived("pause", await limited("pause", self.engine.client.machine.pause(self.id, wait=True)))
 
     async def go(self) -> None:
-        await limited("resume", self.engine.client.machine.resume(self.id, wait=True))
+        arrived("resume", await limited("resume", self.engine.client.machine.resume(self.id, wait=True)))
 
     async def close(self) -> None:
-        machine = self.engine.client.machine
-        await retried("stop", lambda: machine.stop(self.id, force=True, wait=True))
-        await retried("remove", lambda: machine.remove(self.id, disks="all"))
-        self.engine.rooms.pop(self.id, None)
+        if self.closed:
+            return
+        self.closed = True
+        try:
+            await self.engine.remove_machine(self.id)
+        except EngineError as error:
+            log.warning("left for the final sweep: %s", error)
+        finally:
+            self.engine.places.release()
 
 
 class VirtaxEngine:
-    """Every thing it makes carries one run label, so `close` can sweep up after a crash."""
+    """Every thing it makes carries one run label, so `close` can sweep up whatever is left.
+
+    `at_once` counts every open room, the one being recorded too.
+    """
 
     def __init__(
         self,
@@ -125,74 +183,111 @@ class VirtaxEngine:
         at_once: int = 4,
         credentials: tuple[str, str] | None = None,
         client: virtax.AsyncClient | None = None,
+        run_id: str | None = None,
     ) -> None:
+        self.owns_client = client is None
         self.client = client or virtax.AsyncClient()
         self.shape = shape or Shape()
         self.credentials = credentials
-        self.run_id = uuid.uuid4().hex[:12]
-        self.labels = {"turning-point-run": self.run_id}
-        self.rooms: dict[str, VirtaxRoom] = {}
-        self.at_once = asyncio.Semaphore(at_once)
-        self._images: dict[str, Any] = {}
+        self.labels = {"turning-point-run": run_id or uuid.uuid4().hex[:12]}
+        self.places = asyncio.Semaphore(at_once)
+        self.closing = False
+        self._images: dict[str, str] = {}
         self._image_lock = asyncio.Lock()
 
-    async def _image(self, image: str) -> Any:
+    async def _image(self, image: str) -> str:
         """Fetch an image once; every room then starts from its own copy of that disk."""
         async with self._image_lock:
             if image not in self._images:
                 call = self.client.image.oci(image, credentials=self.credentials, labels=self.labels)
-                self._images[image] = await limited(f"image {image}", call, 600)
+                self._images[image] = (await limited(f"image {image}", call, 600)).disk
             return self._images[image]
 
     async def start(self, image: str) -> VirtaxRoom:
-        made = await self._image(image)
-        disk = await limited("disk copy", self.client.disk.copy(made.disk, labels=self.labels, wait=True))
-        return await self._boot(disk.id, made.says)
-
-    async def _boot(self, disk: str, says: Any) -> VirtaxRoom:
-        shape = self.shape
-        arrival = await limited(
-            "start",
-            self.client.machine.create(
-                virtax.FromOci(disk=disk, says=says),
-                cpus=shape.cpus,
-                memory=shape.memory,
-                env=shape.env,
-                command=shape.command,
-                args=shape.args,
-                labels=self.labels,
-                wait=True,
-            ),
-        )
-        return self._room(arrived("start", arrival), says)
-
-    def _room(self, machine: str, says: Any) -> VirtaxRoom:
-        room = VirtaxRoom(self, machine, says)
-        self.rooms[machine] = room
-        return room
+        disk = await self._image(image)
+        return await self._new(disk, None, self.shape)
 
     async def open(self, moment: Moment, *, keep: Keep = "whole") -> VirtaxRoom:
-        point, says = moment.handle
+        point, shape = moment.handle
         boot = next(one.disk for one in point.disks if one.name == "boot")
-        disk = await limited("disk copy", self.client.disk.copy(boot, labels=self.labels, wait=True))
-        if keep == "files":
-            return await self._boot(disk.id, says)
-        create = self.client.machine.create(
-            virtax.FromPoint(point=point.id, disk=disk.id), labels=self.labels, wait=True
-        )
-        return self._room(arrived("copy", await limited("copy", create)), says)
+        return await self._new(boot, point.id if keep == "whole" else None, shape)
+
+    async def _new(self, disk: str, point: str | None, shape: Shape) -> VirtaxRoom:
+        await self.places.acquire()
+        try:
+            if self.closing:
+                raise EngineError("the engine is closing")
+            copy = await limited("disk copy", self.client.disk.copy(disk, labels=self.labels, wait=True))
+            copied = usable("disk copy", copy).id
+            if point is not None:
+                call = self.client.machine.create(
+                    virtax.FromPoint(point=point, disk=copied), labels=self.labels, wait=True
+                )
+            else:
+                call = self.client.machine.create(
+                    virtax.FromOci(disk=copied),
+                    cpus=shape.cpus,
+                    memory=shape.memory,
+                    env=shape.env,
+                    command=shape.command,
+                    args=shape.args,
+                    labels=self.labels,
+                    wait=True,
+                )
+            return VirtaxRoom(self, arrived("start", await limited("start", call)), shape)
+        except BaseException:
+            # What was half made carries our label; the final sweep takes it.
+            self.places.release()
+            raise
 
     async def drop(self, moment: Moment) -> None:
-        await retried("drop point", lambda: self.client.point.remove(moment.id))
+        try:
+            await removed("drop point", lambda: self.client.point.remove(moment.id))
+        except EngineError as error:
+            log.warning("left for the final sweep: %s", error)
+
+    async def remove_machine(self, machine: str) -> None:
+        """Machine first, then each of its disks: `remove(disks="all")` cannot be asked twice."""
+        client = self.client
+        await removed("stop", lambda: client.machine.stop(machine, force=True, wait=True))
+        gone = await removed("remove", lambda: client.machine.remove(machine))
+        for disk in gone.left if gone else ():
+            await removed("remove disk", lambda disk=disk: client.disk.remove(disk))
 
     async def close(self) -> None:
-        for room in list(self.rooms.values()):
-            await room.close()
+        """Sweep until nothing with our label is left. Raises EngineError naming what would not go."""
+        self.closing = True
+        left: list[str] = []
+        try:
+            for _ in range(4):
+                left = await self._sweep()
+                if not left:
+                    return
+                await asyncio.sleep(1)
+            raise EngineError(f"could not remove: {', '.join(left)}")
+        finally:
+            if self.owns_client:
+                await self.client.aclose()
+
+    async def _sweep(self) -> list[str]:
+        """Remove all we can find, in the order they depend on each other. Answers what was still there."""
         client = self.client
-        for machine in await limited("list machines", client.machine.list(labels=self.labels)):
-            await retried("stop", lambda m=machine: client.machine.stop(m.id, force=True, wait=True))
-            await retried("remove", lambda m=machine: client.machine.remove(m.id, disks="all"))
-        for point in await limited("list points", client.point.list(labels=self.labels)):
-            await retried("drop point", lambda p=point: client.point.remove(p.id))
-        for disk in await limited("list disks", client.disk.list(labels=self.labels)):
-            await retried("remove disk", lambda d=disk: client.disk.remove(d.id))
+        kinds: list[tuple[str, Any, Callable[[str], Awaitable[Any]]]] = [
+            ("machine", client.machine, self.remove_machine),
+            ("point", client.point, lambda one: removed("drop point", lambda: client.point.remove(one))),
+            ("disk", client.disk, lambda one: removed("remove disk", lambda: client.disk.remove(one))),
+        ]
+        stuck = []
+        for kind, calls, remove in kinds:
+            try:
+                found = await limited(f"list {kind}s", calls.list(labels=self.labels))
+            except EngineError as error:
+                stuck.append(str(error))
+                continue
+            answers = await asyncio.gather(*(remove(one.id) for one in found), return_exceptions=True)
+            for one, answer in zip(found, answers, strict=True):
+                if isinstance(answer, EngineError):
+                    stuck.append(f"{kind} {one.id} ({answer})")
+                elif isinstance(answer, BaseException):
+                    raise answer
+        return stuck

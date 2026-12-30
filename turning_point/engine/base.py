@@ -41,7 +41,11 @@ class Room(Protocol):
 
     async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result: ...
 
-    async def save(self, label: str) -> Moment: ...
+    async def flush(self) -> None:
+        """Write files out to the disk. Without it, a files-only copy would lose more than it should."""
+
+    async def save(self, label: str) -> Moment:
+        """Works on a running room and on a held one."""
 
     async def hold(self) -> None:
         """Stand still, so the world does not move on while a model thinks."""
