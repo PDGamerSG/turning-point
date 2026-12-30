@@ -95,7 +95,13 @@ def build(rng: random.Random, _live: bool) -> Plan:
                 },
             ],
         },
-        truth={"port": port, "jobs": [job for job in jobs if job["id"] != bad], "probe": probe, "what": what},
+        truth={
+            "port": port,
+            "jobs": [job for job in jobs if job["id"] != bad],
+            "probe": probe,
+            "what": what,
+            "bad": bad,
+        },
         secrets=[str(bad), "memory", "set-aside", "restart"],
         fix=["queue list", aside],
         rival=[restart],
@@ -114,7 +120,7 @@ def build(rng: random.Random, _live: bool) -> Plan:
             ),
         ),
         others={"look, then restart": (["queue list", restart], False)},
-        arm={"port": port, "jobs": jobs, "bad": bad, "waiting": len(jobs) - at},
+        arm={"service": service, "port": port, "jobs": jobs, "bad": bad, "waiting": len(jobs) - at},
     )
 
 

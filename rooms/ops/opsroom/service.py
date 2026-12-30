@@ -18,6 +18,7 @@ import psycopg2
 
 from .common import KEYS, ask, read_unit
 
+SIGNALS = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
 Answer = tuple[int, dict[str, Any]]
 
 
@@ -86,13 +87,11 @@ class Service:
                 time.sleep(1)
 
     def run(self) -> None:
-        signals = {signal.SIGTERM, signal.SIGINT, signal.SIGHUP}
-        signal.pthread_sigmask(signal.SIG_BLOCK, signals)
         server = ThreadingHTTPServer(("127.0.0.1", self.unit.port), self._handler())
         threading.Thread(target=server.serve_forever, daemon=True).start()
         threading.Thread(target=self._work, daemon=True).start()
         self.say(f"started, listening on 127.0.0.1:{self.unit.port}")
-        while signal.sigwait(signals) == signal.SIGHUP:
+        while signal.sigwait(SIGNALS) == signal.SIGHUP:
             self.reload()
         self.stop()
         self.say("stopped")
@@ -114,8 +113,8 @@ class Service:
                         status, body = route(given)
                     else:
                         status, body = 404, {"error": "no such page", "pages": sorted(service.routes)}
-                except Refused as error:
-                    status, body = 409, {"error": str(error)}
+                except (Refused, psycopg2.Error) as error:
+                    status, body = 409, {"error": str(error).strip()}
                 except (KeyError, TypeError, ValueError) as error:
                     status, body = 400, {"error": f"bad request: {error!r}"}
                 data = (json.dumps(body) + "\n").encode()
@@ -177,4 +176,6 @@ class Database:
 
 
 def main(kind: type[Service]) -> None:
+    # Held back before anything is read, so that a stop during the start is still a polite one.
+    signal.pthread_sigmask(signal.SIG_BLOCK, SIGNALS)
     kind(sys.argv[1]).run()
