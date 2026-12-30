@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qsl, urlsplit
@@ -153,6 +153,9 @@ class Database:
 
     def write(self, *steps: tuple[Any, tuple]) -> list[tuple]:
         """All steps in one transaction. Returns the rows of the last step that has any."""
+        return self.write_all(steps)
+
+    def write_all(self, steps: Iterable[tuple[Any, tuple]]) -> list[tuple]:
         link = self.connect()
         rows: list[tuple] = []
         try:

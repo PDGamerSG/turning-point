@@ -47,6 +47,8 @@ min_wal_size = 4MB
 max_parallel_workers = 0
 max_logical_replication_workers = 0
 jit = off
+# Notice within a second when a program died while its query waits for a lock.
+client_connection_check_interval = 1s
 # After a crash, flush the disk with one call instead of file by file.
 recovery_init_sync_method = syncfs
 log_checkpoints = off

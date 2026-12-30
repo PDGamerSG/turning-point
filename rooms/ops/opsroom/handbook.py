@@ -16,6 +16,18 @@ Database
 Every tool explains itself with --help. You are not root and do not need to be.
 """
 
+ROLE = """The role
+  role status           what the database says, and what each node says itself
+  role handover NODE    ask the present holder to finish its open work and hand over to NODE
+  role force NODE       make NODE the holder without asking the present one
+"""
+
+LOCKERS = ("till", "importer", "pricing")
+SESSIONS = """Database sessions
+  db sessions           who is connected, and who waits for whom
+  db end PID            end one session; what it had not committed is undone
+"""
+
 KINDS = {
     "outside": """{name} (the partner's system, not ours)
   It acts on every {what} it receives, also when the same one comes twice.
@@ -29,6 +41,47 @@ KINDS = {
   batches resume ID     let a paused run go on from where it is
   batches resubmit ID   put a new run in line, from row 1, and set the line going
 """,
+    "origin": """{name}
+  Writes every record to its own log in the database, then hands it to {relay} once.
+  origin status              which record numbers are in its log
+  origin resend --from N     hand every record from number N on to {relay} again, sent at once
+""",
+    "relay": """{name}
+  Collects records in memory and sends them to {to} when it has 50.
+  Asked to stop, it first sends what it holds. It does not look for repeats.
+  buffer status              which records it holds and has not sent
+  buffer flush               send them now
+""",
+    "till": """{name}
+  Writes customer orders to the database, then takes each one from the stock, in order.
+  orders list           orders that are not done yet
+""",
+    "pricing": """{name}
+  Changes prices. A change stays open until it is saved. Asked to stop, it saves the open change first.
+""",
+    "importer": """{name}
+  Adds delivery notes from /srv/inbox to the stock. A note counts only when all its rows are in.
+  Runs are kept in the memory of {name}. If the database goes away, a run starts again by itself.
+  imports status        every import, and whether a run of it is alive
+  imports run ID        add a note to the stock in a new run
+""",
+    "counter": """{name}
+  Stores entries in the table named in its settings. It reads its settings only when it starts.
+  conf show {name}       its settings
+  conf set {name} KEY VALUE
+""",
+    "line": """{name}
+  Does one job at a time, in order, and hands each result to {to}. Jobs wait in memory.
+  A job that fails is tried again until it works.
+  jobs list             the line, and what is wrong with the first job
+  jobs show ID          what is in a job
+  jobs set-aside ID     take one job out of the line and keep it for later
+""",
+    "node": """{name}
+  One of the nodes that can hold the role. The holder collects work and gives it to {to} at the next pickup.
+  A node remembers by itself that it holds the role. Asked to stop, the holder first sends its open work.
+  A node that starts is on standby.
+""",
 }
 
 
@@ -36,4 +89,8 @@ def runbook(units: list[Unit]) -> str:
     parts = [GENERAL]
     for unit in units:
         parts.append(KINDS[unit.kind].format(name=unit.name, port=unit.port, **unit.options))
+    if any(unit.kind == "node" for unit in units):
+        parts.append(ROLE)
+    if any(unit.kind in LOCKERS for unit in units):
+        parts.append(SESSIONS)
     return "\n".join(parts)

@@ -59,6 +59,14 @@ async def inside(room: Room, action: str, given: dict[str, Any], *, user: str, t
     return json.loads(last[0])["answer"]
 
 
+async def feed(room: Room, port: int, path: str, records: list[dict[str, Any]]) -> None:
+    """Hand records to a service as `world`, which writes down what was accepted."""
+    items = [{"port": port, "path": path, "record": record} for record in records]
+    answer = await inside(room, "feed", {"records": items}, user="world")
+    if answer["refused"]:
+        raise EngineError(f"arming failed, a service refused: {answer['refused'][:3]}")
+
+
 async def until(room: Room, command: str, wanted: str, seconds: float = 20) -> None:
     """Wait until a command shows that the fault is really there."""
     limit = time.monotonic() + seconds
