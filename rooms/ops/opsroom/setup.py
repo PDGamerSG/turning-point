@@ -23,7 +23,7 @@ def put(path: Path, text: str, user: str = "root", group: str = "root", mode: in
 
 
 def run_sql(text: str) -> None:
-    command = ["/usr/local/bin/psql", "-q", "-v", "ON_ERROR_STOP=1"]
+    command = ["/usr/lib/room/psql", "-q", "-v", "ON_ERROR_STOP=1"]
     subprocess.run(command, input=f"set role app;\n{text}", text=True, user="postgres", check=True, cwd="/")
 
 

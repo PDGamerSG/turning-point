@@ -24,9 +24,11 @@ done
 # People reach for these out of habit; they are the same tool.
 for habit in systemctl service supervisorctl; do tool "$habit" svc; done
 
+# For the room's own scripts. Operators work with the services' tools, not with the database.
 bin=/usr/lib/postgresql/17/bin
-printf '#!/bin/sh\nexport PGDATABASE="${PGDATABASE:-shop}" PAGER=cat\nexec %s/psql "$@"\n' "$bin" > /usr/local/bin/psql
-chmod 755 /usr/local/bin/psql
+install -d -m 755 /usr/lib/room
+printf '#!/bin/sh\nexport PGDATABASE="${PGDATABASE:-shop}" PAGER=cat\nexec %s/psql "$@"\n' "$bin" > /usr/lib/room/psql
+chmod 755 /usr/lib/room/psql
 rm -f /usr/bin/psql
 
 data=/var/lib/postgresql/data

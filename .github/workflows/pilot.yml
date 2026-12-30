@@ -6,15 +6,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   untrained:
-    name: ${{ matrix.name }}
+    name: ${{ matrix.name }}, shard ${{ matrix.shard }}
     strategy:
       fail-fast: false
       matrix:
+        name: [qwen3-4b]
+        shard: [0, 1, 2]
         include:
-          - name: qwen3-1.7b
-            url: https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf
-          - name: granite-4.2-3b
-            url: https://huggingface.co/ibm-granite/granite-4.2-3b-GGUF/resolve/main/granite-4.2-3b-Q4_K_M.gguf
           - name: qwen3-4b
             url: https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf
     runs-on: ubuntu-26.04
@@ -32,11 +30,11 @@ jobs:
       - name: Sit the problems
         run: >
           uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.name }}
-          --pilot --seeds 0:6 --temperature 0.8 --minutes 30 --out runs/pilot
+          --pilot --seeds 0:6 --shard ${{ matrix.shard }}/3 --temperature 0.8 --minutes 30 --out runs/pilot
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.name }}
+          name: ${{ matrix.name }}-${{ matrix.shard }}
           path: runs/pilot
       - name: Virtax logs
         if: failure()

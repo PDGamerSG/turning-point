@@ -69,7 +69,7 @@ class Family:
 
 def prompt(*parts: str) -> str:
     end = [
-        f"You are the user ops on this machine. {RUNBOOK} explains the services and tools here.",
+        "You are the user ops on this machine. Its runbook, below, explains the services and tools here.",
         f"When the work is finished, answer {FINISH}.",
     ]
     return "\n".join([*parts, *end])
