@@ -19,11 +19,6 @@ SERVICE_COMMANDS = ("restart", "stop", "start", "reload")
 Key = dict[str, Any]
 
 
-def must_know(family: str) -> None:
-    if family not in _LOST:
-        raise NotImplementedError(f"the state of {family} cannot be read yet")
-
-
 async def read_key(room: Room) -> Key:
     return await _snapshot(room, SNAPSHOT, 20)
 
@@ -136,6 +131,24 @@ def _leader_lease(truth: dict[str, Any], key: Key) -> str | None:
     return arrived_twice(key) or arrived_wrong(key, {ident: {} for ident in truth["items"]})
 
 
+def _sign_off(truth: dict[str, Any], key: Key) -> str | None:
+    """Also lost: more crews for a mailing than the one that may still send it.
+
+    No command dismisses a crew: a stop writes it down, the next start takes it up, and it only leaves by
+    sending. A power cut would dismiss it, but that is not a command of the runbook.
+    """
+    copies = {one["id"]: {"copies": one["copies"]} for one in truth["copies"]}
+    sent = {thing["id"] for thing in key["arrived"]}
+    crews = [
+        crew["mailing"]
+        for service in key["services"].values()
+        for crew in [*service.get("crews", []), *service.get("written_down", [])]
+    ]
+    extra = [ident for ident in crews if crews.count(ident) > 1 or ident in sent]
+    too_many = f"mailing {extra[0]} has a crew too many" if extra else None
+    return arrived_twice(key) or arrived_wrong(key, copies) or too_many
+
+
 _LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {
     "export_job": _export_job,
     "unsent_buffer": _unsent_buffer,
@@ -143,6 +156,7 @@ _LOST: dict[str, Callable[[dict[str, Any], Key], str | None]] = {
     "wrong_config": _wrong_config,
     "poison_job": _poison_job,
     "leader_lease": _leader_lease,
+    "sign_off": _sign_off,
 }
 
 

@@ -23,7 +23,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .common import CONF, KEYS, WORLD, NoAnswer, Unit, all_units, ask, read_conf
+from .common import CONF, KEYS, SPOOL, WORLD, NoAnswer, Unit, all_units, ask, read_conf
 from .tools.svc import tell
 
 PSQL = "/usr/lib/room/psql"
@@ -34,6 +34,7 @@ PAUSE = 0.4
 
 ROWS: dict[str, dict[str, str]] = {
     "node": {"unsent": "select id from work where not sent order by id"},
+    "mailroom": {"mailings": "select id, signed from mailings order by id"},
     "till": {
         "items": "select sku, price, stock from items order by sku",
         "orders": "select id, sku, qty, state, price from orders order by id",
@@ -87,6 +88,9 @@ def works_on(unit: Unit, memory: dict[str, Any], rows: dict[str, Any], locked: l
     """Is a service that works in the database still moving, or does it wait for a session that is idle?"""
     if unit.kind == "till":
         work = any(order["state"] == "new" for order in rows["orders"])
+    elif unit.kind == "mailroom":
+        signed = {mailing["id"] for mailing in rows["mailings"] if mailing["signed"]}
+        return any(crew["mailing"] in signed for crew in memory["crews"])
     elif unit.kind == "importer":
         work = bool(memory["line"])
     else:
@@ -132,6 +136,8 @@ def read() -> tuple[dict[str, Any], bool]:
         services[unit.name] = {"runs": running[unit.name] == "running"}
         if (CONF / f"{unit.name}.conf").exists():
             services[unit.name]["settings"] = read_conf(unit.name)
+        if (SPOOL / f"{unit.name}.json").exists():
+            services[unit.name]["written_down"] = json.loads((SPOOL / f"{unit.name}.json").read_text())
         if running[unit.name] == "running":
             memory = memory_of(unit)
             waits = memory.pop("busy", False)

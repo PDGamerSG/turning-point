@@ -36,6 +36,10 @@ class Mailroom(Service):
             crews = [f"a crew for mailing {crew.mailing} is alive and waits" for crew in self.crews]
         return "; ".join(crews) or "no crew is alive"
 
+    def memory(self) -> dict[str, Any]:
+        with self.changed:
+            return {"crews": [asdict(crew) for crew in self.crews]}
+
     def show(self, _: dict[str, Any]) -> Answer:
         with self.changed:
             rows = self.ask_database("select id, title, signed, sent from mailings order by id")
