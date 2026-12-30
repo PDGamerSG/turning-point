@@ -152,3 +152,7 @@ async def test_the_report_and_the_file_tell_the_same():
 def test_the_kill_command_is_one_a_shell_can_read():
     done = subprocess.run(["sh", "-n", "-c", kill_command(["postgres", "till"])], capture_output=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_only_a_killed_database_is_waited_for():
+    assert "pg_isready" in kill_command(["postgres"]) and "pg_isready" not in kill_command(["till"])

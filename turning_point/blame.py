@@ -220,22 +220,27 @@ async def services_in(room: Room) -> list[str]:
 
 
 def kill_command(names: Sequence[str]) -> str:
-    """All of them are stopped first, so that none can act on the end of another. Prints how many ended."""
+    """All of them are stopped first, so that none can act on the end of another. Prints how many ended.
+
+    A database that was killed repairs its files when it starts again. Nobody can read them before that.
+    """
     finds = "; ".join(
         "pgrep -u postgres || exit 3"
         if name == "postgres"
         else f"pgrep -u app,world -f {shlex.quote(f'opsroom[.][a-z]+ {name}$')} || exit 3"
         for name in names
     )
+    back = "until /usr/lib/postgresql/17/bin/pg_isready -q -h /run/postgresql; do sleep 0.1; done; "
     return (
         f"set -e; old=$({finds}); kill -STOP $old; kill -KILL $old; "
-        "for one in $old; do while [ -d /proc/$one ]; do sleep 0.02; done; done; echo $old | wc -w"
+        "for one in $old; do while [ -d /proc/$one ]; do sleep 0.02; done; done; "
+        f"{back if 'postgres' in names else ''}echo $old | wc -w"
     )
 
 
 async def kill_services(room: Room, names: Sequence[str]) -> None:
     """End them without a goodbye. The service manager starts them again; `settle` waits for that."""
-    done = await room.run(kill_command(names), user="root", timeout=20)
+    done = await room.run(kill_command(names), user="root", timeout=40)
     if done.code or int(done.output) < len(names):
         raise EngineError(f"could not kill {', '.join(names)}: {done}")
 
