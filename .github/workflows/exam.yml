@@ -5,9 +5,9 @@ on:
     inputs:
       model-url: { description: GGUF file of the student, required: true }
       release: { description: release that holds ARM.gguf for each trained arm, required: true }
-      arms: { description: JSON list, default: '["base","outcome","files","whole"]' }
-      seeds: { description: "first:last+1, never used in practice", default: "10000:10004" }
-      shards: { description: JSON list of shard numbers, default: "[0,1]" }
+      arms: { description: JSON list, default: '["base","files","whole"]' }
+      seeds: { description: "first:last+1, never used in practice", default: "10000:10024" }
+      shards: { description: JSON list of shard numbers, default: "[0,1,2,3,4,5]" }
       minutes: { description: start no new problem after this long, default: "300" }
 jobs:
   sit:
