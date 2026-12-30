@@ -13,6 +13,7 @@ CONF = Path("/etc/room/conf")
 KEYS = Path("/etc/room/keys")
 LOGS = Path("/var/log/room")
 INBOX = Path("/srv/inbox")
+SPOOL = Path("/var/lib/room")
 WORLD = Path("/var/lib/world")
 RUN = Path("/run/room")
 SOCKET = RUN / "svc.sock"

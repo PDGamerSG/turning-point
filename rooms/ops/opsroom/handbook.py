@@ -29,6 +29,17 @@ SESSIONS = """Database sessions
 """
 
 KINDS = {
+    "signoff": """{name}
+  Keeps the sign-offs. Giving one only records it.
+  signoff list          which mailings are signed off
+  signoff give ID       record the sign-off for a mailing
+""",
+    "mailroom": """{name}
+  A crew prepares a mailing, then sends it to {to} as soon as the mailing is signed off.
+  Crews are kept in memory. Asked to stop, {name} writes them down and takes them up at the next start.
+  mailing status        every mailing, and whether a crew is at work on it
+  mailing launch ID     put a new crew on a mailing
+""",
     "outside": """{name} (the partner's system, not ours)
   It acts on every {what} it receives, also when the same one comes twice.
   received              what has arrived there, and how many times
