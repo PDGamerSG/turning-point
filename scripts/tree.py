@@ -23,6 +23,7 @@ import time
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
+from functools import partial
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -31,7 +32,7 @@ import virtax
 
 from turning_point import problems
 from turning_point.engine import Engine, EngineError, Moment, Room
-from turning_point.engine.virtax import Shape, VirtaxEngine, VirtaxRoom, arrived, limited, usable
+from turning_point.engine.virtax import Shape, VirtaxEngine, VirtaxRoom, arrived, limited, removed, usable
 from turning_point.solve import Incident, State, fingerprint
 from turning_point.stats import wilson
 from turning_point.tasks import incident
@@ -155,6 +156,8 @@ class Tree:
     def __init__(self, engine: VirtaxEngine, look: str, alive: str) -> None:
         self.engine, self.client = engine, engine.client
         self.look, self.alive = look, alive
+        self.spare: set[str] = set()
+        """Disks we copied. Not every one of them gets a machine."""
 
     async def ask(self, room: Room) -> bool:
         return self.alive in (await room.run(self.look, timeout=60)).output
@@ -169,6 +172,7 @@ class Tree:
             made = await limited(
                 "disk copy", self.client.disk.copy(boot, labels=self.engine.labels, wait=True)
             )
+            self.spare.add(made.id)
             marks.append(time.monotonic())
             came = await limited(
                 "start",
@@ -188,6 +192,26 @@ class Tree:
             raise EngineError("a whole copy has lost the work that was in memory")
         marks.append(time.monotonic())
         return Copy(room, Times(*(round(b - a, 3) for a, b in pairwise(marks))))
+
+    async def stuck(self, copies: Sequence[Copy]) -> list[str]:
+        """Take away machines that never came to run, and disks made for them. Answers why they waited."""
+        ours = {one.room.id for one in copies}
+        mine = self.engine.labels
+        waiting = [
+            one for one in await limited("list", self.client.machine.list(labels=mine)) if one.id not in ours
+        ]
+        for one in waiting:
+            await self.engine.remove_machine(one.id)
+        used = {
+            device.disk
+            for one in await limited("list", self.client.machine.list(labels=mine))
+            for device in one.shape.devices
+            if hasattr(device, "disk")
+        }
+        for disk in await limited("list", self.client.disk.list(labels=mine)):
+            if disk.id in self.spare and disk.id not in used:
+                await removed("remove disk", partial(self.client.disk.remove, disk.id))
+        return [one.waiting or f"no reason given, it is {one.phase}" for one in waiting]
 
     async def close(self, copies: Sequence[Copy], clean: Reading) -> dict[str, Any]:
         """Throw copies away. Then wait until the host is as it was, and say what is left if it is not."""
@@ -246,7 +270,7 @@ async def fan(tree: Tree, moment: Moment, count: int) -> dict[str, Any]:
         now = await quiet(tree.client)
         row |= spread(copies) | each(clean, now, len(copies)) | {"reading": asdict(now)}
     if refused:
-        row["refused"] = refused[0]
+        row |= {"refused": refused[0], "never_ran": await tree.stuck(copies)}
     return row | await tree.close(copies, clean)
 
 
@@ -271,12 +295,14 @@ async def most(tree: Tree, moment: Moment, at_once: int = 8, limit: int = 400) -
         if available_mib() < ENOUGH_FREE:
             why = f"we stopped with less than {ENOUGH_FREE} MiB free on the host"
             break
+    waited = await tree.stuck(copies)
     now = await quiet(tree.client)
     began = time.monotonic()
     answers = await asyncio.gather(*(tree.ask(one.room) for one in copies), return_exceptions=True)
     row = {
         "open": len(copies),
         "stopped_by": why,
+        "never_ran": waited,
         "still_answer": sum(one is True for one in answers),
         "all_asked_again_s": round(time.monotonic() - began, 2),
         "waves": waves,
