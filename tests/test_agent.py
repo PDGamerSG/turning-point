@@ -1,3 +1,4 @@
+import asyncio
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -73,6 +74,10 @@ def test_the_sentence_before_the_command_is_kept_and_the_rest_is_dropped():
     )
     assert action.text == "The queue is stuck. I look at it.\n" + block("ls")
     assert parse(action.text) == action
+
+
+def test_a_copied_placeholder_is_removed():
+    assert parse("<sentence>I look.</sentence>\n" + block("ls")).text == "I look.\n" + block("ls")
 
 
 def test_the_system_prompt_shows_the_form_the_parser_reads():
@@ -160,14 +165,16 @@ def server():
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            self.server.seen = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            self.server.seen.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
             self.send_response(self.server.status)
             self.end_headers()
-            self.wfile.write(self.server.body)
+            body = self.server.body
+            self.wfile.write(body(self.server.seen[-1]) if callable(body) else body)
 
         def log_message(self, *args): ...
 
     http = HTTPServer(("127.0.0.1", 0), Handler)
+    http.seen = []
     threading.Thread(target=http.serve_forever, daemon=True).start()
     yield http
     http.shutdown()
@@ -181,7 +188,7 @@ async def test_client_reads_the_answer(server):
     model = LlamaModel(f"http://127.0.0.1:{server.server_port}")
     action = await next_action(model, [{"role": "user", "content": "hi"}], seed=3, temperature=0.5)
     assert action.command == "ls"
-    assert (server.seen["seed"], server.seen["temperature"]) == (3, 0.5)
+    assert (server.seen[0]["seed"], server.seen[0]["temperature"]) == (3, 0.5)
     reply = await model.reply([{"role": "user", "content": "hi"}], seed=3, temperature=0.5)
     assert (reply.cached_tokens, reply.tokens, reply.cut) == (7, 5, False)
 
@@ -194,6 +201,41 @@ async def test_every_server_fault_is_an_engine_error(server, status, body):
     model = LlamaModel(f"http://127.0.0.1:{server.server_port}")
     with pytest.raises(EngineError):
         await model.reply([{"role": "user", "content": "hi"}], seed=0, temperature=0)
+
+
+def answers_with_seeds(body: dict) -> bytes:
+    choices = [
+        {"index": i, "message": {"content": f"seed {body['seed'] + i}"}} for i in range(body.get("n", 1))
+    ]
+    return json.dumps({"choices": choices[::-1]}).encode()
+
+
+async def test_equal_conversations_go_out_together_and_keep_their_own_seeds(server):
+    server.status, server.body = 200, answers_with_seeds
+    model = LlamaModel(f"http://127.0.0.1:{server.server_port}", at_once=3)
+
+    async def ask(text, seed):
+        reply = await model.reply([{"role": "user", "content": text}], seed=seed, temperature=1)
+        return reply.text
+
+    seeds = [11, 14, 12, 10, 13, 30]
+    told = await asyncio.gather(*(ask("same", seed) for seed in seeds), ask("other", 15))
+    assert told == [f"seed {seed}" for seed in [*seeds, 15]]
+    assert sorted((body["seed"], body.get("n", 1)) for body in server.seen) == [
+        (10, 3),
+        (13, 2),
+        (15, 1),
+        (30, 1),
+    ]
+
+
+async def test_a_fault_reaches_every_call_that_went_out_together(server):
+    server.status, server.body = 500, b"broken"
+    model = LlamaModel(f"http://127.0.0.1:{server.server_port}", at_once=4)
+    calls = (model.reply([], seed=seed, temperature=1) for seed in range(4))
+    told = await asyncio.gather(*calls, return_exceptions=True)
+    assert [type(one) for one in told] == [EngineError] * 4
+    assert len(server.seen) == 1
 
 
 async def test_a_server_that_is_not_there_is_an_engine_error():
