@@ -66,6 +66,29 @@ def advice_by_kind(found: list[Table]) -> dict[str, dict[str, dict[str, int]]]:
     return {name: {part: dict(+count) for part, count in row.items()} for name, row in sorted(out.items())}
 
 
+def by_rule(found: list[Table]) -> dict[str, dict[str, int]]:
+    """The advice of files-only copies, by what docs/when-is-a-disk-copy-enough.md asks beforehand."""
+    out: dict[str, Counter[str]] = {}
+    for table in found:
+        for one in table.positions:
+            if one.needs_cut or not (what := advice(table, one.id)):
+                continue
+            state, stopped = one.state, False
+            if "services" in state and "arrived" in state:
+                kept = {"runs", "settings", "written_down"}  # what is on the disk, or no work
+                memory = any(
+                    value and key not in kept for s in state["services"].values() for key, value in s.items()
+                )
+                stopped = any(not service["runs"] for service in state["services"].values())
+            else:
+                # Of the incidents in public software: open sessions, and an order the partner is working on.
+                memory = bool(state.get("sessions") or state.get("partner", {}).get("still_working"))
+                stopped = state.get("worker_runs") is False
+            case = "unfinished work in memory" if memory else "a service is stopped" if stopped else "neither"
+            out.setdefault(case, Counter())[what] += 1
+    return {case: dict(count.most_common()) for case, count in sorted(out.items())}
+
+
 def solved(found: list[Table]) -> dict:
     audit: Counter[str] = Counter()
     rows = []
@@ -123,6 +146,7 @@ def main() -> None:
     made["advice"] = advice_by_kind(tables(given.tables) + tables(RESULTS / "incidents"))
     if (exam := RESULTS / "exam.json").exists():
         made["exam"] = json.loads(exam.read_text())
+    made["rule"] = by_rule(tables(given.tables) + tables(RESULTS / "incidents"))
     if given.json:
         print(json.dumps(made, indent=2))
         return
@@ -144,10 +168,10 @@ def main() -> None:
         "machines",
         "unmerged",
     )
-    print("  {:18}{:7}{:>10}{:>6}{:>6}{:>6}{:>6}{:>10}{:>10}{:>14}".format(*head))
+    print("  {:18}{:7}{:>10}{:>6}{:>6}{:>6}{:>6}{:>10}{:>10}{:>16}".format(*head))
     for row in found["tables"]:
         cells = [row[key] for key in list(row)[:10]]
-        print("  {:18}{:7}{:>10}{:>6}{:>6}{:>6}{:>6}{:>10}{:>10}{:>14,}".format(*cells))
+        print("  {:18}{:7}{:>10}{:>6}{:>6}{:>6}{:>6}{:>10}{:>10,}{:>16,}".format(*cells))
     print(f"  machines used: {found['machines']:,}; without merging: {found['without_merging']:,}")
     print("  audit:", ", ".join(f"{name} {count}" for name, count in sorted(found["audit"].items())))
     print("  advice of files-only copies:", ", ".join(f"{k} {v}" for k, v in found["advice"].items()))
@@ -155,6 +179,13 @@ def main() -> None:
     for name, row in made["advice"].items():
         parts = (", ".join(f"{what} {count}" for what, count in row[part].items()) for part in row)
         print("  {:28}at the start: {:24}everywhere: {}".format(name, *parts))
+    print("\nthe same advice, by what an operator can ask beforehand (docs/when-is-a-disk-copy-enough.md)")
+    for case, count in made["rule"].items():
+        print(f"  {case:27}{sum(count.values()):>4}  {', '.join(f'{what} {n}' for what, n in count.items())}")
+    print("\nwhat the practice incidents cost (results/cost.jsonl)")
+    costs = [json.loads(row) for row in (RESULTS / "cost.jsonl").read_text().splitlines()]
+    machines, hours = sum(row["machines"] for row in costs), sum(row["seconds"] for row in costs) / 3600
+    print(f"  {len(costs)} incidents, {machines:,} machines, {hours:.1f} hours of runner time")
     print("\nrules without thinking, on the exam's problems (results/rules.jsonl)")
     passed: Counter[str] = Counter()
     for row in map(json.loads, (RESULTS / "rules.jsonl").read_text().splitlines()):

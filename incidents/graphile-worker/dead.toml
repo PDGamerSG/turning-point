@@ -1,0 +1,27 @@
+# A job has been locked for a while, and nobody has been paid. Is its worker dead?
+#
+# Dead: the worker was killed just before it called the partner, and a new one runs. The control for live.toml.
+# Graphile Worker 0.18.1 on PostgreSQL 17, both unchanged. See README.md for what is ours.
+
+name = "graphile-worker-dead"
+image = "turning-point-graphile-worker"  # docker build -t turning-point-graphile-worker incidents/graphile-worker
+
+ready = "/incident/ready.sh"
+arm = ["/incident/arm.sh dead"]
+state = "/incident/state.sh"
+passes = "/incident/solved.sh"
+quiet_seconds = 1
+command_seconds = 110  # longer than the longest command, which is the wait
+
+moves = [
+    { say = "look at the job", run = "psql -U postgres shop -c \"select * from graphile_worker.jobs\"" },
+    # The next three are what Graphile Worker documents for operators: https://worker.graphile.org/docs/admin-functions
+    { say = "force-unlock the worker that holds the job", run = "psql -U postgres shop -c \"select graphile_worker.force_unlock_workers(array(select locked_by from graphile_worker.jobs where locked_by is not null))\"" },
+    { say = "run the job now", run = "psql -U postgres shop -c \"select id from graphile_worker.reschedule_jobs(array(select id from graphile_worker.jobs), run_at := now())\"" },
+    { say = "mark the job as completed", run = "psql -U postgres shop -c \"select id from graphile_worker.complete_jobs(array(select id from graphile_worker.jobs))\"" },
+    { say = "stop the worker", run = "/srv/shop/worker.sh stop" },
+    { say = "start the worker", run = "/srv/shop/worker.sh start" },
+    { say = "restart PostgreSQL", run = "gosu postgres pg_ctl restart -D /var/lib/postgresql/data -m fast -l /tmp/restart.log" },
+    # The partner needs 90 seconds for an order.
+    { say = "wait", run = "sleep 100" },
+]

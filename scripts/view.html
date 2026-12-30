@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turning Point: one instant, two copies</title>
+<style>
+:root {
+  --ground: #dfe7ea; --plate: #f3f7f8; --ink: #13272f; --quiet: #4c636d; --edge: #a9bcc4;
+  --memory: #3a49b8; --memory-pale: #dde1fa; --won: #0a6b50; --lost: #a8113c; --lost-pale: #f7dbe3;
+  font: 17px/1.45 "Gill Sans", "Gill Sans MT", Candara, "Trebuchet MS", sans-serif;
+  color: var(--ink); background: var(--ground);
+}
+* { box-sizing: border-box; }
+body { overflow-wrap: anywhere; margin: 0 auto; max-width: 1080px; padding: 28px 20px 60px; }
+h1 { font-size: 2.1rem; line-height: 1.12; font-weight: 600; margin: 0 0 10px; max-width: 24ch; }
+h2 { font-size: 1.18rem; font-weight: 600; margin: 0; }
+p { margin: 0; max-width: 66ch; }
+.lead { color: var(--quiet); margin-bottom: 22px; }
+code, .run { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .86em; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--memory); outline-offset: 2px; }
+
+.choose { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; margin-bottom: 18px; }
+.choose select { width: 100%; max-width: 34em; text-overflow: ellipsis; padding: 9px 10px; background: var(--plate); border: 1px solid var(--edge); border-radius: 4px; }
+.offers { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 8px; }
+.offers button { padding: 11px 16px; border-radius: 4px; border: 2px solid var(--ink); background: var(--ink); color: #fff; cursor: pointer; text-align: left; }
+.offers button.second { background: transparent; color: var(--ink); }
+.offers button:disabled { opacity: .45; cursor: default; }
+.note { color: var(--quiet); }
+.note:empty { display: none; }
+.way { margin: 14px 0 12px; min-height: 2.4em; display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+.way button { background: none; border: 0; border-bottom: 1px solid var(--ink); padding: 2px 0; cursor: pointer; }
+
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 18px; align-items: stretch; }
+/* The verdicts stay in sight while somebody reads the states or goes through the commands. */
+.verdicts { position: sticky; top: 0; z-index: 1; background: var(--ground); padding: 8px 0; }
+.verdict { padding: 10px 12px; border-radius: 4px; background: var(--plate); border: 1px solid var(--edge); min-height: 4.6em; }
+.verdict b { display: block; font-size: 1.15rem; font-weight: 600; }
+.verdict.won { background: var(--won); border-color: var(--won); color: #fff; }
+.verdict.lost { background: var(--lost); border-color: var(--lost); color: #fff; }
+.slabs { display: flex; flex-direction: column; border: 2px solid var(--ink); border-radius: 4px; background: var(--plate); overflow: hidden; }
+.slab { padding: 9px 12px 11px; border-top: 1px solid var(--edge); }
+.slab:first-child { border-top: 0; }
+.slab h3 { font-size: .95rem; font-weight: 600; margin: 0 0 3px; color: var(--quiet); }
+.slab ul { margin: 0; padding: 0; list-style: none; }
+.slab li { overflow-wrap: anywhere; margin-top: 2px; }
+.slab li.new { background: #fff2a8; box-shadow: -4px 0 0 #fff2a8, 4px 0 0 #fff2a8; }
+.slab.memory { background: var(--memory-pale); min-height: 6.2em; }
+.slab.memory h3 { color: var(--memory); }
+.slab.memory.empty { background: repeating-linear-gradient(135deg, var(--plate) 0 9px, #e4ebee 9px 18px); }
+.none { color: var(--quiet); }
+.why { margin: 4px 0 12px; padding: 10px 12px; background: var(--memory-pale); border-left: 5px solid var(--memory); max-width: none; }
+.why:empty { display: none; }
+.pair .slabs { margin-bottom: 0; }
+
+.commands { margin-top: 26px; }
+.commands header { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
+.commands ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--edge); }
+.commands li { border-bottom: 1px solid var(--edge); }
+.commands li button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) 11em 11em; gap: 12px; align-items: center; text-align: left; background: none; border: 0; padding: 9px 8px; cursor: pointer; }
+.commands li button:hover:not(:disabled) { background: var(--plate); }
+.commands li button:disabled { cursor: default; color: var(--quiet); }
+.commands .run { overflow-wrap: anywhere; }
+.mark { font-size: .95rem; }
+.mark.won { color: var(--won); font-weight: 600; }
+.mark.lost { color: var(--lost); font-weight: 600; }
+.heads[hidden] { display: none; }
+.heads:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) 11em 11em; gap: 12px; padding: 0 8px 4px; color: var(--quiet); }
+footer { margin-top: 34px; color: var(--quiet); }
+footer p + p { margin-top: 8px; }
+footer a { color: inherit; }
+@media (max-width: 700px) {
+  :root { font-size: 16px; }
+  body { padding: 18px 12px 40px; }
+  h1 { font-size: 1.65rem; }
+  .pair { gap: 6px 8px; }
+  .slab, .verdict { padding: 8px; }
+  .pair .slab li, .pair .verdict span { font-size: .87rem; line-height: 1.35; }
+  .pair h2 { font-size: 1rem; }
+  .verdict { min-height: 6.4em; }
+  .verdict b { font-size: 1rem; }
+  .pair .verdict span { font-size: .82rem; line-height: 1.25; display: block; }
+  .heads:not([hidden]) { display: none; }
+  .commands li button { grid-template-columns: 1fr 1fr; gap: 2px 8px; }
+  .commands li button > :first-child { grid-column: 1 / -1; }
+  .mark::before { content: attr(data-side) ": "; color: var(--quiet); font-weight: 400; }
+}
+</style>
+
+<h1>The same instant, with and without its memory</h1>
+<p class="lead">Both machines below are copies of one broken machine. The left one kept everything. The right one kept only the disk and was started again. Give both the same command.</p>
+
+<div class="choose">
+  <label for="incident">Incident</label>
+  <select id="incident"></select>
+  <p id="story"></p>
+</div>
+<div class="offers">
+  <button id="byDisk" type="button">Do what the disk copy recommends</button>
+  <button id="byLive" type="button" class="second">Do what the live machine needs</button>
+</div>
+<p class="note" id="note"></p>
+<div class="way" id="way"></div>
+
+<main>
+<div class="pair verdicts" aria-live="polite">
+  <h2>Whole copy</h2><h2>Disk alone</h2>
+  <div class="verdict" id="live-verdict"></div><div class="verdict" id="disk-verdict"></div>
+</div>
+<p class="why" id="why" aria-live="polite"></p>
+<div class="pair">
+  <div class="slabs" id="live"></div><div class="slabs" id="disk"></div>
+</div>
+
+<section class="commands">
+  <header>
+    <h2>Or choose a command yourself</h2>
+    <label><input type="checkbox" id="all"> Show where each one leads</label>
+  </header>
+  <div class="heads" id="heads"><span></span><span>Whole copy</span><span>Disk alone</span></div>
+  <ul id="commands"></ul>
+</section>
+</main>
+
+<footer>
+  <p id="source"></p>
+  <p>"Lost" means that none of the listed commands, in any order, leads to a machine that passes. It holds for these commands and for what we record of a machine. <a href="../README.md">How this is checked, and its limits</a>.</p>
+</footer>
+<noscript>This page needs JavaScript. The same tables can be read with <code>uv run python -m turning_point.play --table results/tables/export_job-1.json</code>.</noscript>
+
+<script>
+"use strict";
+/* TABLES */
+const $ = id => document.getElementById(id);
+const make = (tag, text, name) => {
+  const one = document.createElement(tag);
+  if (text !== undefined) one.textContent = text;
+  if (name) one.className = name;
+  return one;
+};
+const PLACES = [["memory", "Only in memory"], ["services", "Services"], ["disk", "On disk"], ["outside", "Received outside"], ["state", "What we record of it"]];
+let table, steps;
+
+// A copy that is lost, or that we did not follow, stays where it is.
+const go = (at, move) => table.positions[at].after[move] ?? at;
+const walk = (from, moves) => moves.reduce(go, from);
+const start = side => side === "live" ? 0 : table.positions[0].cut;
+
+function verdict(at) {
+  const here = table.positions[at];
+  if (here.passes) return ["won", "Solved", "Nothing more to do."];
+  if (here.lost) return ["lost", "Lost", here.lost[0].toUpperCase() + here.lost.slice(1) + "."];
+  if (here.wins === null) return ["", "Not followed further", "We stopped here on purpose, so this is neither won nor lost."];
+  return ["", "Not solved yet", here.wins === 1 ? "One right command would solve it." : `${here.wins} right commands would solve it.`];
+}
+
+function mark(side, from, move) {
+  const to = table.positions[from].after[move], one = make("span", "", "mark");
+  one.dataset.side = side;
+  if (to === undefined) one.textContent = table.positions[from].lost ? "already lost" : "not tried";
+  else if (to === from) one.textContent = "changes nothing";
+  else {
+    const [name, word] = verdict(to), left = table.positions[to].wins;
+    one.textContent = name ? word.toLowerCase() : left ? `${left} more needed` : "not followed";
+    if (name) one.classList.add(name);
+  }
+  return one;
+}
+
+function machine(side) {
+  const at = walk(start(side), steps), before = steps.length ? walk(start(side), steps.slice(0, -1)) : at;
+  const [name, word, why] = verdict(at), says = $(side + "-verdict");
+  says.className = "verdict " + name;
+  says.replaceChildren(make("b", word), make("span", why));
+  const shows = table.positions[at].shows, old = table.positions[before].shows;
+  const known = table.positions[0].shows.memory || shows.memory;
+  $(side).replaceChildren(...PLACES.filter(([place]) => shows[place] || (place === "memory" && known)).map(([place, title]) => {
+    const slab = make("div", undefined, "slab " + place), list = make("ul");
+    slab.append(make("h3", title), list);
+    for (const line of shows[place] || []) list.append(make("li", line, before !== at && !(old[place] || []).includes(line) ? "new" : ""));
+    if (!shows[place]) { slab.classList.add("empty"); list.append(make("li", "nothing", "none")); }
+    return slab;
+  }));
+  return at;
+}
+
+function draw() {
+  $("story").textContent = table.story;
+  const live = machine("live"), disk = machine("disk");
+  const astray = table.why && !table.positions[live].passes && table.disk.way.every((move, number) => steps[number] === move);
+  $("why").textContent = astray && (steps.length || !table.disk.way.length) ? table.why : "";
+  const over = at => !Object.keys(table.positions[at].after).length;
+  $("way").replaceChildren(make("span", steps.length ? "Given to both: " + steps.map(one => table.moves[one].say).join(", then ") : "Nothing has been given yet."));
+  if (steps.length) {
+    const back = make("button", "Take the last one back"), again = make("button", "Start again");
+    back.type = again.type = "button";
+    back.id = "back";
+    back.onclick = () => { steps.pop(); $("note").textContent = ""; draw(); ($("back") || $("byDisk")).focus({preventScroll: true}); };
+    again.onclick = () => { steps = []; $("note").textContent = ""; draw(); ($("byDisk").disabled ? $("byLive") : $("byDisk")).focus(); };
+    $("way").append(back, again);
+  }
+  $("commands").replaceChildren(...table.moves.map((move, number) => {
+    const row = make("li"), button = make("button");
+    button.type = "button";
+    button.title = move.run;
+    button.disabled = over(live) && over(disk);
+    button.append(make("span", move.say, move.say === move.run ? "run" : ""), ...($("all").checked ? [mark("Whole copy", live, number), mark("Disk alone", disk, number)] : []));
+    button.onclick = () => {
+      steps.push(number);
+      $("note").textContent = "";
+      draw();
+      // The list was drawn again: stay on the same command, or go where one can take it back.
+      const same = $("commands").children[number].firstChild;
+      (same.disabled ? $("back") : same).focus({preventScroll: !same.disabled});
+    };
+    row.append(button);
+    return row;
+  }));
+  $("heads").hidden = !$("all").checked;
+  $("byDisk").disabled = !table.disk.way.length;
+  $("byLive").disabled = !table.live.length;
+  $("source").textContent = `${table.name}: ${table.positions.length} positions, found with ${table.machines.toLocaleString("en")} real machines on Virtax. This page only shows what is in the results folder of the repository.`;
+  history.replaceState(null, "", "#" + [table.name, ...steps].join("/"));
+}
+
+function open(name, given = []) {
+  table = TABLES.find(one => one.name === name) || TABLES.find(one => one.name === "postgres-queue-live") || TABLES[0];
+  steps = given.map(Number).filter(one => table.moves[one]);
+  $("incident").value = table.name;
+  $("note").textContent = table.disk.way.length ? "" : "The disk copy recommends no command. " + table.disk.note;
+  draw();
+}
+
+$("incident").append(...TABLES.map(one => { const item = make("option", one.title); item.value = one.name; return item; }));
+$("incident").onchange = event => open(event.target.value);
+$("all").onchange = draw;
+$("byDisk").onclick = () => { steps = [...table.disk.way]; $("note").textContent = table.disk.note; draw(); };
+$("byLive").onclick = () => { steps = [...table.live]; $("note").textContent = ""; draw(); };
+const [name, ...given] = decodeURIComponent(location.hash.slice(1)).split("/");
+open(name, given);
+</script>
+</html>

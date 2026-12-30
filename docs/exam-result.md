@@ -1,6 +1,8 @@
 # What each result of the exam would mean
 
-Written on 31 December 2026, 03:00 Indian time, before anybody looked at a score. Three of six parts of the untrained student's exam had finished by then; nobody had opened them. No adapter had been trained. The [exam plan](exam-plan.md) says what is compared; this page says beforehand how we will put the answer into words, so that the words cannot follow the numbers.
+*Read together with the [addendum](exam-addendum.md), written before any score was opened.*
+
+Written on 31 December 2026, 03:00 Indian time, before anybody looked at a score. All six parts of the untrained student's exam had finished by then, the last at 02:57. We state that nobody had opened them; nobody else can check that. (Corrected later the same day: this page first said three of six.) No adapter had been trained. The [exam plan](exam-plan.md) says what is compared; this page says beforehand how we will put the answer into words, so that the words cannot follow the numbers.
 
 The main question is `whole` against `files`: share of the 168 problems passed, paired by problem, exact McNemar test, 5%.
 
@@ -12,7 +14,7 @@ The main question is `whole` against `files`: share of the 168 problems passed, 
 
 **In every case we show, in this order:** the three scores with their ranges; the same for problems with live work, with dead work, and for `wrong_config`; practised and never practised kinds; how often each student looked before it acted and how often it did live work again; the two rules without thinking.
 
-**What we expect, so that you can hold it against us.** `files` does live work again more often than `whole`, and loses most on live problems. On `wrong_config` there is no difference. On dead problems `files` may well be better, because "do it again" is right there and is the simpler rule. We have no expectation for the kinds that were never practised.
+**What we expect, so that you can hold it against us.** `files` does live work again more often than `whole`, and loses most on live problems. On `wrong_config` there is no difference. On dead problems `files` may well be better, because "do it again" is right there and is the simpler rule. (Not so for `held_lock`: see the [addendum](exam-addendum.md), section 1.) We have no expectation for the kinds that were never practised.
 
 **What we will not do.** Leave out a kind, an arm or a problem. Repeat an arm because we dislike its score. Call a difference in one part of the exam a finding of its own: only the main question has a test.
 
