@@ -32,3 +32,14 @@ def test_the_first_incident_loses_by_the_advice_of_the_disk_copy():
     assert "8050" in one["positions"][one["positions"][0]["after"][move]]["lost"]
     assert "memory" in one["positions"][0]["shows"]
     assert "memory" not in one["positions"][one["positions"][0]["cut"]]["shows"]
+
+
+def test_every_loss_has_unfinished_work_in_memory():
+    """What docs/when-is-a-disk-copy-enough.md says of all published incidents."""
+    import published_numbers as numbers
+
+    found = numbers.tables(ROOT / "results" / "tables") + numbers.tables(ROOT / "results" / "incidents")
+    cases = numbers.by_rule(found)
+    losing = {case for case, count in cases.items() if count.get("loses") or count.get("partly loses")}
+    assert losing == {"unfinished work in memory"}
+    assert set(cases["neither"]) == {"right"}
