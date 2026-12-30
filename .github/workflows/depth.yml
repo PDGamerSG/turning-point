@@ -1,5 +1,5 @@
 # What a search tree of live machines costs, how much noise is in it, and whose memory decides.
-# The parts run one after another, at most three jobs at a time. A push only measures the cost; ask for the others by hand.
+# The parts run one after another, at most three jobs at a time.
 name: depth
 on:
   workflow_dispatch:
@@ -8,9 +8,6 @@ on:
       copies: { description: "noise: copies for each command", default: "60" }
       seeds: { description: "blame: first:last+1", default: "0:2" }
       families: { description: "blame: JSON list, one job for each entry", default: "" }
-  push:
-    branches: [feat/depth]
-    paths: ["scripts/tree.py", ".github/workflows/depth.yml"]
 permissions:
   contents: read
 concurrency:
