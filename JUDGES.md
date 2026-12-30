@@ -33,6 +33,7 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 | In software that is not ours, the command a disk copy recommends can lose everything, as predicted before we built it | [forgotten delete](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [Graphile Worker](https://github.com/PDGamerSG/turning-point/actions/runs/52856367054), and [etcd](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765), where it is right |
 | Merging equal states is right as far as we looked: 0 differences, power cuts included | the audits in the same two runs, and [the same moves worked out on paper](turning_point/paper.py) |
 | A runbook can be checked against a running machine that is only captured, with copies that reach nobody | [`prove_check.py`](scripts/prove_check.py), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52838754523) |
+| The same command from the same moment always ended in the same state, 0 of 13,440 copies differed. Copies of copies hold down to 72 levels | [results/depth.md](results/depth.md) |
 | 96 incidents cost 75,132 machines and 13.4 hours of free runner time | [cost](docs/cost.md) |
 
 ## What does not hold, or is not known

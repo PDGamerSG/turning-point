@@ -175,6 +175,7 @@ All calls are in [`turning_point/engine/virtax.py`](turning_point/engine/virtax.
 - **Holding a machine while a model thinks.** When the student model works on a machine, the machine is paused until the next command is there. Its services do not run ahead of a slow model.
 - **An audit of the merges.** Merging is only right if our description of a state leaves nothing out. So for a sample of merges we enter the position by the other path, make every move there too, the power cut included, and count results that differ from the table.
 - **An audit of the losses.** That a position is beyond repair is a rule we wrote. So we run every command from every such position on real copies, and check that the result is still beyond repair. This tests the rule one command deep.
+- **Measured underneath.** One more copy takes about 22 MiB. Copies of copies kept every mark down to 72 levels. Given 60 times from the same moment, 196 commands always ended in the same state: 0 of 13,440 copies differed. And by killing chosen services we found whose memory decides: in 9 of 19 incidents it is that of one single service. All in [results/depth.md](results/depth.md).
 - **Cost.** 96 incidents took 75,132 machines and 13.4 hours of free runner time, 0.6 s for each machine: [docs/cost.md](docs/cost.md).
 - **Clean-up.** Every machine, point, disk, network and registry sign-in carries the label of its run. At the end we sweep by that label until a sweep finds nothing, so a half-made copy is removed too.
 
@@ -286,7 +287,7 @@ Some do, some do not (documentation read on 31 December 2026). [Runloop](https:/
 ## Limits
 
 - "Proven" has the limits given at the top: the listed commands, positions not left open, machines at rest, and our description of the state. The audits are samples. They can find a mistake, not rule one out.
-- We assume that a command does the same thing each time from the same state. A race inside a service would break that.
+- We assume that a command does the same thing each time from the same state. In our own incidents 0 of 13,440 repeated copies ended otherwise ([results/depth.md](results/depth.md)), as far as our description of the state shows. A race inside another service would break that.
 - We wrote the incidents. Their mechanisms are documented in public post-mortems, the exact incidents are ours, and for `sign_off` we found no report with its mechanism: [docs/real-incidents.md](docs/real-incidents.md).
 - The state of our incidents is small enough to read in one command. A real system needs its own reader and its own list of commands.
 - Some positions are left open on purpose, for example when more and more runs wait in one line.
