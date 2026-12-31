@@ -1,0 +1,26 @@
+# Two background workers are stuck, and refunds wait behind them. One of the refunds was a typing error and has been
+# withdrawn, but only the memory of the workers knows that. The runbook says: restart the workers.
+#
+# Three machines: RabbitMQ, and two with a Celery worker each. Both are stock. See README.md for what is ours.
+
+name = "celery"
+image = "turning-point-celery"  # docker build -t turning-point-celery incidents/celery
+user = "root"
+machines = { broker = { ROLE = "broker" }, worker1 = { ROLE = "worker1" }, worker2 = { ROLE = "worker2" } }
+
+ready = "/incident/ready.sh"
+arm = ["worker1: /incident/arm.py"]
+state = "/incident/state.sh"
+passes = "/incident/solved.sh"
+command_seconds = 40  # a restart gives the worker 10 seconds to end by itself, and then waits until the new one answers
+quiet_seconds = 1.5
+settle_seconds = 30
+
+moves = [
+    { say = "restart all workers at once", run = "/incident/worker.sh restart" },
+    { say = "restart worker 1", run = "worker1: /incident/worker.sh restart" },
+    { say = "restart worker 2", run = "worker2: /incident/worker.sh restart" },
+    { say = "end the two stuck tasks", run = "worker1: celery --app shop control terminate KILL statement-01 statement-02" },
+    { say = "purge the queue", run = "worker1: celery --app shop purge --force" },
+    { say = "wait", run = "sleep 5" },
+]
