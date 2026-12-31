@@ -16,6 +16,16 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
+## Under the hood
+
+- **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [147](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
+- **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source, at the same time. So the check works on running machines of any image ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), now cured.
+- **Virtax changed so that a copy can keep its clock.** Otherwise PostgreSQL ends healthy replication in copies older than 60 seconds ([patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point)).
+- **A point for every new state,** and copies of copies until no new state appears. Tested to [72 levels](results/depth.md).
+- **Networks with no way out:** payments reach nobody.
+
+Code: [`virtax.py`](turning_point/engine/virtax.py), [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
+
 ## When the danger is between two machines
 
 Stock PostgreSQL on a primary and a standby, and a shop on a third machine. A firewall refuses every new connection to the primary, and the runbook says: promote the standby. Copies of the three disks agree. Live, three confirmed orders end up on the wrong server: the shop still holds one old connection.
@@ -29,16 +39,6 @@ Whose memory must a rehearsal keep? We opened one instant eight times, each time
 
 We [predicted all eight](incidents/failover/PREDICTION.md). [A free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52973837348) agrees. [The incident](incidents/failover/README.md).
 
-## Under the hood
-
-- **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [147](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
-- **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source, at the same time. So the check works on running machines of any image ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), now cured.
-- **Virtax changed so that a copy can keep its clock.** Otherwise PostgreSQL ends healthy replication in copies older than 60 seconds ([patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point)).
-- **A point for every new state,** and copies of copies until no new state appears. Tested to [72 levels](results/depth.md).
-- **Networks with no way out:** a command that pays reaches nobody.
-
-Code: [`virtax.py`](turning_point/engine/virtax.py), [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
-
 ## Try it
 
 - **Nothing to install:** the [website](https://turning-point.pallabdas.me), or [`docs/view.html`](docs/view.html) in a clone. Both replay runs.
@@ -49,7 +49,7 @@ Code: [`virtax.py`](turning_point/engine/virtax.py), [`solve.py`](turning_point/
 
 ## What else we found
 
-In software that is not ours, on incidents that we or test users arranged. **The test users were AI agents**, not people:
+In software that is not ours, arranged by us or test users. **The test users were AI agents**, not people:
 
 | | A copy of the disk recommends | On the live machine |
 |---|---|---|
@@ -60,19 +60,19 @@ In software that is not ours, on incidents that we or test users arranged. **The
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-One more, a broken restic repository, is [rebuilt from a user's report](incidents/restic/README.md).
+**Two incidents were written by strangers**: [their fault and check, unchanged](incidents/others/README.md). restic is [rebuilt from a user's report](incidents/restic/README.md).
 
 25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
 It checks itself: it repeated 1,260 of its steps on another path, all ended alike. [All evidence](docs/evidence.md).
 
-**Would a look at the live machine not do?** Mostly, yes. In five of our seven one-machine incidents a standard command shows the danger, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first.
+**Would a look at the live machine not do?** Mostly. In five of our seven one-machine incidents a standard command shows the danger, in two it hints ([our grading](docs/would-a-look-do.md)). So look first.
 
 **For AI agents.** A small model repaired two of these machines, 40 attempts each way. With its commands first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. With disk copies, or none, 17 to 28 of 40 did ([all attempts](docs/agents-with-a-gate.md)). Taught by whole copies, the same model passes 152 of 168 exam problems, taught by disk copies 102 (p < 0.001), [trained again](docs/follow-up.md#3-does-the-result-repeat) 144 against 91. **The gain is on the kinds of problem it had practised**, and a rule that never looks passes 144 too ([all scores](docs/evidence.md#the-exam)).
 
 ## Limits
 
-- We or our test users arranged every incident. We cannot say how often real ones are of the losing kind.
+- We or our test users arranged all incidents but three. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves something out, a verdict can be wrong.
 - These are operators' mistakes, not faults of the software. The first example needs prepared transactions, off by default.
 - **Whole copies misled us too:** a copy has [a new name and another clock](docs/what-a-copy-changes.md). restic decides by both.
