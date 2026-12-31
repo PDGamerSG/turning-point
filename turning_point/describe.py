@@ -83,7 +83,7 @@ async def trial(
             first = await _step("`state` on the broken machine", broken.state(healthy))
             if first == before:
                 out.faults.append(
-                    "Breaking it changes nothing that `state` shows, so `state` leaves out what matters."
+                    "Breaking it changes nothing that `state` shows: it leaves out what matters."
                 )
             else:
                 saw(f"Breaking it changes: {differing(before, first)}")
@@ -93,7 +93,7 @@ async def trial(
                 )
             elif not well:
                 out.doubts.append(
-                    "`passes` fails on the healthy machine too. That is right only if work is still to be done."
+                    "`passes` fails on the healthy machine too. Right only if work is still to be done."
                 )
         finally:
             await healthy.close()
@@ -123,15 +123,13 @@ async def trial(
             out.faults.append("No command changes anything that `state` shows.")
         if not solving:
             out.doubts.append(
-                "No single command solves it. That is fine if it takes several. If not, look at `passes`."
+                "No single command solves it. Fine if it takes several. If not, look at `passes`."
             )
         if after != first:
             saw("Each command after a power cut, as on a copy of the disk alone:")
             there, _ = await _moves(partial(fresh, cut=True), broken, names, after, out, saw)
             if only := [names.get(move, move) for move in there if move not in solving]:
-                saw(
-                    f"So a copy of the disk alone would mislead: there, {' or '.join(only)} solves it. Here not."
-                )
+                saw(f"So a copy of the disk alone would mislead: there, {' or '.join(only)} solves it.")
     except EngineError as error:
         out.faults.append(str(error))
     return out
@@ -165,9 +163,7 @@ async def _moves(
             code = f" (exit code {done.code})" if done.code else ""
             saw(f"  {name}{code}: {told}")
             if passed and state == first:
-                out.faults.append(
-                    f"{name} solves it, but `state` shows no difference. `state` leaves it out."
-                )
+                out.faults.append(f"{name} solves it, but `state` shows no difference.")
         finally:
             await room.close()
     return solving, idle
