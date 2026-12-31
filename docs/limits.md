@@ -13,7 +13,7 @@
 - We wrote the incidents. One, [restic](../incidents/restic/README.md), follows a user's report, with differences that its page lists. For the others the mechanisms are documented in public post-mortems, the exact incidents are ours, and for `sign_off` we found no report with its mechanism: [docs/real-incidents.md](real-incidents.md).
 - The state of our incidents is small enough to read in one command. A real system needs its own reader and its own list of commands.
 - Some positions are left open on purpose, for example when more and more runs wait in one line.
-- Files-only advice is not always wrong. If the work is already dead, both kinds of copy agree. For a pure code bug, saving files is enough.
+- Files-only advice is not always wrong. If the work is already dead, both kinds of copy agree at the start. After some commands new work can be in memory, and then they can part again. For a pure code bug, saving files is enough.
 - If services are stopped politely before the copy, two of our kinds of problem do not give the wrong advice at all: the stop itself finishes the work ([follow-up question 2](follow-up.md)).
 - A files-only copy boots again, and that also starts services somebody had stopped. Such a copy can look solved when the original machine still needs a start command. We count these cases apart ("too early") and not as lost.
 - The exam has one model and one training run per arm. Its gain did not carry over to kinds of problem that the students had not practised: 57 against 54 of 72.
