@@ -27,21 +27,21 @@ Whose memory must a rehearsal keep? We opened one instant eight times, each time
 | shop **and** primary, with or without the standby | **loses the orders** |
 | any of the other six sets, a single machine included | solves it |
 
-We [predicted all eight](incidents/failover/PREDICTION.md). [A free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52973837348) repeats them in a minute. [The incident](incidents/failover/README.md).
+We [predicted all eight](incidents/failover/PREDICTION.md). [A free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52973837348) agrees. [The incident](incidents/failover/README.md).
 
 ## Under the hood
 
 - **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [147](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
-- **Any mixture of memory and disk** from that instant, machine by machine.
-- **A patch to Virtax itself.** Virtax sets a copy's clock to the present. So PostgreSQL ends a healthy replication connection in every copy older than 60 seconds. With [our patch](virtax-patch/README.md) a copy can keep the clock of its point, and replication goes on.
-- **A point for every new state,** and copies of copies until no new state appears. They held to [72 levels](results/depth.md).
+- **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source, at the same time. So the check works on running machines of any image ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), now cured.
+- **Virtax changed so that a copy can keep its clock.** Otherwise PostgreSQL ends healthy replication in copies older than 60 seconds ([patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point)).
+- **A point for every new state,** and copies of copies until no new state appears. Tested to [72 levels](results/depth.md).
 - **Networks with no way out:** a command that pays reaches nobody.
 
 Code: [`virtax.py`](turning_point/engine/virtax.py), [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
 
 ## Try it
 
-- **Nothing to install:** the [website](https://turning-point.pallabdas.me), or clone and open [`docs/view.html`](docs/view.html). Both replay recorded runs.
+- **Nothing to install:** the [website](https://turning-point.pallabdas.me), or [`docs/view.html`](docs/view.html) in a clone. Both replay runs.
 - **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try** or **group**. Five minutes, no keys. [All ways](docs/running-it.md).
 - **Your own runbook:** [a guide](docs/your-own-incident.md). The first check needs only uv and Docker.
 
@@ -60,13 +60,13 @@ In software that is not ours, on incidents that we or test users arranged. **The
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-One more is [rebuilt from a user's report](incidents/restic/README.md) of a broken restic repository. The page says which part of the result we do not trust.
+One more, a broken restic repository, is [rebuilt from a user's report](incidents/restic/README.md).
 
 25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
 It checks itself: it repeated 1,260 of its steps on another path, all ended alike. [All evidence](docs/evidence.md).
 
-**Would a look at the live machine not do?** Mostly, yes. In five of our seven live incidents on one machine a standard command shows the danger, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first.
+**Would a look at the live machine not do?** Mostly, yes. In five of our seven one-machine incidents a standard command shows the danger, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first.
 
 **For AI agents.** A small model repaired two of these machines, 40 attempts each way. With its commands first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. With disk copies, or none, 17 to 28 of 40 did ([all attempts](docs/agents-with-a-gate.md)). Taught by whole copies, the same model passes 152 of 168 exam problems, taught by disk copies 102 (p < 0.001), [trained again](docs/follow-up.md#3-does-the-result-repeat) 144 against 91. **The gain is on the kinds of problem it had practised**, and a rule that never looks passes 144 too ([all scores](docs/evidence.md#the-exam)).
 
@@ -81,6 +81,6 @@ It checks itself: it repeated 1,260 of its steps on another path, all ended alik
 
 ## Made for this hackathon
 
-All written for it, from 30 December 2026. Virtax, PostgreSQL, Celery, RabbitMQ, Graphile Worker, Node.js, etcd, Redis, Mosquitto, restic, rest-server, Qwen3-4B and llama.cpp are others' work.
+All written for it, from 30 December 2026. Virtax and all software named above are others' work, and so are RabbitMQ, Node.js, rest-server, Qwen3-4B and llama.cpp.
 
 License: [Apache-2.0](LICENSE).
