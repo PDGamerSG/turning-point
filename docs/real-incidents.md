@@ -1,8 +1,8 @@
 # Real incidents that resemble ours
 
-We invented the incidents in this repository. This page asks how far they are from what has happened to others. All reports below are public. We opened every link on 31 December 2026.
+We invented the incidents in this repository, except one: [restic](../incidents/restic/README.md) is rebuilt from the first report in the table. This page asks how far they are from what has happened to others. All reports below are public. We opened every link on 31 December 2026.
 
-**In short: the mechanisms are documented, the exact incidents are ours.** We found no report with the mechanism of `sign_off`, only one with the same outcome. Few reports show exactly our central mistake, an operator who repeats work that is still alive in memory.
+**In short: the mechanisms are documented, the other incidents are ours.** We found no report with the mechanism of `sign_off`, only one with the same outcome. Few reports show exactly our central mistake, an operator who repeats work that is still alive in memory.
 
 How well a report fits:
 
@@ -12,6 +12,7 @@ How well a report fits:
 
 | Date | Report | What happened | Our kind | Fit |
 |---|---|---|---|---|
+| 19 May to 3 Sep 2023 | [restic forum](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) | Every day a script removed all locks of a backup repository by force and then cleaned up. The repository was damaged at least twice, and all snapshots were given up. The user's own conclusion: a backup of more than 24 hours had still been running | [`restic`](../incidents/restic/README.md), rebuilt from this report | good, if the user's conclusion is right, which nobody proved: the running work was only in memory. A script gave the command, not a person |
 | 18 Jul 2013 | [Twilio, billing](https://www.twilio.com/en-us/blog/company/communications/billing-incident-post-mortem-breakdown-analysis-and-root-cause-html) | Account balances were kept in Redis. Heavy load was "misdiagnosed as requiring a restart". The restarted process read a wrong configuration and dropped all balances. Automatic recharging then charged some customers' cards again and again | `unsent_buffer` | strong: a restart lost what was only in memory, and money moved twice |
 | 21 Oct 2018 | [GitHub](https://github.blog/news-insights/company-news/oct21-post-incident-analysis/) | The network was cut for 43 seconds. Databases on the other coast took over while the old side still held writes that had not been copied. Service was degraded for 24 hours and 11 minutes | `leader_lease` | strong, but a program forced the takeover, not a person |
 | 19 Oct 2025 | [AWS, DynamoDB in us-east-1](https://aws.amazon.com/message/101925/) | A slow worker for DNS plans was still alive while a second one finished newer plans. The slow one wrote its old plan over the new one, and a clean-up then deleted it. People had to repair it by hand | `leader_lease` | strong, but between two programs |
