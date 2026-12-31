@@ -26,7 +26,7 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk p
 
 ## What we found
 
-In software that is not ours, on incidents that we arranged, or test users. **The test users were AI agents** that knew nothing of the project, not people:
+In software that is not ours, on incidents that we or test users arranged. **The test users were AI agents**, not people:
 
 | | A copy of the disk recommends | On the live machine |
 |---|---|---|
@@ -40,17 +40,17 @@ In software that is not ours, on incidents that we arranged, or test users. **Th
 
 In 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
-The solver checks itself: 84 merged positions were entered another way and 1,260 moves compared, 0 different. [All evidence](docs/evidence.md).
+The solver checks itself: 1,260 moves compared, 0 different. [All evidence](docs/evidence.md).
 
 **An agent's commands, rehearsed first.** One small model, two arranged incidents. Without it, it lost 22 of 40 attempts, with disk copies 17, with whole copies 0, but 16 of those stayed unsolved. A readable first look did nearly as well in one. [All attempts](docs/agents-with-a-gate.md).
 
-**Does this matter for training? In our exam, yes.** The student whose lessons came from whole copies passed more problems (**152 against 102 of 168**, p < 0.001); untrained, 52. Taught by disk copies, it did live work again in 43 of 60 live problems, against 5. **But only in kinds it had practised:** in three new kinds it is 57 against 54 of 72, no clear difference. One model, one training run each. [All scores](docs/evidence.md#the-exam).
+**Does this matter for training? In our exam, yes.** On 168 problems written by us, the student taught by whole copies passed **152 against 102 of 168** (p < 0.001); untrained, 52. A student learns what its copies teach, errors included: taught by disk copies, it did live work again in 43 of 60 live problems, against 5. **The gain is on the kinds it practised** (95 against 48 of 96). On kinds never practised we found no clear difference (57 against 54 of 72). A rule that never looks passes 144; 152 is not clearly better. One training run each. [All scores](docs/evidence.md#the-exam).
 
 ## How it uses Virtax
 
-- **A point for every new state.** Memory, processes and disk of one instant. Every command then runs in a new machine from that point. No path is replayed.
+- **A point for every new state.** Memory, processes and disk of one instant. Every command then runs in a new machine from that point.
 - **Copies of copies**, until no new state appears. They held to [72 levels](results/depth.md); one more takes about 22 MiB.
-- **The control is exact.** The same frozen disk of the same point, started without its memory.
+- **The control is exact.** The same frozen disk, started without its memory.
 - **Private networks with no way out**, so a command that pays or mails reaches nobody.
 - **Equal states are merged**, and samples are checked.
 - **The original is only captured,** never stopped.
@@ -62,7 +62,6 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 - We or our test users, AI agents, arranged every incident. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves something out, a verdict can be wrong.
 - These are operators' mistakes, not faults of the software. In the example, prepared transactions are on (off by default), and a backup would restore the orders.
-- The audits are samples.
 - **A whole copy misled us in one incident:** a copy has a new name, and restic decides by it. The disk copy was right there. No other incident [reads the name](docs/what-a-copy-changes.md).
 
 [All limits](docs/limits.md), [hard questions](docs/hard-questions.md), [what is new](docs/what-is-new.md), [neighbours](docs/neighbours.md).

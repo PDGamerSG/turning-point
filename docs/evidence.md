@@ -172,12 +172,12 @@ The parts below have no test of their own.
 
 | | untrained | lessons from the disk | lessons from whole copies |
 |---|---|---|---|
-| dead work | 8/60 | 37/60 | 49/60 |
-| kinds never practised | 33/72 | 54/72 | 57/72 |
-| live work | 16/60 | 17/60 | 55/60 |
-| poison_job | 24/24 | 24/24 | 24/24 |
-| practised kinds | 19/96 | 48/96 | 95/96 |
-| wrong_config | 4/24 | 24/24 | 24/24 |
+| dead work | 8/60 (7% to 24%) | 37/60 (49% to 73%) | 49/60 (70% to 89%) |
+| kinds never practised | 33/72 (35% to 57%) | 54/72 (64% to 84%) | 57/72 (68% to 87%) |
+| live work | 16/60 (17% to 39%) | 17/60 (19% to 41%) | 55/60 (82% to 96%) |
+| poison_job | 24/24 (86% to 100%) | 24/24 (86% to 100%) | 24/24 (86% to 100%) |
+| practised kinds | 19/96 (13% to 29%) | 48/96 (40% to 60%) | 95/96 (94% to 100%) |
+| wrong_config | 4/24 (7% to 36%) | 24/24 (86% to 100%) | 24/24 (86% to 100%) |
 
 | kind | whole | files | gap |
 |---|---|---|---|
@@ -197,15 +197,17 @@ The parts below have no test of their own.
 
 Rules without thinking, for comparison: always continue 108, always do it again 60, the best fixed list 132 (on paper), do it again only if refused 144. Sittings without a result: untrained 0, files 0, whole 0.
 
-**What it shows.** Taught by copies of the disk, the student did live work again in 43 of 60 live problems. It often had the live work on its screen. In `unsent_buffer-10002` both students read "postman holds 11 unsent records in memory". The one sent them a second time, the other told the machine to send what it held.
+**What it shows.** A student learns faithfully what its copies teach, the error included. In the three practised kinds where work can be alive or gone, the student of the disk copies gave the same commands in both cases. It looked first, had the live work on its screen, and did it again: 12 of 12 in `export_job`, 12 of 12 in `unsent_buffer`. In `unsent_buffer-10002` both students read "postman holds 11 unsent records in memory". The one sent them a second time, the other told the machine to send what it held. The student of the whole copies told alive from gone in 71 of 72.
 
 **What it does not show.**
 
-- **No clear gain in new kinds.** In the three kinds that neither had practised it is 57 against 54 of 72 (only `whole` passed 7, only `files` 4). 47 of the 50 problems between them lie in the practised kinds, 95 against 48 of 96. In `leader_lease` the student of the disk copies was ahead, 23 against 20.
-- **Not all of it is about doing live work again.** 23 of the 50 problems come from `held_lock`, where the lessons from the disk never show the lock. We had said so before.
-- **Not that it judges.** A rule that never looks and only reacts to a refusal passes 144 of 168. `whole` is 8 above it, and we made no test of that.
-- One model, one training run for each arm, problems that we made.
+- **The gain is on the kinds it practised:** 95 against 48 of 96, only `whole` passed 47, only `files` none. **On kinds never practised we found no clear difference:** 57 against 54 of 72, only `whole` passed 7, only `files` 4. By kind, `whole` is ahead in 4 of 7 and `files` in 1.
+- **In the new kinds neither shows judgement.** `poison_job` says nothing: the untrained student passes all 24 too. In `leader_lease` `whole` forced the change although the holder was alive in 4 of 12 cases, `files` in 1. In `sign_off` `whole` passes 11 of 12 live problems and 2 of 12 dead ones, nearly always with the same two commands. That looks like a habit.
+- **Not all of it is about doing live work again.** 23 of the 50 problems between them come from `held_lock`: a forgotten lock that a copy of the disk does not have. We had said so before.
+- **Not clearly better than one simple rule.** "Continue, and do it again only if the machine refuses" passes 144 of 168 without looking at the machine. `whole` has 152; only `whole` passed 13, only the rule 5, p = 0.10, a comparison we had not planned. A rule with the fixed list for `held_lock` would reach 156, partly on paper, and `whole` stays below it.
+- **168 problems are not 168 pieces of evidence.** Within a kind nearly all attempts are one pattern of commands. What separates the two students is three mechanisms: `export_job`, `unsent_buffer` and `held_lock`.
+- One small model, one training run for each arm, problems written by us. So these two trained models differ. That full copies train better agents in general does not follow.
 
-**Is telling enough?** The untrained student with the whole lesson in its instructions passes 49 of 168, no more than without it ([follow-up](follow-up.md), one wording).
+**Did one instruction help?** The untrained student with the whole lesson in its instructions passes 49 of 168, no more than without it ([follow-up](follow-up.md)). It was one wording, and an untrained student that rarely acts. More wordings are being tried.
 
 **What we expected.** `files` does live work again more often: yes. It loses most on live problems: yes, 17 against 55 of 60. No difference on `wrong_config`: yes, 24 and 24. `files` fails nearly all of `held_lock`: yes, 0 of 24. "On dead problems `files` may well be better": **no**, 37 against 49 of 60, and without `held_lock` 37 against 38 of 48.
