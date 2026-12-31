@@ -1,0 +1,31 @@
+# What the standard commands show on each live machine, and in a copy of its disk alone.
+name: looks
+on:
+  push:
+    branches: [run/looks]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    name: ${{ matrix.folder }}
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [incidents/postgres, incidents/postgres-queue, incidents/graphile-worker, incidents/redis, incidents/mosquitto, incidents/etcd, incidents/restic, rooms/ops]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    env:
+      FOLDER: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh "$FOLDER"
+      - run: ./scripts/install-virtax.sh
+      - run: uv run python scripts/looks.py "$FOLDER"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: looks-${{ strategy.job-index }}
+          path: runs/looks
