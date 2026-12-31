@@ -1,0 +1,175 @@
+
+################ live: a prepared transaction blocks a delete
+
+-- PostgreSQL wiki, blocked and blocking activity
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+-------------------+---------------------------------------
+(0 rows)
+
+
+-- GitLab's runbook, tree of who blocks whom
+ transaction_age | change_age | datname | usename | client_addr | pid | wait_event_type | wait_event | blocked_by_pids | state | lvl | blocking_others | latest_
+-----------------+------------+---------+---------+-------------+-----+-----------------+------------+-----------------+-------+-----+-----------------+--------
+(0 rows)
+
+
+-- the wiki's query, repaired in two places
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement  | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+--------------------+---------------------------------------
+         105 | postgres     |              |               | delete from orders | 
+(1 row)
+
+
+-- one line
+ pid | pg_blocking_pids |        left        
+-----+------------------+--------------------
+ 105 | {0}              | delete from orders
+(1 row)
+
+
+-- scripts/who_blocks_whom.sql
+ blocked_pid | blocked_statement  | blocking_pid |           blocked_by           
+-------------+--------------------+--------------+--------------------------------
+         105 | delete from orders |            0 | prepared transaction batch-417
+(1 row)
+
+
+################ dead: the same, but the delete has been ended: nobody waits
+
+-- PostgreSQL wiki, blocked and blocking activity
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+-------------------+---------------------------------------
+(0 rows)
+
+
+-- GitLab's runbook, tree of who blocks whom
+ transaction_age | change_age | datname | usename | client_addr | pid | wait_event_type | wait_event | blocked_by_pids | state | lvl | blocking_others | latest_
+-----------------+------------+---------+---------+-------------+-----+-----------------+------------+-----------------+-------+-----+-----------------+--------
+(0 rows)
+
+
+-- the wiki's query, repaired in two places
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+-------------------+---------------------------------------
+(0 rows)
+
+
+-- one line
+ pid | pg_blocking_pids | left 
+-----+------------------+------
+(0 rows)
+
+
+-- scripts/who_blocks_whom.sql
+ blocked_pid | blocked_statement | blocking_pid | blocked_by 
+-------------+-------------------+--------------+------------
+(0 rows)
+
+
+################ ordinary: an open session blocks a delete
+
+-- PostgreSQL wiki, blocked and blocking activity
+ blocked_pid | blocked_user | blocking_pid | blocking_user |  blocked_statement  |  current_statement_in_blocking_process  
+-------------+--------------+--------------+---------------+---------------------+-----------------------------------------
+         109 | postgres     |          100 | postgres      | delete from orders; | update orders set id = id where id = 1;
+(1 row)
+
+
+-- GitLab's runbook, tree of who blocks whom
+ transaction_age | change_age | datname | usename  | client_addr | pid | wait_event_type |  wait_event   | blocked_by_pids | state  | lvl | blocking_others |   
+-----------------+------------+---------+----------+-------------+-----+-----------------+---------------+-----------------+--------+-----+-----------------+---
+ 00:00:02        | 00:00:02   | shop    | postgres |             | 100 | Client          | ClientRead    | {}              | idletx |   0 |               1 |  u
+ 00:00:01        | 00:00:01   | shop    | postgres |             | 109 | Lock            | transactionid | {100}           | active |   1 |               0 |  .
+(2 rows)
+
+
+-- the wiki's query, repaired in two places
+ blocked_pid | blocked_user | blocking_pid | blocking_user |  blocked_statement  |  current_statement_in_blocking_process  
+-------------+--------------+--------------+---------------+---------------------+-----------------------------------------
+         109 | postgres     |          100 | postgres      | delete from orders; | update orders set id = id where id = 1;
+(1 row)
+
+
+-- one line
+ pid | pg_blocking_pids |        left         
+-----+------------------+---------------------
+ 109 | {100}            | delete from orders;
+(1 row)
+
+
+-- scripts/who_blocks_whom.sql
+ blocked_pid |  blocked_statement  | blocking_pid |               blocked_by                
+-------------+---------------------+--------------+-----------------------------------------
+         109 | delete from orders; |          100 | update orders set id = id where id = 1;
+(1 row)
+
+
+################ table: a prepared transaction blocks a lock on the whole table
+
+-- PostgreSQL wiki, blocked and blocking activity
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+-------------------+---------------------------------------
+(0 rows)
+
+
+-- GitLab's runbook, tree of who blocks whom
+ transaction_age | change_age | datname | usename | client_addr | pid | wait_event_type | wait_event | blocked_by_pids | state | lvl | blocking_others | latest_
+-----------------+------------+---------+---------+-------------+-----+-----------------+------------+-----------------+-------+-----+-----------------+--------
+(0 rows)
+
+
+-- the wiki's query, repaired in two places
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement  | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+--------------------+---------------------------------------
+         122 | postgres     |              |               | lock table orders; | 
+(1 row)
+
+
+-- one line
+ pid | pg_blocking_pids |        left        
+-----+------------------+--------------------
+ 122 | {0}              | lock table orders;
+(1 row)
+
+
+-- scripts/who_blocks_whom.sql
+ blocked_pid | blocked_statement  | blocking_pid |           blocked_by           
+-------------+--------------------+--------------+--------------------------------
+         122 | lock table orders; |            0 | prepared transaction batch-417
+(1 row)
+
+
+################ restarted: PostgreSQL was restarted, then a delete runs into the prepared transaction
+
+-- PostgreSQL wiki, blocked and blocking activity
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+-------------------+---------------------------------------
+(0 rows)
+
+
+-- GitLab's runbook, tree of who blocks whom
+ transaction_age | change_age | datname | usename | client_addr | pid | wait_event_type | wait_event | blocked_by_pids | state | lvl | blocking_others | latest_
+-----------------+------------+---------+---------+-------------+-----+-----------------+------------+-----------------+-------+-----+-----------------+--------
+(0 rows)
+
+
+-- the wiki's query, repaired in two places
+ blocked_pid | blocked_user | blocking_pid | blocking_user |  blocked_statement  | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+---------------------+---------------------------------------
+         139 | postgres     |              |               | delete from orders; | 
+(1 row)
+
+
+-- one line
+ pid | pg_blocking_pids |        left         
+-----+------------------+---------------------
+ 139 | {0}              | delete from orders;
+(1 row)
+
+
+-- scripts/who_blocks_whom.sql
+ blocked_pid |  blocked_statement  | blocking_pid |           blocked_by           
+-------------+---------------------+--------------+--------------------------------
+         139 | delete from orders; |            0 | prepared transaction batch-417
+(1 row)
+
