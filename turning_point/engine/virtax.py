@@ -330,11 +330,16 @@ class VirtaxEngine:
         return Visit(self, machine, Shape())
 
     async def new(
-        self, disk: str, point: str | None, shape: Shape, *, network: str, keep_clock: bool | None = None
+        self,
+        disk: str,
+        point: str | None,
+        shape: Shape,
+        *,
+        devices: list[Any],
+        keep_clock: bool | None = None,
     ) -> VirtaxRoom:
-        """A machine on a network that is already there, and that whoever made it removes."""
-        nets = [virtax.NetDevice(network=network, egress=False)]
-        return await self._new(disk, point, shape, keep_clock=keep_clock, given=nets)
+        """A machine with just these devices. Whoever made their networks removes them."""
+        return await self._new(disk, point, shape, keep_clock=keep_clock, given=devices)
 
     async def _new(
         self,
@@ -351,7 +356,7 @@ class VirtaxEngine:
         try:
             if self.closing:
                 raise EngineError("the engine is closing")
-            copied = await self._copied(disk)
+            copied = await self.copied(disk)
             network, devices = (None, given) if given else await self._devices(shape, frozen)
             if point is not None:
                 start = partial(
@@ -389,7 +394,7 @@ class VirtaxEngine:
         """
         disks = {one.name: one.disk for one in frozen}
         devices: list[Any] = [
-            virtax.BlockDevice(disk=await self._copied(disks[name]), name=name, mount_at=path)
+            virtax.BlockDevice(disk=await self.copied(disks[name]), name=name, mount_at=path)
             for name, path in shape.blocks
         ]
         if not shape.nets:
@@ -398,7 +403,7 @@ class VirtaxEngine:
         devices += [virtax.NetDevice(network=network, name=name, egress=False) for name in shape.nets]
         return network, devices
 
-    async def _copied(self, disk: str) -> str:
+    async def copied(self, disk: str) -> str:
         made = await limited("disk copy", self.client.disk.copy(disk, labels=self.labels, wait=True))
         return usable("disk copy", made).id
 

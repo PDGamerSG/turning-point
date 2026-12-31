@@ -158,15 +158,19 @@ class GroupEngine:
         disk = await self.one.image(image)
         return await self._new({name: (disk, None, self.shape(name)) for name in self.members})
 
+    def kept(self, keep: Keep | Collection[str]) -> set[str]:
+        """The machines that keep their memory."""
+        names = {"whole": set(self.members), "files": set()}[keep] if isinstance(keep, str) else set(keep)
+        if unknown := names - self.members.keys():
+            raise EngineError(f"no machine of the group is called {', '.join(sorted(unknown))}")
+        return names
+
     async def open(
         self, moment: Moment, *, keep: Keep | Collection[str] = "whole", keep_clock: bool | None = None
     ) -> GroupRoom:
         """A copy of all of them. `keep` can also name the machines that keep their memory: the others start
         again from the disk of the same instant. `keep_clock` is as in the engine for one."""
-        kept = {"whole": set(self.members), "files": set()}[keep] if isinstance(keep, str) else set(keep)
-        if unknown := kept - self.members.keys():
-            raise EngineError(f"no machine of the group is called {', '.join(sorted(unknown))}")
-        plan = {}
+        kept, plan = self.kept(keep), {}
         for name, part in moment.handle.items():
             point, shape = part.handle
             boot = next(one.disk for one in point.disks if one.name == "boot")
@@ -185,7 +189,8 @@ class GroupEngine:
 
             async def one(name: str) -> None:
                 disk, point, shape = plan[name]
-                rooms[name] = await self.one.new(disk, point, shape, network=network, keep_clock=keep_clock)
+                net = virtax.NetDevice(network=network, egress=False)
+                rooms[name] = await self.one.new(disk, point, shape, devices=[net], keep_clock=keep_clock)
                 # It waits for the others. Alone, it would take them for dead.
                 await rooms[name].hold()
 

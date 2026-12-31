@@ -1,0 +1,171 @@
+"""Copies of a group that keep its addresses. The engine for one machine is replaced by a toy."""
+
+import subprocess
+from types import SimpleNamespace as Some
+
+import pytest
+
+pytest.importorskip("virtax")
+
+import virtax
+from test_group import NAMES, One
+
+from turning_point.check import _yours
+from turning_point.engine import EngineError, Moment
+from turning_point.engine.apart import FIRST, LAST, ApartEngine, block, caught_up
+from turning_point.engine.virtax import Shape
+
+
+class Client(One):
+    """It also remembers how each network was asked for, and what was done to machines that are not ours."""
+
+    def __init__(self):
+        super().__init__()
+        self.asked, self.devices, self.done, self.refuse = [], {}, [], None
+        self.phases = {}
+        self.client.machine = Some(get=self._machine, pause=self._pause, resume=self._resume)
+
+    async def _network(self, labels, range=None, extern=None):
+        self.asked.append((range, extern))
+        if self.refuse:
+            error, self.refuse = self.refuse, None
+            raise error
+        return await super()._network(labels)
+
+    async def _machine(self, id):
+        return Some(id=id, phase=self.phases.get(id, "running"))
+
+    async def _pause(self, id, wait):
+        self.done.append(f"pause {id}")
+
+    async def _resume(self, id, wait):
+        self.done.append(f"resume {id}")
+
+    async def moment_of(self, id):
+        self.done.append(f"capture {id}")
+        if id == self.broken_save:
+            raise EngineError("no point")
+        return Moment(f"point-{id}", id, handle=(None, Shape()))
+
+    async def new(self, disk, point, shape, *, devices, keep_clock=None):
+        self.devices[shape.env["ROLE"]] = devices
+        room = await self._toy(disk, point, shape)
+        return room
+
+    async def _toy(self, disk, point, shape):
+        from test_group import Toy
+
+        self.rooms.append(Toy(self, shape.env["ROLE"], point is not None))
+        return self.rooms[-1]
+
+    async def copied(self, disk):
+        return f"copy of {disk}"
+
+
+def moment(**nets):
+    """Points of two machines. `nets` gives each its (network, address) pairs."""
+    parts = {}
+    for name, pairs in nets.items():
+        devices = [
+            virtax.NetDevice(network=network, name=f"eth{at}", address=address, names=(name,))
+            for at, (network, address) in enumerate(pairs)
+        ]
+        disks = [Some(name="boot", disk=f"disk-{name}"), Some(name="data", disk=f"data-{name}")]
+        point = Some(id=f"point-{name}", shape=Some(devices=devices), disks=disks)
+        shape = Shape(env={"ROLE": name}, blocks=(("data", "/data"),))
+        parts[name] = Moment(point.id, name, handle=(point, shape))
+    return Moment("all", "all", handle=parts)
+
+
+BOTH = moment(primary=[("n1", "10.64.0.4")], app=[("n1", "10.64.0.9"), ("n2", "10.64.7.2")])
+
+
+def test_a_range_holds_every_address_and_none_at_its_edge():
+    import ipaddress
+
+    for given in (["10.64.0.4", "10.64.0.9"], ["10.64.0.2"], ["10.64.0.255", "10.64.1.0"], ["10.64.3.7"]):
+        found = ipaddress.ip_network(block(given))
+        assert all(found[1] < ipaddress.ip_address(one) < found[-1] for one in given), (given, found)
+
+
+async def test_every_copy_has_the_same_addresses_on_networks_of_its_own():
+    one = Client()
+    engine = ApartEngine(one, NAMES, at_once=4)
+    first = await engine.open(BOTH)
+    of_the_first = one.devices
+    one.devices = {}
+    await engine.open(BOTH, keep=("app",))
+    for devices in (of_the_first, one.devices):
+        nets = {
+            name: [net for net in all if isinstance(net, virtax.NetDevice)] for name, all in devices.items()
+        }
+        assert [net.address for net in nets["primary"]] == ["10.64.0.4"]
+        assert [net.address for net in nets["app"]] == ["10.64.0.9", "10.64.7.2"]
+        assert nets["app"][0].network == nets["primary"][0].network != nets["app"][1].network
+        assert not any(net.egress for all in nets.values() for net in all)
+        assert devices["app"][0].disk == "copy of data-app" and devices["app"][0].mount_at == "/data"
+    numbers = [extern.vni for _, extern in one.asked]
+    assert len(set(numbers)) == 4 and all(FIRST <= number <= LAST for number in numbers)
+    assert {toy.id for toy in one.rooms[2:] if toy.kept} == {"app"}
+    await first.close()
+    assert len(one.networks) == 2, "a copy takes both of its networks with it"
+
+
+async def test_a_number_that_is_taken_is_not_the_end():
+    one = Client()
+    one.refuse = virtax.Conflict(None, "taken")
+    await ApartEngine(one, NAMES, at_once=2).open(BOTH)
+    assert len(one.asked) == 3
+
+
+async def test_running_machines_stand_still_together_and_go_on_whatever_happens():
+    one = Client()
+    engine = ApartEngine(one, NAMES, at_once=2)
+    yours = {"primary": "m1", "app": "m2"}
+    await engine.moment_of(yours)
+    assert one.done == ["pause m1", "pause m2", "capture m1", "capture m2", "resume m1", "resume m2"]
+    one.done, one.broken_save = [], "m2"
+    with pytest.raises(EngineError):
+        await engine.moment_of(yours)
+    assert one.done[-2:] == ["resume m1", "resume m2"]
+    one.done, one.phases = [], {"m2": "paused"}
+    with pytest.raises(EngineError, match="app is paused"):
+        await engine.moment_of(yours)
+    assert not one.done, "a machine that somebody holds is left as it is"
+
+
+def test_the_wait_for_quiet_connections_runs_in_any_shell(tmp_path):
+    table = tmp_path / "tcp"
+    script = (
+        caught_up(["10.64.0.4"])
+        .replace("/proc/net/tcp /proc/net/tcp6", str(table))
+        .replace("-lt 100", "-lt 2")
+    )
+    line = "0: 0500400A:9C40 {there}:1538 01 00000000:00000001 01:00000014 {again}     0        0 7"
+    for there, again, waits in (
+        ("0400400A", "00000003", True),
+        ("0400400A", "00000000", False),
+        ("0100007F", "00000003", False),
+    ):
+        table.write_text("sl local rem st\n" + line.format(there=there, again=again) + "\n")
+        done = subprocess.run(["sh", "-c", script + "; echo $n"], capture_output=True, text=True)
+        assert done.stdout.strip() == ("2" if waits else "0"), done
+
+
+@pytest.mark.parametrize(
+    ("given", "machines", "found"),
+    [
+        ([], None, None),
+        (["m1"], None, "m1"),
+        (["app=m1", "db=m2"], {"app": {}, "db": {}}, {"app": "m1", "db": "m2"}),
+        (["m1", "m2"], None, "more than once"),
+        (["app=m1"], {"app": {}, "db": {}}, "each of app, db"),
+        (["m1", "db=m2"], {"app": {}, "db": {}}, "each of app, db"),
+    ],
+)
+def test_running_machines_are_named_one_by_one(given, machines, found):
+    if isinstance(found, str) and " " in found:
+        with pytest.raises(ValueError, match=found):
+            _yours(given, machines)
+    else:
+        assert _yours(given, machines) == found

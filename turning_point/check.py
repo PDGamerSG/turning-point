@@ -2,6 +2,7 @@
 
     python -m turning_point.check incident.toml                  # a broken machine made from the file
     python -m turning_point.check incident.toml --machine ID     # a running machine of yours, as it is now
+    python -m turning_point.check incident.toml --own-network --machine app=ID --machine db=ID   # a group
     python -m turning_point.check incident.toml --docker         # only: is the file sound? Needs no Virtax
 
 Every command is tried in whole copies, one after another, until the incident is solved completely. Your own
@@ -43,7 +44,7 @@ import re
 import sys
 import time
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -322,6 +323,20 @@ def report(table: Table, names: Mapping[str, str] | None = None) -> str:
     return "\n".join(lines)
 
 
+def _yours(given: Sequence[str], machines: Mapping[str, Any] | None) -> str | dict[str, str] | None:
+    """The running machines that were named: one id, or an id for each machine of the group."""
+    if not given:
+        return None
+    if not machines:
+        if len(given) > 1:
+            raise ValueError("the file describes one machine, and --machine was given more than once")
+        return given[0]
+    named = dict(one.split("=", 1) for one in given if "=" in one)
+    if named.keys() != machines.keys() or len(named) < len(given):
+        raise ValueError(f"give --machine NAME=ID once for each of {', '.join(machines)}")
+    return named
+
+
 async def in_docker(said: Mapping[str, Any], memory: int) -> int:
     """Look for mistakes in the file. One container at a time."""
     from .describe import told, trial
@@ -343,7 +358,19 @@ async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), help="in place of the file's image")
-    ask.add_argument("--machine", help="id of a running machine: it is captured, and only copies are touched")
+    ask.add_argument(
+        "--machine",
+        action="append",
+        default=[],
+        help="id of a running machine: it is captured, and only copies are touched. For a file with several "
+        "machines give each as NAME=ID; they stand still together for some tenths of a second",
+    )
+    ask.add_argument(
+        "--own-network",
+        action="store_true",
+        help="for several machines: every copy gets a copy of their network, with the same addresses, and "
+        "nothing is put into them; needs a Virtax with the patches in virtax-patch/",
+    )
     ask.add_argument(
         "--compare",
         action="store_true",
@@ -378,10 +405,16 @@ async def main() -> int:
         print(f"{given.file}: {error}", file=sys.stderr)
         return 2
 
-    if said.get("machines") and (given.machine or given.docker):
-        print(
-            "a file with several machines works neither with --machine nor with --docker yet", file=sys.stderr
-        )
+    try:
+        yours = _yours(given.machine, said.get("machines"))
+        if said.get("machines") and given.docker:
+            raise ValueError("a file with several machines does not work with --docker yet")
+        if given.own_network and not said.get("machines"):
+            raise ValueError("--own-network is for a file with several machines")
+        if yours and said.get("machines") and not given.own_network:
+            raise ValueError("running machines of a group can only be copied with --own-network")
+    except ValueError as error:
+        print(error, file=sys.stderr)
         return 2
     if given.docker:
         return await in_docker(said, given.memory)
@@ -409,16 +442,19 @@ async def main() -> int:
         )
         await engine.reach()
         if said.get("machines"):
-            from .engine.group import GroupEngine
+            if given.own_network:
+                from .engine.apart import ApartEngine as Group
+            else:
+                from .engine.group import GroupEngine as Group
 
-            engine = GroupEngine(engine, said["machines"], at_once=given.rooms)
+            engine = Group(engine, said["machines"], at_once=given.rooms)
     except EngineError as error:
         print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
         return 2
     try:
-        moment = await engine.moment_of(given.machine) if given.machine else None
+        moment = await engine.moment_of(yours) if yours else None
         if moment and given.compare:
-            await same_state(engine, given.machine, moment, incident(said, moment))
+            await same_state(engine, yours, moment, incident(said, moment))
         try:
             solver = Solver(engine, incident(said, moment), max_positions=given.max_positions)
             table = await solver.solve(audits=given.audits)
