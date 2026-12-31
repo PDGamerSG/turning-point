@@ -1,9 +1,9 @@
 """Can `turning_point.check` be pointed at running machines that work together? On real Virtax, no AI.
 
-We play the owner of two machines from two official images, nothing added to either: PostgreSQL, and the desk of
-somebody in the office, whose psql is connected to it. From the desk all orders were deleted, in a transaction
-that is still open. The nightly job hangs behind it. Only the memory of both machines and the connection between
-them know about that transaction. Then we check the running machines, with a copy of their network for each try:
+We play the owner of two machines from two official images, nothing added to either: PostgreSQL, and the desk
+of somebody in the office, whose psql is connected to it. From the desk all orders were deleted, in a
+transaction that is still open. The nightly job hangs behind it. Only the memory of both machines and the
+connection between them know about it. Then we check the running machines, each try in a copy of their network:
   1. the verdicts: ending the session is safe, committing it is danger;
   2. the machines: the same processes, the same open transaction, still running;
   3. nothing of ours is left in the cluster, and nothing of the owner's is gone.
