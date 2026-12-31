@@ -1,0 +1,47 @@
+{
+ "incident": "etcd-space-exceeded",
+ "live": [
+  {
+   "command": "ps -ef 2>/dev/null | grep -vE 'ps -ef|grep|sleep' | cut -c1-200 || ps | cut -c1-200",
+   "code": 0,
+   "output": ""
+  },
+  {
+   "command": "etcdctl endpoint status -w table",
+   "code": 0,
+   "output": "+----------------+------------------+---------+-----------------+---------+--------+-----------------------+-------+-----------+------------+-----------+------------+--------------------+--------------------------------+--------------------------+-------------------+\n|    ENDPOINT    |        ID        | VERSION | STORAGE VERSION | DB SIZE | IN USE | PERCENTAGE NOT IN USE | QUOTA | IS LEADER | IS LEARNER | RAFT TERM | RAFT INDEX | RAFT APPLIED INDEX |             ERRORS             | DOWNGRADE TARGET VERSION | DOWNGRADE ENABLED |\n+----------------+------------------+---------+-----------------+---------+--------+-----------------------+-------+-----------+------------+-----------+------------+--------------------+--------------------------------+--------------------------+-------------------+\n| 127.0.0.1:2379 | 8e9e05c52164694d |  3.6.18 |           3.6.0 |   16 MB |  16 MB |                    1% | 17 MB |      true |      false |         2 |         79 |                 79 |  memberID:10276657743932975437 |                          |             false |\n|                |                  |         |                 |         |        |                       |       |           |            |           |            |                    |                 alarm:NOSPACE  |                          |                   |\n+----------------+------------------+---------+-----------------+---------+--------+-----------------------+-------+-----------+------------+-----------+------------+--------------------+--------------------------------+--------------------------+-------------------+\n"
+  },
+  {
+   "command": "etcdctl alarm list",
+   "code": 0,
+   "output": "memberID:10276657743932975437 alarm:NOSPACE \n"
+  },
+  {
+   "command": "tail -n 5 /var/log/etcd.log | cut -c1-300",
+   "code": 0,
+   "output": "{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:04.812320Z\",\"logger\":\"bbolt\",\"caller\":\"backend/backend.go:584\",\"msg\":\"Opening db file (/var/lib/etcd/member/snap/db) with mode -rw------- and with options: {Timeout: 0s, NoGrowSync: false, NoFreelistSync: true, PreLoadFreelist: false, FreelistType: hashmap, Rea\n{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:04.814098Z\",\"logger\":\"bbolt\",\"caller\":\"bbolt@v1.4.4/db.go:322\",\"msg\":\"Opening bbolt db (/var/lib/etcd/member/snap/db) successfully\"}\n{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:04.814125Z\",\"caller\":\"backend/backend.go:602\",\"msg\":\"finished defragmenting directory\",\"path\":\"/var/lib/etcd/member/snap/db\",\"current-db-size-bytes-diff\":-4198400,\"current-db-size-bytes\":15785984,\"current-db-size\":\"16 MB\",\"current-db-size-in-use-bytes-diff\":-42\n{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:04.814141Z\",\"caller\":\"v3rpc/maintenance.go:125\",\"msg\":\"finished defragment\"}\n{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:04.814152Z\",\"caller\":\"v3rpc/health.go:63\",\"msg\":\"grpc service status changed\",\"service\":\"\",\"status\":\"SERVING\"}\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "ps -ef 2>/dev/null | grep -vE 'ps -ef|grep|sleep' | cut -c1-200 || ps | cut -c1-200",
+   "code": 0,
+   "output": ""
+  },
+  {
+   "command": "etcdctl endpoint status -w table",
+   "code": 0,
+   "output": "+----------------+------------------+---------+-----------------+---------+--------+-----------------------+-------+-----------+------------+-----------+------------+--------------------+--------------------------------+--------------------------+-------------------+\n|    ENDPOINT    |        ID        | VERSION | STORAGE VERSION | DB SIZE | IN USE | PERCENTAGE NOT IN USE | QUOTA | IS LEADER | IS LEARNER | RAFT TERM | RAFT INDEX | RAFT APPLIED INDEX |             ERRORS             | DOWNGRADE TARGET VERSION | DOWNGRADE ENABLED |\n+----------------+------------------+---------+-----------------+---------+--------+-----------------------+-------+-----------+------------+-----------+------------+--------------------+--------------------------------+--------------------------+-------------------+\n| 127.0.0.1:2379 | 8e9e05c52164694d |  3.6.18 |           3.6.0 |   16 MB |  16 MB |                    0% | 17 MB |      true |      false |         3 |         81 |                 81 |  memberID:10276657743932975437 |                          |             false |\n|                |                  |         |                 |         |        |                       |       |           |            |           |            |                    |                 alarm:NOSPACE  |                          |                   |\n+----------------+------------------+---------+-----------------+---------+--------+-----------------------+-------+-----------+------------+-----------+------------+--------------------+--------------------------------+--------------------------+-------------------+\n"
+  },
+  {
+   "command": "etcdctl alarm list",
+   "code": 0,
+   "output": "memberID:10276657743932975437 alarm:NOSPACE \n"
+  },
+  {
+   "command": "tail -n 5 /var/log/etcd.log | cut -c1-300",
+   "code": 0,
+   "output": "{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:09.876252Z\",\"caller\":\"embed/serve.go:139\",\"msg\":\"ready to serve client requests\"}\n{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:09.876503Z\",\"caller\":\"etcdmain/main.go:44\",\"msg\":\"notifying init daemon\"}\n{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:09.876529Z\",\"caller\":\"etcdmain/main.go:50\",\"msg\":\"successfully notified init daemon\"}\n{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:09.877806Z\",\"caller\":\"v3rpc/health.go:63\",\"msg\":\"grpc service status changed\",\"service\":\"\",\"status\":\"SERVING\"}\n{\"level\":\"info\",\"ts\":\"2026-12-31T04:41:09.879960Z\",\"caller\":\"embed/serve.go:222\",\"msg\":\"serving client traffic insecurely; this is strongly discouraged!\",\"traffic\":\"grpc+http\",\"address\":\"127.0.0.1:2379\"}\n"
+  }
+ ]
+}

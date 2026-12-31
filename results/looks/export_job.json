@@ -1,0 +1,27 @@
+{
+ "incident": "export_job",
+ "live": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\nclaims    running  41   2s  run of 8050 is alive, paused at row 327 of 436\npostgres  running  9    2s  -\n"
+  },
+  {
+   "command": "batches list",
+   "code": 0,
+   "output": "REQUEST  TITLE           RECORDED  RUN\n8044     claims week 4   sent      -\n8047     claims week 23  sent      -\n8048     claims week 32  sent      -\n8050     claims week 19  running   alive, paused at row 327 of 436\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\nclaims    running  23   0s  no run is alive\npostgres  running  9    1s  -\n"
+  },
+  {
+   "command": "batches list",
+   "code": 0,
+   "output": "REQUEST  TITLE           RECORDED  RUN\n8044     claims week 4   sent      -\n8047     claims week 23  sent      -\n8048     claims week 32  sent      -\n8050     claims week 19  running   none is alive\n"
+  }
+ ]
+}
