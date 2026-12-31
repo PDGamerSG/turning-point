@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The shop's checkout. It keeps one open connection for the orders, as a pool does, and a breaker beside it.
+"""The shop's checkout. It keeps an open connection for the orders, as a pool does, and a circuit breaker.
 
     shop.py start | restart | running | state | solved | work
 
-Orders wait in a folder until the shop is open. Twice a second a probe opens a new connection to whichever server
-takes writes (`target_session_attrs=read-write`, a standard option of PostgreSQL's client). If that works, the
-breaker closes and the waiting orders are sent, over the open connection if there is one. An order is confirmed to
-the customer when the database has said that it is committed.
+Orders wait in a folder until the shop is open. Twice a second a probe opens a new connection to whichever
+server takes writes (`target_session_attrs=read-write`, a standard option of PostgreSQL's client). If that
+works, the shop opens and the waiting orders are sent, over the open connection if there is one. An order is
+confirmed to the customer when the database has said that it is committed.
 """
 
 import json
@@ -93,13 +93,14 @@ def running() -> int | None:
 
 def start() -> None:
     NOW.unlink(missing_ok=True)
-    subprocess.Popen(
-        [__file__, "work"],
-        stdin=subprocess.DEVNULL,
-        stdout=open("/tmp/shop.log", "a"),
-        stderr=subprocess.STDOUT,
-        start_new_session=True,
-    )
+    with open("/tmp/shop.log", "a") as log:
+        subprocess.Popen(
+            [__file__, "work"],
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
 
 
 def stop() -> None:
