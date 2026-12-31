@@ -1,28 +1,29 @@
-From a41b9993a803ed8ea15089a043fa06abd27dfba5 Mon Sep 17 00:00:00 2001
+From 5a04a205067a3a4e25d4e376a7f259b2cde90f35 Mon Sep 17 00:00:00 2001
 From: PDGamerSG <177869559+PDGamerSG@users.noreply.github.com>
 Date: Thu, 31 Dec 2026 18:03:57 +0530
 Subject: [PATCH] feat: let a copy keep the clock of its point
 
 Record the hour at the hold in a caller's point. Only pass it on when the new machine asks for it. Advance it while the copy runs, including on the way to its own next point.
 ---
- guest/init/tests/systemd.rs             |   4 +-
- worker/bin/src/cluster.rs               |   4 +
- worker/bin/src/real.rs                  |  38 ++++++++
- worker/bin/src/work.rs                  |   9 +-
- worker/bin/src/work/switch.rs           |   6 +-
- worker/try/stand-in/src/worker.rs       |   4 +-
- worker/vmm/proto/virtax/vmm/saved.proto |   2 +
- worker/vmm/proto/virtax/vmm/vmm.proto   |   7 +-
- worker/vmm/src/orders.rs                |  21 +++--
- worker/vmm/src/orders/tests.rs          |   4 +-
- worker/vmm/src/saved.rs                 |  13 +++
- worker/vmm/src/vm/comeback.rs           | 117 ++++++++++++++++++++----
- worker/vmm/src/vm/mod.rs                |  23 +++--
- worker/vmm/tests/ended.rs               |   2 +-
- worker/vmm/tests/forwards.rs            |   2 +-
- worker/vmm/tests/inside.rs              |   2 +-
- worker/vmm/tests/throughput.rs          |   2 +-
- 17 files changed, 216 insertions(+), 44 deletions(-)
+ guest/init/tests/systemd.rs              |   4 +-
+ worker/bin/src/cluster.rs                |   4 +
+ worker/bin/src/real.rs                   |  38 ++++++++
+ worker/bin/src/work.rs                   |   9 +-
+ worker/bin/src/work/switch.rs            |   6 +-
+ worker/bin/src/work/tests/two_workers.rs |   4 +
+ worker/try/stand-in/src/worker.rs        |   4 +-
+ worker/vmm/proto/virtax/vmm/saved.proto  |   2 +
+ worker/vmm/proto/virtax/vmm/vmm.proto    |   7 +-
+ worker/vmm/src/orders.rs                 |  21 ++--
+ worker/vmm/src/orders/tests.rs           |   4 +-
+ worker/vmm/src/saved.rs                  |  13 +++
+ worker/vmm/src/vm/comeback.rs            | 117 +++++++++++++++++++----
+ worker/vmm/src/vm/mod.rs                 |  23 +++--
+ worker/vmm/tests/ended.rs                |   2 +-
+ worker/vmm/tests/forwards.rs             |   2 +-
+ worker/vmm/tests/inside.rs               |   2 +-
+ worker/vmm/tests/throughput.rs           |   2 +-
+ 18 files changed, 220 insertions(+), 44 deletions(-)
 
 diff --git a/guest/init/tests/systemd.rs b/guest/init/tests/systemd.rs
 index 5f8cce7..7bbc364 100644
@@ -160,6 +161,19 @@ index 7d9f401..2dce541 100644
 +            {
                  Ok(saved) => saved.map_err(refused("save")),
                  Err(_) => Err(out_of_bound("its state")),
+diff --git a/worker/bin/src/work/tests/two_workers.rs b/worker/bin/src/work/tests/two_workers.rs
+index 67bcffb..8f9480e 100644
+--- a/worker/bin/src/work/tests/two_workers.rs
++++ b/worker/bin/src/work/tests/two_workers.rs
+@@ -2088,4 +2088,8 @@ mod slowed {
+         }
+
++        fn keep_clock(&self, id: &crate::names::MachineId, point: &crate::names::PointId) -> bool {
++            self.0.keep_clock(id, point)
++        }
++
+         fn placed_where(
+             &self,
 diff --git a/worker/try/stand-in/src/worker.rs b/worker/try/stand-in/src/worker.rs
 index 4e3621d..d7735b0 100644
 --- a/worker/try/stand-in/src/worker.rs
