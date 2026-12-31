@@ -87,10 +87,12 @@ fi
 # Verify the executable of every VMM while a newly booted guest answers.
 uv run --no-sync python - <<'PY'
 import asyncio, os, subprocess
-from turning_point.engine.virtax import VirtaxEngine
+from turning_point.engine.virtax import Shape, VirtaxEngine
 
 async def smoke():
-    engine = VirtaxEngine(credentials=(os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]))
+    # Any image will do: its own first program is not started.
+    shape = Shape(command=["sleep"], args=["infinity"])
+    engine = VirtaxEngine(shape, credentials=(os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]))
     try:
         room = await engine.start(os.environ["ROOM_IMAGE"])
         result = await room.run("uname -m", user="root")
