@@ -36,7 +36,7 @@ In software that is not ours, on incidents that we or test users arranged. **The
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**One follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on 5 of 5 live machines it ruined the running backup. The loss is final only because we delete the source. Its full map failed our audit three times; we do not trust it.
+**One follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on 5 of 5 live machines it ruined the running backup. The loss is final only because we delete the source. Its full map failed our audit three times ([the clock](docs/what-a-copy-changes.md)); we do not trust it.
 
 25 published incidents have 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
@@ -64,7 +64,7 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 - We or our test users, AI agents, arranged every incident. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves something out, a verdict can be wrong.
 - These are operators' mistakes, not faults of the software. In the example, prepared transactions are on (off by default); a backup helps.
-- **A whole copy misled us in one incident:** a copy has a new name, and restic decides by it. The disk copy was right there. No other incident [reads the name](docs/what-a-copy-changes.md).
+- **Whole copies misled us in one incident:** a copy has a new name, and restic decides by it. The disk copy was right. No other incident [reads the name](docs/what-a-copy-changes.md).
 
 [All limits](docs/limits.md), [hard questions](docs/hard-questions.md), [what is new](docs/what-is-new.md), [neighbours](docs/neighbours.md).
 

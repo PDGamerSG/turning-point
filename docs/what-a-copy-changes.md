@@ -13,7 +13,8 @@ A whole copy has the memory, the processes and the disk of the original. It is s
 | connections to the outside | still in memory, but nobody is at the other end. Our copies have no way out at all | the same; [`engine/virtax.py`](../turning_point/engine/virtax.py) |
 | connections inside the machine, over 127.0.0.1 | they go on | not documented. We saw it: the open connection from Graphile Worker to its partner is there in a whole copy ([output](../results/looks/graphile-worker-live.json)) |
 | process numbers | the same | not documented. We rely on it: sessions are ended by their number |
-| boot id, uptime, monotonic clock | not known | not documented, and we did not look |
+| uptime | goes on from the point: 24 seconds in each copy, however old the point was | not documented, [measured](../results/restic/clock.txt) |
+| boot id | not known | not documented, and we did not look |
 
 ## Who reads one of these
 
@@ -21,7 +22,7 @@ We searched all scripts, state scripts and commands of our incidents.
 
 - **The name of the machine:** only restic. It writes the name into each lock and compares it to decide whether the owner can still be alive.
 - **Addresses:** everything talks over 127.0.0.1. Nobody reads the machine's own address.
-- **The clock:** Graphile Worker asks whether a job is due (`run_at <= now()`), and gives up a lock after 4 hours. Redis has rules like "after 3,600 seconds if something changed", and Mosquitto saves every 30 minutes. Our copies are opened within minutes of their point. Somebody who opens a point hours later may see something else. We have not tried it.
+- **The clock:** Graphile Worker asks whether a job is due (`run_at <= now()`), and gives up a lock after 4 hours. Redis has rules like "after 3,600 seconds if something changed", and Mosquitto saves every 30 minutes. Most of our copies are opened within minutes of their point. Our audit opens the first point again at the end: after 2 to 5 minutes in most incidents, after about 30 in the live restic incident and in Graphile Worker. In restic that was too late (see below). In Graphile Worker the audits were clean.
 - **Random numbers:** the etcd incident writes random filling. Its content does not matter.
 
 ## It misled us once
@@ -41,7 +42,25 @@ So the whole copy said "no effect" about a command that solves the incident ([ru
 **The result** ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52908916324), [outputs](../results/restic)):
 
 - **Dead twin: as expected.** With the original's name the whole copies say that `unlock` solves it, as the original does. The audit found no difference. This is one run. The first, wrong answer stays above.
-- **Live twin: `unlock` without effect, as expected. The audit failed again, but not for the reason we gave.** We thought that the backup reaches its end while the commands are repeated. It does not. In all four repeats it was no longer running, its lock was gone, and the fourth day was **not** saved. So the backup had given up. We do not know why. One guess is the clock, which jumps forward in a copy, while restic goes by the age of its lock. We have not tested that. **We do not trust the map of the live incident.** What we rely on is 14 of 14 machines that were never copied.
+- **Live twin: `unlock` without effect, as expected. The audit failed again, but not for the reason we gave.** We thought that the backup reaches its end while the commands are repeated. In all four repeats it had given up: no longer running, its lock gone, the fourth day not saved. The next section says why.
+
+## And a second time: the clock
+
+restic looks at the clock every second. If more than 22.5 minutes have passed since it last renewed its lock, it gives the backup up ([`lock.go`](https://github.com/restic/restic/blob/v0.15.2/cmd/restic/lock.go), lines 75 and 151). A copy gets the time of today. So for the backup in a copy of a point that is 30 minutes old, 30 minutes pass in an instant. Our audit opens the first point once more at the very end, and in the live restic incident that is about 30 minutes later.
+
+We tested it with copies of one point and gave no restic command in them. The expectation was committed before ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52915952373), [log](../results/restic/clock.txt)):
+
+| Copy of the same point | The backup |
+|---|---|
+| opened at once | saved the day |
+| opened at once, clock set 25 minutes forward | **gave up within 5 seconds:** "failed to refresh lock in time" |
+| opened after 15 minutes | saved the day |
+| opened after 20 minutes | **gave up** after about 2 minutes |
+| opened after 24 minutes | **gave up within 5 seconds** |
+
+So the cause is the clock. That our three failed audits had the same cause fits their time and their end, but they did not print this message, so it is a conclusion. The verdicts of that map come from copies opened soon after their point. Its audit failed all the same, and we still do not trust the map.
+
+**For you:** open a point within minutes, or set the clock back in the copy, if your software counts time.
 
 ## What the machines that were never copied prove about it
 

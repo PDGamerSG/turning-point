@@ -102,7 +102,7 @@ Two things differ from the prediction. A backup takes almost four minutes, not t
 
 **The full map from copies is not trusted.** In the first two runs ([1](https://github.com/PDGamerSG/turning-point/actions/runs/52900704431), [2](https://github.com/PDGamerSG/turning-point/actions/runs/52903450378)) the live one called the script's command a DANGER, as predicted, and then failed its own audit: 4 commands ended differently when they were repeated. And in the dead twin the whole copies said that `unlock` changes nothing, which is **wrong**: a copy has a new name, and restic decides by the name ([what happened](../../docs/what-a-copy-changes.md)).
 
-**With the original's name in every copy** ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52908916324)) the dead twin is right: `unlock` solves it, and the audit is clean. The live one failed its audit for the third time. The log shows that in the repeats the backup had given up without saving the day. We expected it to have finished, and do not know the cause ([more](../../docs/what-a-copy-changes.md)). So we rely on the machines that were never copied, and not on the map.
+**With the original's name in every copy** ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52908916324)) the dead twin is right: `unlock` solves it, and the audit is clean. The live one failed its audit for the third time. In the repeats the backup had given up without saving the day. The cause is the clock: it jumps forward in a copy of an old point, and restic gives up if its lock was not renewed for 22.5 minutes ([test](../../docs/what-a-copy-changes.md)). So we rely on the machines that were never copied, and not on the map.
 
 ## Other reports we read
 
