@@ -140,6 +140,11 @@ for a real fabric. So the patch is small: about 200 lines without its tests.
   could not listen in a second scope. And the device for names had no address, so
   Linux dropped the questions wherever `rp_filter` is 2, as on Ubuntu. Questions
   for other names are never passed on: that would be a way out.
+- Names are answered in time. Virtax looked once a second whether a network had
+  got its device for names. A copy that goes on at once had already asked by then,
+  the question was lost, and Linux asks again only after five seconds. Now it is
+  looked for a hundred times a second while it is missing. And in such a network a
+  name counts as soon as its machine is to run, because all of them start together.
 
 The caller asks with what is there already, `virtax.Evpn(vni=...)` and any route
 target. No field is new, in the API or the SDKs. [`apart.py`](../turning_point/engine/apart.py)
@@ -182,6 +187,9 @@ the shorter way: the scopes that Virtax has already.
   that has one already stays at rules 15. For Virtax itself a kind of
   network of its own would be better. It needs a new field in the API and the
   SDKs, and we did not want to change those.
+- A question for a name that is on its way at the instant is lost. The engine waits
+  until it was asked again, up to five seconds. It sees that with glibc, as in
+  Debian and Ubuntu, but not with musl, as in Alpine.
 - We ran it on one worker. The programs carry scopes between workers too, but we
   did not try that with this patch.
 - A public port cannot lead to a machine on such a network. Virtax has that rule

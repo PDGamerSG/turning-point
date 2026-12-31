@@ -1,4 +1,4 @@
-From 79ad050d9abfe28adede5fce5921f8b30ca33429 Mon Sep 17 00:00:00 2001
+From 375c78f0d244daba1a9474ec457b1c5a4fdb74ef Mon Sep 17 00:00:00 2001
 From: PDGamerSG <177869559+PDGamerSG@users.noreply.github.com>
 Date: Thu, 31 Dec 2026 20:40:53 +0530
 Subject: [PATCH] Networks apart: rules 16, the last numbers name no fabric's
@@ -23,7 +23,7 @@ bound to it on every host, so that it can answer in several scopes.
  cluster/src/lib.rs                   |   2 +-
  cluster/src/rules.rs                 |  38 ++++++-
  fabric/names/src/lib.rs              |  11 ++
- worker/bin/src/dns.rs                |  61 +++++++++--
+ worker/bin/src/dns.rs                | 136 +++++++++++++++++++++--
  worker/bin/src/main.rs               |   4 +-
  worker/bin/src/net.rs                |  46 +++++++-
  worker/bin/src/real.rs               |  19 +++-
@@ -34,7 +34,7 @@ bound to it on every host, so that it can answer in several scopes.
  worker/network/src/network.rs        |   5 +-
  worker/network/src/tests.rs          |   1 +
  worker/network/src/tests/boundary.rs |   1 +
- 18 files changed, 460 insertions(+), 51 deletions(-)
+ 18 files changed, 533 insertions(+), 53 deletions(-)
 
 diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
 index 00374b6..5f2c9cf 100644
@@ -550,10 +550,37 @@ index 1f57abf..55f9945 100644
      ///
      /// When the number is 0 or wider than 24 bits.
 diff --git a/worker/bin/src/dns.rs b/worker/bin/src/dns.rs
-index c7e6ea6..93a6ba4 100644
+index c7e6ea6..866306b 100644
 --- a/worker/bin/src/dns.rs
 +++ b/worker/bin/src/dns.rs
-@@ -136,6 +136,7 @@ impl Directory {
+@@ -42,6 +42,12 @@ const CONVERSATIONS: usize = 16;
+ /// host's: 1,000 machines at this bound take 16,000 of its 28,232.
+ const FORWARDED: usize = 16;
+ const BIND_AGAIN: Duration = Duration::from_secs(1);
++/// How often a device for names that is wanted and not there yet is looked
++/// for, and for how long after the nets here changed: a machine that carries
++/// on from a point asks at once, and a question nobody hears costs it the
++/// five seconds after which a resolver asks again.
++const BIND_SOON: Duration = Duration::from_millis(10);
++const BIND_SOON_FOR: Duration = Duration::from_secs(5);
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+ enum Transport {
+@@ -89,6 +95,13 @@ fn answers(machine: &cluster::Placed) -> bool {
+     )
+ }
+ 
++fn is_to_run(machine: &cluster::Placed) -> bool {
++    matches!(
++        machine.wanted(),
++        model::Phase::Running | model::Phase::Paused
++    )
++}
++
+ fn nets(machine: &cluster::Placed) -> impl Iterator<Item = &model::NetDevice> {
+     machine
+         .shape
+@@ -136,6 +149,7 @@ impl Directory {
      /// it until it is given the cluster's ([`Directory::with_name_servers`]).
      pub fn new(state: &virtax_cluster::state::State, node: &str) -> Self {
          let mut directory = Self::default();
@@ -561,23 +588,30 @@ index c7e6ea6..93a6ba4 100644
          for machine in state.taken_order::<virtax_cluster::state::Machines>() {
              let answering = answers(machine);
              let on_this_worker = machine.on.as_deref() == Some(node);
-@@ -159,9 +160,12 @@ impl Directory {
+@@ -159,10 +173,18 @@ impl Directory {
                  directory
                      .machines
                      .insert((scope, address), Arc::from(machine.id.as_str()));
 -                directory
 -                    .egress
 -                    .insert((scope, address), crate::net::egress(net.egress.as_ref()));
+-                if !answering {
 +                // Nothing leaves a network apart, so nothing it asks does.
-+                let egress = match crate::net::is_apart(rules, net.scope) {
++                let apart = crate::net::is_apart(rules, net.scope);
++                let egress = match apart {
 +                    true => virtax_network::Egress::Nothing,
 +                    false => crate::net::egress(net.egress.as_ref()),
 +                };
 +                directory.egress.insert((scope, address), egress);
-                 if !answering {
++                // The machines of a network apart carry on from one instant,
++                // and one may ask before another runs: a name is there as
++                // soon as its machine is to run, or it would be told that
++                // nobody has it.
++                if !(answering || apart && is_to_run(machine)) {
                      continue;
                  }
-@@ -710,9 +714,8 @@ fn descriptors() -> io::Result<usize> {
+                 let names = directory.names.entry(net.network.clone()).or_default();
+@@ -710,9 +732,8 @@ fn descriptors() -> io::Result<usize> {
  }
  
  /// Answers names at `gateway`: the cluster's own nets' questions on the
@@ -589,7 +623,39 @@ index c7e6ea6..93a6ba4 100644
  /// on that routed network's own device, once the network has made it. A
  /// socket hears only what arrives by its device, so a question is answered
  /// in the scope it was asked in, and its answer leaves by the same device.
-@@ -1228,6 +1231,52 @@ mod tests {
+@@ -752,8 +773,14 @@ async fn scopes(at: SocketAddr, mut current: Current, bounds: Bounds, stop: Canc
+     // them: a device made anew has another index, and sockets bound to the
+     // one before hear nothing, so they are bound again.
+     let mut serving: BTreeMap<Vni, (u32, CancellationToken)> = BTreeMap::new();
++    let mut before = BTreeSet::new();
++    let mut changed = tokio::time::Instant::now();
+     loop {
+         let here = current.borrow_and_update().here.clone();
++        if here != before {
++            before.clone_from(&here);
++            changed = tokio::time::Instant::now();
++        }
+         let ready = virtax_network::names_devices_ready();
+         serving.retain(|vni, (index, serves)| {
+             let keep = here.contains(vni) && ready.get(vni) == Some(index);
+@@ -795,10 +822,15 @@ async fn scopes(at: SocketAddr, mut current: Current, bounds: Bounds, stop: Canc
+                 }
+             }
+         }
++        let unheard = here.iter().any(|vni| !serving.contains_key(vni));
++        let again = match unheard && changed.elapsed() < BIND_SOON_FOR {
++            true => BIND_SOON,
++            false => BIND_AGAIN,
++        };
+         tokio::select! {
+             () = stop.cancelled() => return,
+             _ = current.changed() => {}
+-            () = tokio::time::sleep(BIND_AGAIN) => {}
++            () = tokio::time::sleep(again) => {}
+         }
+     }
+ }
+@@ -1228,6 +1260,94 @@ mod tests {
          );
      }
  
@@ -636,6 +702,48 @@ index c7e6ea6..93a6ba4 100644
 +                asks,
 +                "rules {rules}"
 +            );
++        }
++    }
++
++    #[test]
++    fn a_name_of_a_network_apart_is_there_as_soon_as_its_machine_is_to_run() {
++        use model::Phase::{Running, Stopped};
++        let number = 0x00F0_0007;
++        let copy = |id, phase, wanted: model::Phase, at, name: &str| {
++            let mut copy = machine(id, phase, "net_copy", at, &[name]);
++            copy.set_wanted(wanted);
++            if let Some(model::device::Kind::Net(net)) = copy
++                .shape
++                .as_mut()
++                .and_then(|shape| shape.devices.first_mut())
++                .and_then(|device| device.kind.as_mut())
++            {
++                net.scope = Some(number);
++            }
++            copy
++        };
++        let machines = vec![
++            copy("mch_a", Running, Running, "10.64.0.2", "asks"),
++            copy("mch_b", Stopped, Running, "10.64.0.3", "starts"),
++            copy("mch_c", Stopped, Stopped, "10.64.0.4", "rests"),
++        ];
++        let scope = Scope::Evpn(Vni::new(number).expect("a number"));
++        let from = Ipv4Addr::new(10, 64, 0, 2);
++        for (rules, starts) in [(15, None), (16, Some(vec![Ipv4Addr::new(10, 64, 0, 3)]))] {
++            let state = cluster::State {
++                rules,
++                ..Default::default()
++            };
++            let directory = Directory::new(
++                &crate::machines_held::with(state, machines.clone()),
++                "worker-0",
++            );
++            assert_eq!(
++                directory.addresses_in(scope, from, "starts"),
++                starts,
++                "rules {rules}"
++            );
++            assert_eq!(directory.addresses_in(scope, from, "rests"), None);
 +        }
 +    }
 +

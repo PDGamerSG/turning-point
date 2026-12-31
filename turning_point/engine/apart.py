@@ -44,12 +44,23 @@ def block(addresses: Iterable[str]) -> str:
 
 
 def caught_up(addresses: Iterable[str]) -> str:
-    """Wait until no connection to one of these sends anything again. Any image has /proc."""
+    """Wait until no connection to one of these sends anything again, and no name is waited for.
+
+    What was on its way at the instant is lost for a copy. TCP sends it again soon. A question for a name is
+    asked again only after five seconds, and that long a program can seem to stand still. The resolver of
+    glibc shows it as a connected socket. The one of musl does not, and is not waited for.
+    Any image has /proc.
+    """
     numbers = (int.from_bytes(ipaddress.IPv4Address(one).packed, "little") for one in sorted(addresses))
     ends = "|".join(f"*{number:08X}:*" for number in numbers)
     return f"""n=0
-while [ $n -lt 100 ]; do
+while [ $n -lt 120 ]; do
     busy=
+    while read -r _ _ there state _; do
+        case "$there" in *:0035) [ "$state" = 01 ] && busy=1 ;; esac
+    done <<UDP
+$(cat /proc/net/udp /proc/net/udp6 2> /dev/null)
+UDP
     while read -r _ _ there state _ _ again _; do
         case "$there" in {ends}) [ "$state" = 01 ] && [ "$again" != 00000000 ] && busy=1 ;; esac
     done <<TCP
@@ -211,6 +222,9 @@ class ApartEngine(GroupEngine):
             for network, addresses in groups.items():
                 made[network] = await self._apart(block(addresses))
 
+            # All at once: each runs for a moment before it is held, and may already ask for another's name.
+            others = asyncio.Barrier(len(self.members))
+
             async def one(name: str) -> None:
                 point, shape = moment.handle[name].handle
                 frozen = {one.name: one.disk for one in point.disks}
@@ -230,12 +244,20 @@ class ApartEngine(GroupEngine):
                 ]
                 start = point.id if name in kept else None
                 rooms[name] = await self.one.new(
-                    frozen["boot"], start, shape, devices=devices, keep_clock=keep_clock
+                    frozen["boot"], start, shape, devices=devices, keep_clock=keep_clock, others=others
                 )
                 # It waits for the others. Alone, it would take them for dead.
                 await rooms[name].hold()
 
-            await together(one(name) for name in self.members)
+            async def one_of_all(name: str) -> None:
+                try:
+                    await one(name)
+                except BaseException as error:
+                    log.warning("%s of a copy was not made: %s", name, error)
+                    await others.abort()  # nobody waits for a machine that will not come
+                    raise
+
+            await together(one_of_all(name) for name in self.members)
             room = ApartRoom(self, {name: rooms[name] for name in self.members}, list(made.values()))
             await room.go()
             every = {address for addresses in groups.values() for address in addresses}
@@ -243,7 +265,7 @@ class ApartEngine(GroupEngine):
             for name, done in zip(sorted(kept), quiet, strict=True):
                 if done.code:
                     # It can be so in the original too: somebody who sends and is not answered.
-                    log.warning("%s still sends something again after 10 s in a copy", name)
+                    log.warning("%s still sends or asks something again after 12 s in a copy", name)
             for name in kept:
                 if own := self.one.names.get(points[name].id):
                     done = await rooms[name].run(f"hostname {shlex.quote(own)}", user="root")

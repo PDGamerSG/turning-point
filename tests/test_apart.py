@@ -80,7 +80,7 @@ class Client(One):
             raise EngineError("no point")
         return Moment(f"point-{id}", id, handle=(None, Shape()))
 
-    async def new(self, disk, point, shape, *, devices, keep_clock=None):
+    async def new(self, disk, point, shape, *, devices, keep_clock=None, others=None):
         self.devices[shape.env["ROLE"]] = devices
         room = await self._toy(disk, point, shape)
         return room
@@ -255,12 +255,14 @@ async def test_a_machine_whose_pause_was_refused_is_not_ours_to_resume():
 
 
 def test_the_wait_for_quiet_connections_runs_in_any_shell(tmp_path):
-    table = tmp_path / "tcp"
+    table, questions = tmp_path / "tcp", tmp_path / "udp"
     script = (
         caught_up(["10.64.0.4"])
         .replace("/proc/net/tcp /proc/net/tcp6", str(table))
-        .replace("-lt 100", "-lt 2")
+        .replace("/proc/net/udp /proc/net/udp6", str(questions))
+        .replace("-lt 120", "-lt 2")
     )
+    questions.write_text("sl local rem st\n")
     line = "0: 0500400A:9C40 {there}:1538 01 00000000:00000001 01:00000014 {again}     0        0 7"
     for there, again, waits in (
         ("0400400A", "00000003", True),
@@ -270,6 +272,43 @@ def test_the_wait_for_quiet_connections_runs_in_any_shell(tmp_path):
         table.write_text("sl local rem st\n" + line.format(there=there, again=again) + "\n")
         done = subprocess.run(["sh", "-c", f"({script}); echo $?"], capture_output=True, text=True)
         assert done.stdout.strip() == ("1" if waits else "0"), done
+    for there, state, waits in (
+        ("0100400A:0035", "01", True),  # asked, and not answered
+        ("0100400A:0044", "01", False),  # connected to something else
+        ("00000000:0000", "07", False),
+    ):
+        questions.write_text(f"sl local rem st\n172: 0300400A:EB5C {there} {state} 00000000:00000000 00:0\n")
+        done = subprocess.run(["sh", "-c", f"({script}); echo $?"], capture_output=True, text=True)
+        assert done.stdout.strip() == ("1" if waits else "0"), done
+
+
+async def test_the_machines_of_a_copy_are_made_together_and_nobody_waits_for_one_that_fails():
+    one = Client()
+    engine = ApartEngine(one, NAMES, at_once=2)
+    made = one.new
+
+    async def slow(disk, point, shape, *, devices, keep_clock=None, others=None):
+        if shape.env["ROLE"] == "app":
+            for _ in range(20):
+                await asyncio.sleep(0)
+            one.done.append("app is ready to be made")
+            if one.broken_start:
+                raise EngineError("no disk")
+        await others.wait()
+        one.done.append(f"made {shape.env['ROLE']}")
+        return await made(disk, point, shape, devices=devices, keep_clock=keep_clock)
+
+    one.new = slow
+    given = moment(primary=[("n", "10.64.0.2")], app=[("n", "10.64.0.3")])
+    given.handle["app"].handle[1].env["ROLE"] = "app"
+    room = await engine.open(given)
+    assert one.done[0] == "app is ready to be made" and len(one.done) == 3
+    await room.close()
+    one.broken_start = True
+    with pytest.raises((EngineError, asyncio.BrokenBarrierError)):
+        async with asyncio.timeout(5):
+            await engine.open(given)
+    assert not one.networks
 
 
 @pytest.mark.parametrize(

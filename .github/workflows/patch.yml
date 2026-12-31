@@ -10,6 +10,7 @@ on:
       - "scripts/prove_check_group.py"
       - "scripts/prove_check.py"
       - "scripts/prove_group.py"
+      - "scripts/prove_names.py"
       - "scripts/whose_memory.py"
       - "turning_point/check.py"
       - "turning_point/engine/apart.py"
@@ -138,6 +139,9 @@ jobs:
           - name: one instant, networks copied
             image: incidents/failover
             run: python scripts/prove_group.py --captures 20 --own-network
+          - name: names in copied networks
+            image: incidents/failover
+            run: python scripts/prove_names.py
           - name: whose memory, networks copied
             image: incidents/failover
             run: >-
