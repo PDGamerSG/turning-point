@@ -4,7 +4,7 @@ on:
   push:
     branches: [feat/incidents-by-others]
 concurrency:
-  group: others-${{ github.ref }}
+  group: others-${{ github.sha }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -17,37 +17,37 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        incident: [final-incident, metadata-lock]
+        incident: [devops-labs/disk-full]
     runs-on: ubuntu-26.04
     timeout-minutes: 350
     env:
-      FILE: incidents/others/dbre-academy/${{ matrix.incident }}.toml
-      NAME: ${{ matrix.incident }}
+      FILE: incidents/others/${{ matrix.incident }}.toml
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --extra virtax
-      - name: Build the authors' MySQL image with their script
-        run: ./incidents/others/dbre-academy/prepare.sh
-      - run: ./scripts/room-image.sh incidents/others/dbre-academy
+      - name: Build the authors' own image with their script
+        run: '"$(dirname "$FILE")/prepare.sh"'
+      - run: ./scripts/room-image.sh "$(dirname "$FILE")"
       - run: ./scripts/install-virtax.sh
         env:
           POOL_SIZE: 72GiB  # every state keeps the memory of two MySQL servers
       - name: Check every command
         run: |
           mkdir -p runs/others
+          name=$(basename "$FILE" .toml)
           # 0 and 1 are answers. Anything else is none, and the job must say so.
           code=0
           while sleep 120; do echo "$(date +%T) $(free -m | sed -n 2p) $(df -h / | tail -1)"; done &
           uv run python -m turning_point.check "$FILE" --strict --memory 2560 --cpus 2 --rooms 3 \
-            --max-positions 300 --table "runs/others/$NAME.json" > "runs/others/$NAME.txt" || code=$?
-          cat "runs/others/$NAME.txt"
-          { echo "### $NAME"; echo '```'; cat "runs/others/$NAME.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$code" -gt 1 ]; then echo "::error::$NAME has no conclusive answer (exit code $code)"; exit "$code"; fi
+            --max-positions 300 --table "runs/others/$name.json" > "runs/others/$name.txt" || code=$?
+          cat "runs/others/$name.txt"
+          { echo "### $name"; echo '```'; cat "runs/others/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -gt 1 ]; then echo "::error::$name has no conclusive answer (exit code $code)"; exit "$code"; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: others-${{ matrix.incident }}
+          name: others-${{ strategy.job-index }}
           path: runs/others
       - name: Virtax logs
         if: failure()

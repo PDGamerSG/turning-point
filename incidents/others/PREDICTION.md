@@ -45,3 +45,21 @@ On whole copies:
 ## The size
 
 About 100 states in the first incident and about 15 in the second. We are not sure that one free runner can finish the first (60 %).
+
+## Added later: linux-07-disk-full
+
+Written on 1 January 2027, while the first run of the two incidents above was going on and before anybody had seen an answer of it. This one was never brought up at all until now, not even the fault: the authors' image has a package that is missing on our Arm laptop. We had read all of its files.
+
+On whole copies:
+
+| First command | What we expect | Sure |
+|---|---|---|
+| empty the deleted file through the worker | solves it | 90 % |
+| kill the worker, restart the worker, restart the server | **lost for good.** The authors' check wants the worker with the same process number, and that process is gone | 90 % |
+| wait | no effect | 90 % |
+
+So here we do expect DANGER. That is no discovery: the ticket itself says "do not restart or kill it". It tests whether the tool finds by trying what the authors know.
+
+**Copies of the disk** should be no help at all. The full disk is a file system in memory, and so is the process. After a power cut the server is stopped. Started again, it has another worker, so no command can satisfy the check. We expect that the disk copy recommends nothing (85 %).
+
+A detail: `solution.md` says that restarting the process also frees the space. We expect that it does not stay free, because the worker writes its 56 MB again when it starts (75 %).

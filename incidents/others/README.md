@@ -43,6 +43,15 @@ The three steps are cut out of `solve.sh` by [`step.sh`](dbre-academy/step.sh) w
 | run the migration again, with a guard | the discussion and the hint of `check.sh`, with their SQL |
 | restart the databases, wait 25 seconds | our fixed set |
 
+**linux-07-disk-full**
+
+| Command | From |
+|---|---|
+| empty the deleted file through the worker | `solve.sh`, whole: it is one step |
+| kill the worker | the ticket: "do **not** restart or kill it" |
+| restart the worker | the ticket, and our fixed set |
+| restart the server, wait 25 seconds | our fixed set |
+
 **Left out, before the first run:**
 
 - `./lab scenario reset` and `./lab reset`. They start the exercise again. They repair nothing.

@@ -12,3 +12,4 @@ git -C .source checkout -q FETCH_HEAD
 
 LAB_DIR=$PWD/.source/labs bash -c '. "$LAB_DIR/scripts/lib.sh"; ensure_image'
 docker save dbre-academy/mysql:8.4 -o mysql.tar
+cp ../main.sh main.sh

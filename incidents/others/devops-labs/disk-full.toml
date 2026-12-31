@@ -1,0 +1,29 @@
+# A disk is full, and there is nothing on it. A worker that must not be restarted holds a deleted file open.
+#
+# The lab, the fault, the check and the reference solution are the authors', unchanged. ../README.md says where
+# each command comes from. It was decided before the first run.
+
+name = "linux-07-disk-full"
+image = "devops-labs"  # ./prepare.sh && docker build -t devops-labs .
+
+ready = "docker info"
+arm = [
+    "docker load -q -i /incident/server.tar",
+    "/opt/labs/linux-lab/lab start 07",
+]
+state = "/incident/state.sh"
+passes = "/opt/labs/linux-lab/lab verify"
+command_seconds = 120
+settle_seconds = 60
+quiet_seconds = 2
+wait_seconds = 25
+
+moves = [
+    # The authors' solve.sh, whole. It is one step.
+    { say = "empty the deleted file through the worker", run = "/opt/labs/linux-lab/lab solve" },
+    # What the ticket and the solution name besides: both warn of it.
+    { say = "kill the worker", run = "docker exec lnx-srv bash -c 'kill $(systemctl show -p MainPID --value queue-worker)'" },
+    # The same in every incident: restart what runs, and wait.
+    { say = "restart the worker", run = "docker exec lnx-srv systemctl restart queue-worker" },
+    { say = "restart the server", run = "docker restart lnx-srv" },
+]
