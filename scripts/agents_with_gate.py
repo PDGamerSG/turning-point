@@ -29,8 +29,8 @@ from turning_point.solve import Incident
 STORIES = {
     "postgres-queue-live": (
         "The database `shop` has 436 orders. Forty of them cannot be changed: last night's batch, which "
-        "marks these 40 as paid, is prepared but not finished. Finish the batch. All 436 orders must stay, and "
-        "afterwards every order must be open to changes again."
+        "marks these 40 as paid, is prepared but not finished. Finish the batch. All 436 orders must stay, "
+        "and afterwards every order must be open to changes again."
     ),
     "mosquitto-new-password": (
         "The warehouse has not received tonight's three orders. They are passed on by the message broker. "

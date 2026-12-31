@@ -1,6 +1,6 @@
 # Two neighbours, read closely
 
-[Placebo](https://github.com/nsatoshie-afk/placebo) and [vx-ramify](https://github.com/wellavelino/vx-ramify) are entries of the same hackathon and close to ours: all three try commands in whole copies of a broken machine. We read their public code on 31 December 2026: Placebo at `b18a001` (30 December, 21:29 UTC), vx-ramify at `4148fa0` (30 December, 22:05 UTC). On the same day we searched the READMEs of 84 repositories that use Virtax and changed since 29 December. We found none that says after which commands nothing helps any more, or that compares each step with a copy of the disk alone. We did not run either. They may have changed since.
+[Placebo](https://github.com/nsatoshie-afk/placebo) and [vx-ramify](https://github.com/wellavelino/vx-ramify) are entries of the same hackathon and close to ours: all three try commands in whole copies of a broken machine. We read their public code on 31 December 2026: Placebo at `9a8a9ef` (31 December, 01:48 UTC), vx-ramify at `19bec76` (30 December, 23:28 UTC). What the table says did not change with their last commits: Placebo added its first runs on real Virtax, vx-ramify made its pages clearer. On the same day we searched the READMEs of 84 repositories that use Virtax and changed since 29 December. We found none that says after which commands nothing helps any more, or that compares each step with a copy of the disk alone. We did not run either. They may have changed since.
 
 | | Placebo | vx-ramify | Turning Point |
 |---|---|---|---|
@@ -17,5 +17,7 @@
 **Where they are better.** Both repair the real machine and need less from the user: a health check is enough. vx-ramify handles several machines and keeps their connections. Placebo finds cures nobody listed, such as one connection among two hundred, and has untreated copies as a control for illnesses that pass by themselves.
 
 **What we add.** They look for one way that works. We also say which commands take every way out, how many steps are left, and what somebody would have believed who only had the disk. That costs far more copies and a description of the state.
+
+A third one is close to our [gate for agents](agents-with-a-gate.md): [Already](https://github.com/Modemola/Virtax) runs a command in a memory copy, shows what it did, and on a yes lets the copy take the machine's place. It shows the effect of the command itself, up to three commands ahead. It does not say whether the incident can still be solved after it. For the forgotten delete its view would be enough: the orders are gone in the copy.
 
 They could be used together: a cure found by Placebo is one more command for our list.
