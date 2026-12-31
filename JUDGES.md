@@ -14,7 +14,7 @@
 git clone https://github.com/PDGamerSG/turning-point && cd turning-point
 uv run python -m turning_point.play --table results/tables/export_job-1.json    # the whole map of that incident
 uv run python -m turning_point.paper results/tables                             # a second model checks every move
-uv run python scripts/published_numbers.py                                      # the README's result tables, and the cost
+uv run python scripts/published_numbers.py                                      # the numbers in docs/evidence.md, and the cost
 uv run pytest -q                                                                # no Virtax needed
 ```
 

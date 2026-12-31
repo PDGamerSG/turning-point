@@ -1,0 +1,117 @@
+"""What the pages say is what the committed files hold, and every link inside the repository works."""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+sys.path.append(str(ROOT / "scripts"))
+import published_numbers as numbers  # noqa: E402
+
+PAGES = [ROOT / "README.md", ROOT / "JUDGES.md", *sorted((ROOT / "docs").glob("*.md"))]
+PAGES += sorted((ROOT / "results").glob("*.md")) + sorted((ROOT / "incidents").glob("*/README.md"))
+OURS, PUBLIC = (numbers.tables(numbers.RESULTS / name) for name in ("tables", "incidents"))
+
+
+def facts() -> dict[str, list[tuple[str, tuple]]]:
+    """Pattern by pattern: wherever a page says this, these must be the numbers."""
+    positions = [one for table in OURS for one in table.positions]
+    audit = Counter()
+    for table in OURS:
+        audit.update(table.audit)
+    rule = numbers.by_rule(OURS + PUBLIC)
+    total = sum(sum(count.values()) for count in rule.values())
+    losing = {case: count.get("loses", 0) + count.get("partly loses", 0) for case, count in rule.items()}
+    memory, neither = "something only in memory", "neither"
+    assert set(losing.values()) == {0, losing[memory]}
+    assert set(rule[neither]) == {"right"}
+    costs = [json.loads(line) for line in (numbers.RESULTS / "cost.jsonl").read_text().splitlines()]
+    rules = [json.loads(line) for line in (numbers.RESULTS / "rules.jsonl").read_text().splitlines()]
+    passed = Counter(row["arm"] for row in rules if row["passed"])
+    won, lost = sum(p.wins_in is not None for p in positions), sum(p.proven_lost for p in positions)
+    both, right = audit["moves_compared"], rule[neither]["right"]
+    commands = both - audit["cuts_compared"]
+    every = len(OURS + PUBLIC)
+    return {
+        "how many positions": (r"\b(\d{3}) positions (?:of|where a command)", (total,)),
+        "how many incidents": (r"\b(\d+) published incidents", (every,)),
+        "the losses": (r"In (\d+) of them the disk copy's advice loses", (losing[memory],)),
+        "right without memory": (r"advice was right in (\d+) of (\d+)", (right, right)),
+        "the rule's table, neither": (r"\| neither \| (\d+) \| (\d+) \|", (right, right)),
+        "our positions": (r"(\d{3}): (\d{3}) can be won, (\d{3}) proven lost", (len(positions), won, lost)),
+        "judges, positions": (
+            r"of (\d{3}) states (\d{3}) are won and (\d{3}) proven",
+            (len(positions), won, lost),
+        ),
+        "machines": (r"\| Machines \| ([\d,]+)\.", (sum(table.machines for table in OURS),)),
+        "merges": (r"(\d+) merged positions", (audit["merges_checked"],)),
+        "moves": (r"([\d,]+) commands and (\d+) power cuts compared", (commands, audit["cuts_compared"])),
+        "moves, in short": (r"([\d,]+) moves compared, 0 different", (both,)),
+        "moves, hard questions": (r"0 of ([\d,]+) in the fourteen", (both,)),
+        "lost positions tried": (
+            r"([\d,]+) commands run from all (\d+) lost",
+            (audit["moves_from_lost"], audit["lost_checked"]),
+        ),
+        "idle commands": (r"(\d+) given three times", (audit["repeats_checked"],)),
+        "cost": (
+            r"([\d,]+) machines(?: and|\*\* and| in) ([\d.]+) hours",
+            (_sum(costs, "machines"), _hours(costs)),
+        ),
+        "rules": (
+            r'"always continue the work" passes (\d+) and "always do it again" passes (\d+)',
+            (passed["always-continue"], passed["always-redo"]),
+        ),
+        "the refusal": (r"Played afterwards: (\d+) of (\d+)", (passed["redo-if-refused"], 168)),
+    }
+
+
+def _sum(rows: list[dict], key: str) -> int:
+    return sum(row[key] for row in rows)
+
+
+def _hours(rows: list[dict]) -> float:
+    return round(_sum(rows, "seconds") / 3600, 1)
+
+
+@pytest.mark.parametrize("what", facts())
+def test_a_number_on_a_page_is_the_number_in_the_files(what: str):
+    pattern, wanted = facts()[what]
+    found = [
+        (page.relative_to(ROOT), tuple(float(one.replace(",", "")) for one in match.groups()))
+        for page in PAGES
+        for match in re.finditer(pattern, page.read_text())
+    ]
+    assert found, "no page says this any more: change or remove the pattern"
+    assert not [one for one in found if one[1] != tuple(map(float, wanted))], f"the files say {wanted}"
+
+
+def test_every_link_inside_the_repository_leads_somewhere():
+    broken = []
+    for page in PAGES:
+        for link in re.findall(r"\]\((?!https?:)([^)\s]+)\)", page.read_text()):
+            path, _, anchor = link.partition("#")
+            target = (page.parent / path).resolve() if path else page
+            if not target.exists():
+                broken.append(f"{page.name}: {link}")
+            elif anchor and target.suffix == ".md" and anchor not in _anchors(target):
+                broken.append(f"{page.name}: no heading {anchor}")
+    assert not broken
+
+
+def _anchors(page: Path) -> set[str]:
+    """As GitHub makes them from the headings."""
+    heads = re.findall(r"^#+ (.+)$", page.read_text(), re.M)
+    return {re.sub(r"[^\w\- ]", "", head.lower()).replace(" ", "-") for head in heads}
+
+
+def test_the_readme_stays_short_and_shows_every_incident_in_public_software():
+    text = (ROOT / "README.md").read_text()
+    assert len(text.split()) < 1100
+    folders = {path.parent.name for path in (ROOT / "incidents").glob("*/*.toml")} - {"postgres"}
+    assert not [one for one in folders if f"incidents/{one}/README.md" not in text]

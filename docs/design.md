@@ -4,7 +4,7 @@
 
 When something breaks in live software, the right action often depends on something that is only in memory: is the half-done work still alive? If it is, continue it. If it is dead, do it again. Mix them up and a customer is charged twice, or never served.
 
-Some sandboxes for agents save only files ([which ones](../README.md#do-sandboxes-save-only-files)). Copy a running machine that way and it boots again: the work is always dead. So:
+Some sandboxes for agents save only files ([which ones](what-is-new.md#do-sandboxes-save-only-files)). Copy a running machine that way and it boots again: the work is always dead. So:
 
 > If you score an agent's choices in files-only copies, do you teach it the opposite of what is right?
 
