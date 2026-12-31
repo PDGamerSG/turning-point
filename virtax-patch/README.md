@@ -116,7 +116,7 @@ Virtax already keeps address spaces apart. A network that is connected to an
 EVPN fabric has a scope of its own, and the packet programs look for a machine
 by scope and address. Their source says it: "Two nets of two scopes may have one
 address, and nothing of the one reaches the other." Only the rules around it ask
-for a real fabric. So the patch is small: about 100 lines without its tests.
+for a real fabric. So the patch is small: about 200 lines without its tests.
 
 - The last 1,048,576 network numbers, from `0xF00000`, name no routed network
   any more. A network with such a number is **apart**: a scope of its own, and
@@ -125,10 +125,16 @@ for a real fabric. So the patch is small: about 100 lines without its tests.
   keeps scopes. No session with a fabric is needed.
 - No speaker is told of it. Nothing that comes from a fabric is looked for in it,
   and what its machines send elsewhere is dropped.
+- The gateway's address is never given to a machine of such a network.
+- It is a new version of the cluster's rules, number 16. Virtax raises these by
+  itself once every node has said that it knows them. Until then every number is a
+  fabric's, as before. The raise waits as long as a connected network has a number
+  from `0xF00000` up, because it would be cut off.
 - Names are answered inside each copy, by Virtax's own name server. That took two
   changes. The server listened on every device of a host without a fabric, so it
   could not listen in a second scope. And the device for names had no address, so
-  Linux dropped the questions wherever `rp_filter` is 2, as on Ubuntu.
+  Linux dropped the questions wherever `rp_filter` is 2, as on Ubuntu. Questions
+  for other names are never passed on: that would be a way out.
 
 The caller asks with what is there already, `virtax.Evpn(vni=...)` and any route
 target. No field is new, in the API or the SDKs. [`apart.py`](../turning_point/engine/apart.py)
@@ -140,8 +146,12 @@ does it, and tries another number if one is taken.
 python -m turning_point.check incident.toml --own-network --machine db=ID --machine desk=ID
 ```
 
-Running machines that work together are held for some tenths of a second and
-captured. Then every command is tried on copies of all of them, with their
+Running machines that work together are paused together, captured, and resumed
+when all their points are ready. For the small machines of our proofs that is
+about a second. Big ones that write much stand still for longer. Virtax tells only
+when a point is ready, not when its instant is over. If the check is stopped or
+cannot reach Virtax, it still tries to resume them, and names any that it could
+not. Kill it with `SIGKILL` in that second and they stay paused. Then every command is tried on copies of all of them, with their
 addresses, names and open connections.
 [`prove_check_group.py`](../scripts/prove_check_group.py) does that to two
 machines from two official images, with nothing of ours in them.
@@ -156,14 +166,19 @@ the shorter way: the scopes that Virtax has already.
 
 ### What it does not do
 
+- **There is no way back.** No released Virtax knows rules 16, so none can take
+  over such a cluster. Use a cluster that you can throw away.
 - **It takes numbers away from fabrics.** Somebody whose fabric uses a number from
-  `0xF00000` up cannot connect that network any more. For Virtax itself a kind of
+  `0xF00000` up cannot connect that network once the rules are raised. A cluster
+  that has one already stays at rules 15. For Virtax itself a kind of
   network of its own would be better. It needs a new field in the API and the
   SDKs, and we did not want to change those.
 - We ran it on one worker. The programs carry scopes between workers too, but we
   did not try that with this patch.
 - A public port cannot lead to a machine on such a network. Virtax has that rule
   for every network with a scope.
+- On a worker without a fabric, programs of the host itself can no longer ask the
+  gateway's address for names. Machines can.
 - The copies hold the secrets of their originals, as every whole copy does.
 
 ## Run on a disposable single node
@@ -185,15 +200,17 @@ uv sync --locked --extra virtax
 ./scripts/install-virtax.sh
 ./virtax-patch/install.sh
 uv run --no-sync python -u scripts/prove_clock.py
-./virtax-patch/install.sh restore
 ```
 
-Use an empty worker. Keep other jobs off it throughout. The installer saves
-the originals in `/var/lib/virtax/clock-original`. It stops the worker,
-ends its spare VMMs and starts the new programs. A new guest must answer.
-The installer compares the running worker and every VMM with the build.
-It leaves the storage and speaker services running. Restore uses the same
-empty-worker checks. It needs no build directory.
+Use an empty single-node cluster that you throw away afterwards. There is no
+restore: the new programs raise the cluster's rules, see above. Keep other jobs
+off the worker. The installer stops it, ends its spare VMMs and starts the new
+programs. It compares the running programs with the build, a new guest must
+answer, and it must be possible to make a network apart.
+
+`./virtax-patch/build.sh test virtax-cluster` runs Virtax's own tests of a
+package with both patches in place. The workflow does it for the three packages
+that the patches change.
 
 ### Read the proof
 
