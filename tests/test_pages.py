@@ -100,8 +100,8 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
             (lost_by("files-quiet"), lost_by("whole-quiet")),
         ),
         "agents, in short": (
-            r"lost (\d+) of 40 attempts, with a silent check in disk copies (\d+) \((\d+) when the check spoke\), "
-            r"in whole copies (\d+), but (\d+)",
+            r"lost (\d+) of 40 attempts, with a silent check in disk copies (\d+) "
+            r"\((\d+) when the check spoke\), in whole copies (\d+), but (\d+)",
             (*map(lost_by, ("none", "files-quiet", "files", "whole-quiet")), unsolved),
         ),
         "agents, first test": (
