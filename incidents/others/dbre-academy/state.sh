@@ -67,7 +67,7 @@ metadata-lock)
     ;;
 esac
 
-docker info > /dev/null  # without Docker everything would look stopped
+docker info > /dev/null 2>&1  # without Docker everything would look stopped
 
 # The replica may still be connecting, or applying what it has: that ends by itself, so wait for it.
 for _ in $(seq 60); do

@@ -21,7 +21,10 @@ async def main() -> None:
     async def run(room, what, command, limit=300):
         since = time.monotonic()
         done = await room.run(command, user="root", timeout=limit)
-        print(f"--- {what} ({time.monotonic() - since:.1f} s, code {done.code})\n{done.output[-3000:]}", flush=True)
+        print(
+            f"--- {what} ({time.monotonic() - since:.1f} s, code {done.code})\n{done.output[-3000:]}",
+            flush=True,
+        )
         return done
 
     try:
@@ -31,7 +34,11 @@ async def main() -> None:
             if (await room.run("docker info", user="root")).code == 0:
                 break
             await asyncio.sleep(1)
-        await run(room, "kernel", "uname -a; mount; docker info; tail -20 /var/log/dockerd.log; df -h /; free -m; pwd")
+        await run(
+            room,
+            "kernel",
+            "uname -a; mount; docker info; tail -20 /var/log/dockerd.log; df -h /; free -m; pwd",
+        )
         for command in said["arm"]:
             await run(room, command, command)
         await run(room, "state", said["state"])
@@ -41,7 +48,7 @@ async def main() -> None:
         moment = await room.save("armed")
         print(f"saved in {time.monotonic() - since:.1f}")
         await room.close()
-        for keep in ("whole", "files", "whole", "files"):
+        for keep in ("files",):
             since = time.monotonic()
             copy = await engine.open(moment, keep=keep)
             print(f"=== {keep} copy after {time.monotonic() - since:.1f} s")
@@ -51,6 +58,13 @@ async def main() -> None:
                 await asyncio.sleep(1)
             await run(copy, "state", said["state"])
             await run(copy, "state", said["state"])
+            if keep == "files":
+                look = """uname -r; zcat /proc/config.gz | grep -E 'XATTR|OVERLAY|TMPFS|AIO|URING'; dmesg | tail -15
+                mount | grep look; touch /run/look-primary/all/x && echo written
+                docker run --name why --network none -v /run/look-primary/all:/var/lib/mysql \
+                -v /opt/dbre-academy/labs/mysql/primary.cnf:/etc/mysql/conf.d/dbre.cnf:ro -d dbre-academy/mysql:8.4
+                sleep 8; docker logs why 2>&1 | tail -40"""
+                await run(copy, "why", look)
             await run(copy, "passes", said["passes"])
             await run(copy, "containers", "docker ps -a; free -m; uptime")
             await copy.close()
