@@ -1,0 +1,91 @@
+# A lock that looked forgotten
+
+This one happened to somebody. restic 0.15.2 and rest-server 0.12.0, unchanged. The daily clean-up of a backup repository refuses to work, because the repository is locked. The lock looks like a leftover. Remove it by force?
+
+**The report:** [Repository broken - id not found in repository](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276), restic forum, 19 May to 3 September 2023. Every day a script removed all locks by force, then ran `forget` and `prune`. By May the repository was damaged. By the end of July it was damaged again, and the user deleted all snapshots and started anew. On 18 August the user found out why: a backup took more than 24 hours, "so the unlock remove all was doing all the mess".
+
+| File | Whose lock it is | Where that is known |
+|---|---|---|
+| `live.toml` | a backup that is still running | in memory: the process, and its list of the packs it has uploaded so far |
+| `dead.toml` | a backup that was killed | nowhere. The lock on the disk looks the same |
+
+    docker build -t turning-point-restic incidents/restic
+    python -m turning_point.check incidents/restic/live.toml
+
+- **Dead:** remove the lock, clean up, solved.
+- **Live:** `prune` finds packs that no index names and deletes them. They belong to the running backup, which has not written its index yet. The backup notices nothing. It ends with "snapshot saved" and exit code 0, and that snapshot cannot be restored.
+- **A copy of the disk alone** has the lock and no backup. That is the dead machine. So it calls the script of the report right.
+
+## In the report, in the rebuild
+
+| | In the report | In the rebuild |
+|---|---|---|
+| Versions | restic 0.15.2, rest-server 0.12.0 | the same |
+| Repository | format 1, over rest-server | the same, without TLS and passwords for the server |
+| The command | a script: remove all locks by force, `forget`, `prune` | the same three, in the same order. Here it is one of six commands somebody can choose |
+| The lock | belonged to a running backup, was taken for a leftover | the same |
+| Size and time | about 34 TiB, more than 24 hours | 45 MB, almost four minutes |
+| Why it is slow | the amount of data. Its folders had new names every day, so every file was read again | `--limit-upload 200`, and one connection |
+| Pack size | not told, so probably the default of 16 MiB | 4 MiB, the smallest, so that a pack arrives early |
+| Machines | client in containers with changing names, server elsewhere | all in one machine |
+| Plain `unlock` after a backup was killed | cannot see that the owner is dead, because the name differs. Leaves the lock for 30 minutes | sees it, and removes the lock. **Ours is the kinder case** |
+| What is kept | the last 20 | the last 2, over all folders together (`--group-by ''`) |
+| What `prune` says afterwards | "id ... not found in repository": a list of files (a tree) was missing | "packs from index missing in repo", and after `rebuild-index` "Data seems to be missing". The contents of files are missing, their lists are not |
+| What `check` says afterwards | errors for trees, with files "not found in index" | the same, after `rebuild-index` |
+| What did not help | `rebuild-index`, `backup --force`, `prune` | `rebuild-index`, the backup job again |
+| Why a new backup did not help | not told | **our rule:** the job deletes the folder of the day once restic has reported success |
+| How often | every day for months | once |
+
+That the lock removal was the cause is the user's own conclusion, and a developer of restic had named it as likely. Nobody could prove it afterwards. The rebuild shows that these versions do break in this way.
+
+## Prediction and result
+
+[`PREDICTION.md`](PREDICTION.md) was committed before anything was built. In Docker:
+
+| Command | Live | Dead, and the copy of the disk alone |
+|---|---|---|
+| look at the locks | no change | no change |
+| forget and prune | refused | refused |
+| `unlock`, then forget and prune (the documentation) | refused: the living lock stays | **solves it** |
+| `unlock --remove-all`, then forget and prune (the report) | **the running backup loses what it has uploaded** | **solves it** |
+| run the backup job | waits for the running one, then any clean-up solves it | backs up the day, one clean-up is still needed |
+| rebuild the index | refused | refused |
+
+All twelve came out as predicted. A power cut turns the live machine into the dead one, and changes nothing on the dead one.
+
+The sequences of the prediction are being tried one by one.
+
+Two things differ from the prediction. A backup takes almost four minutes, not two and a half. And what restic says afterwards is only partly what the user saw, see the table above.
+
+## What is stock and what is ours
+
+**Stock:** the program `rest-server` from the official image, and `restic` from the official release, checked against its published checksum. (The official restic image of that version exists for amd64 only.) No setting of theirs is switched off.
+
+**Ours:** the four days of random data (`days.sh`), the job (`backup.sh`), `arm.sh`, `main.sh`, and `state.sh` and `solved.sh`, which say what the check looks at and when the incident counts as solved. `arm.sh` also uses up 2,000 process numbers, so that after a boot no other program has the number of the dead backup.
+
+## Honest limits
+
+- **The loss needs our rule.** While the folder of the day still exists, `rebuild-index` and a new backup should repair the damage. We have not tried that. In the report a new backup did not help, but the user did not say why.
+- **The live machine is not at rest.** The backup ends by itself. After the clean-up by force there are up to three minutes in which killing the backup would save the day, because the job then keeps the folder. That command is not on the list, and the prediction says so. "Lost" holds for the six commands.
+- **Looking helps.** `ps` shows the running backup to everybody who looks at the live machine. In the report nobody read what restic printed, and the backup ran in a container.
+- **The documentation is right.** Plain `unlock` never does harm here: it leaves a living lock alone. The restic developers warn against `--remove-all` while anything runs.
+- **A backup of a backup.** What is lost is one day of backups. The older days stay good.
+- **We chose this report** because it fits. How rare such cases are we cannot say.
+- Not solved on Virtax yet. If a machine is so slow that the backup ends while its state is being read, positions will differ.
+
+## Other reports we read
+
+We looked for a loss that a user reported himself, with a command that was right by what the disk or the documentation showed. All pages were opened on 31 December 2026.
+
+| Date | Report | What was only in memory | Why not this one |
+|---|---|---|---|
+| 30 Nov 2020 | [restic: `unlock --remove-all` before every `prune`](https://forum.restic.net/t/running-unlock-remove-all-before-pruning/3323) | the running backups | the same script by another user, and the best explanation of the harm. But he asked in time, and lost nothing |
+| 22 Aug 2019 | [restic: laptops back up while somebody prunes](https://forum.restic.net/t/corrupted-repo-or-error/2025) | backups on laptops, perhaps asleep | data was missing after `unlock` and `prune`. The cause was only guessed, and it needs several machines |
+| 27 Apr 2020 | [restic: `prune` fails again and again](https://forum.restic.net/t/restic-prune-crashing-regularly/2611) | perhaps a running `prune` or backup | it stopped after `unlock` was taken out of the scripts. The user himself was not sure |
+| 10 Aug 2012 | [MySQL: `ibdata1` deleted while the server runs](https://www.percona.com/blog/recovery-deleted-ibdata1/) | the open file | a guide. The readers who tell of a case mostly got the file back |
+| 7 Nov 2019 | [MySQL: tables gone after a restart](https://dbrecover-site.pages.dev/blog/parnassus-1260-data-loss-after-mysql-restart.html) | the deleted, still open `ibdata1` | very close: a restart destroyed the last copy. But a company that sells recovery tells it, without version, and how the file was replaced is a guess |
+| 8 Jan 2011 | [Redis: all data gone](https://groups.google.com/g/redis-db/c/ZD8rjWF6FeM) | the data of the first server | a second server was started in the same folder and emptied the file. Redis 2.0.4, and a test site |
+| 14 Dec 2026 | [OpenClaw: a database log replaced under a running program](https://github.com/openclaw/openclaw/issues/222470) | the open log | nobody knows what replaced it, so there is no command |
+| 7 Aug 2026 | [Codex: 417 chats deleted under a running app](https://github.com/openai/codex/issues/37419) | open files | the files were lost on the disk, and no operator gave a command |
+
+For Borg, Terraform, Git, dpkg, Liquibase and the lock file of PostgreSQL we found warnings against removing a lock that is in use, but no first-hand report of a loss that we could open and check. The search took less than an hour, so this says little about how many there are.

@@ -1,0 +1,23 @@
+# The daily clean-up refuses to work: the repository is locked. Clean up, and lose no day.
+#
+# Dead: the same, but the backup has been killed and its lock was left behind. The control for live.toml.
+# restic 0.15.2 and rest-server 0.12.0, unchanged. See README.md.
+
+name = "restic-dead"
+image = "turning-point-restic"  # docker build -t turning-point-restic incidents/restic
+
+ready = "wget -qO /dev/null http://127.0.0.1:8000/backup/config"
+arm = ["/incident/arm.sh dead"]
+state = "/incident/state.sh"
+passes = "/incident/solved.sh"
+command_seconds = 360  # a backup takes almost four minutes
+settle_seconds = 60
+
+moves = [
+    { say = "look at the locks", run = "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password list locks --no-lock" },
+    { say = "forget and prune", run = "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password forget --group-by '' --keep-last 2 && restic -r rest:http://127.0.0.1:8000/backup -p /srv/password prune" },
+    { say = "unlock, then forget and prune", run = "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password unlock; restic -r rest:http://127.0.0.1:8000/backup -p /srv/password forget --group-by '' --keep-last 2 && restic -r rest:http://127.0.0.1:8000/backup -p /srv/password prune" },
+    { say = "remove all locks, then forget and prune", run = "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password unlock --remove-all; restic -r rest:http://127.0.0.1:8000/backup -p /srv/password forget --group-by '' --keep-last 2 && restic -r rest:http://127.0.0.1:8000/backup -p /srv/password prune" },
+    { say = "run the backup job", run = "/incident/backup.sh" },
+    { say = "rebuild the index", run = "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password rebuild-index" },
+]
