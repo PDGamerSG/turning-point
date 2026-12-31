@@ -1,0 +1,23 @@
+# Why does the running backup give up in some whole copies? One experiment, from its own branch only.
+name: restic-cause
+on:
+  push:
+    branches: [run/restic-cause]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh incidents/restic
+      - run: ./scripts/install-virtax.sh
+      - run: uv run python scripts/restic_cause.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restic-cause
+          path: runs/restic-cause
