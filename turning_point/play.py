@@ -80,22 +80,23 @@ def times(count: int) -> str:
 def facts(state: State) -> Facts:
     """A state as single facts, so that two states can be compared. Empty things are left out."""
     found: Facts = {}
-    for name, service in state.get("services", {}).items():
+    # Tables of `turning_point.check` hold whatever the user's own state command prints.
+    ours = set(state) == {"services", "arrived", "rows"}
+    for name, service in state["services"].items() if ours else ():
         found["service", name] = "running" if service["runs"] else "stopped"
         for part, value in service.items():
             if part != "runs" and value:
                 found["memory of", f"{name} ({part})"] = plain(value)
-    for thing in state.get("arrived", []):
+    for thing in state["arrived"] if ours else ():
         key, often = ("partner received", str(thing["id"])), times(thing["times"])
         found[key] = f"{found[key]}, and {often} with other content" if key in found else often
-    for name, rows in state.get("rows", {}).items():
+    for name, rows in state["rows"].items() if ours else ():
         for row in rows:
             first, *_ = row
             rest = {key: value for key, value in row.items() if key != first}
             found[f"{name}:", str(row[first])] = plain(rest)
-    for name, value in state.items():
-        if name not in ("services", "arrived", "rows"):
-            found["", name] = plain(value)
+    for name, value in state.items() if not ours else ():
+        found["", name] = plain(value)
     return found
 
 
@@ -257,14 +258,24 @@ def headline(table: Table) -> str:
     )
 
 
+def trusted(table: Table) -> bool:
+    """Did the machines agree with each other, and did every lost position stay lost?"""
+    return not (table.audit.get("different") or table.audit.get("repaired"))
+
+
 def effort(table: Table) -> str:
     audit = table.audit
     checked = (
-        f"{audit['merges_checked']} merges entered the other way, {audit['moves_compared']} commands "
-        f"compared, {audit['different']} different"
+        f"{audit['merges_checked']} merges entered the other way, {audit['moves_compared']} moves "
+        f"compared ({audit.get('cuts_compared', 0)} of them power cuts), {audit['different']} different"
         if audit
         else "none"
     )
+    if "lost_checked" in audit:
+        checked += (
+            f"; {audit['moves_from_lost']} commands from {audit['lost_checked']} lost positions, "
+            f"{audit['repaired']} repaired one"
+        )
     return f"{table.machines} machines, {table.merged} merges. Audit: {checked}"
 
 
@@ -273,9 +284,9 @@ def tried(table: Table) -> str:
     seen = findings([table])
     return (
         f"Of the {seen.decisions} positions reached without a power cut where a win still needs a command, "
-        f"files-only advice keeps the win in {seen.files_right}, loses in {seen.files_wrong}, "
-        f"is part right in {seen.files_split}, says 'solved' too early in {seen.files_say_stop} "
-        f"and finds no way in {seen.files_silent}."
+        f"files-only advice is as good as the best in {seen.files_right}, keeps the win with extra "
+        f"commands in {seen.files_detour}, loses in {seen.files_wrong}, is part right in {seen.files_split}, "
+        f"says 'solved' too early in {seen.files_say_stop} and finds no way in {seen.files_silent}."
     )
 
 
@@ -288,6 +299,7 @@ def chart(table: Table) -> str:
         f"Every position was tried with these {len(table.moves)} commands, each in a whole copy of its own:",
         *(f"  {move}" for move in table.moves),
         "and with a power cut, which is what a files-only copy is.",
+        "'Proven lost' holds for these commands only, on a machine where nothing is still going on.",
         "",
         "'command -> 4' leads to position 4. 'changed' is the difference from the start, position 0.",
         "'files say' is the best command according to files-only copies of that position.",
@@ -323,7 +335,7 @@ async def reopen(engine: Engine, broken: Incident, table: Table, at: int) -> Roo
             if move is None:
                 room = await _cut(engine, broken, room)
             else:
-                await room.run(move)
+                await room.run(move, user=broken.user, timeout=broken.move_seconds)
             await _expect(room, broken, table, to, move or "the power cut")
         return room
     except BaseException:
@@ -385,7 +397,7 @@ async def in_copies(
     async def one(command: str, who: str) -> Seen:
         copy = await engine.open(moment)
         try:
-            result = await copy.run(command)
+            result = await copy.run(command, user=broken.user, timeout=broken.move_seconds)
             after = await broken.state(copy)
             to, expected = known.get(fingerprint(after)), table.positions[at].after.get(command)
             # Last, because grading may change the copy.
@@ -464,8 +476,10 @@ def solved_page(table: Table) -> str:
         ("machines used", table.machines),
         ("merges audited / commands that then acted differently", _audited(table)),
         ("positions where a command is still needed", seen.decisions),
-        ("... files-only advice keeps the win", seen.files_right),
-        ("... files-only advice loses", seen.files_wrong + seen.files_split),
+        ("... files-only advice is as good as the best", seen.files_right),
+        ("... files-only advice keeps the win, with extra commands", seen.files_detour),
+        ("... files-only advice loses", seen.files_wrong),
+        ("... some files-only advice loses", seen.files_split),
         ("... files-only copies say 'solved' too early", seen.files_say_stop),
         ("... files-only copies find no way", seen.files_silent),
     ]
@@ -529,7 +543,7 @@ def engine_for(given: argparse.Namespace) -> Engine:
 
 
 async def play(
-    given: argparse.Namespace, engine: Engine | None, broken: Incident, table: Table | None
+    given: argparse.Namespace, engine: Engine | None, broken: Incident | None, table: Table | None
 ) -> int:
     """0: the table is complete and every machine did what it says."""
     pages, good = [], True
@@ -537,7 +551,7 @@ async def play(
         began = time.monotonic()
         table = await Solver(engine, broken, max_positions=given.max_positions).solve(audits=given.audits)
         print(f"solved in {time.monotonic() - began:.0f} s", flush=True)
-        good = table.complete and not table.audit.get("different")
+        good = table.complete and trusted(table)
         if given.out:
             given.out.mkdir(parents=True, exist_ok=True)
             (given.out / f"{table.name}.json").write_text(json.dumps(table.to_dict()))
@@ -580,14 +594,16 @@ async def main() -> int:
         ask.error("--then needs --at")
     table = load(given.table) if given.table else None
     family, seed = given.family, given.seed
-    if table:
-        family, _, number = table.name.rpartition("-")
-        seed = int(number)
     needs_machine = table is None or given.at is not None
+    if table and needs_machine:
+        family, _, number = table.name.rpartition("-")
+        if family not in problems.FAMILIES:
+            ask.error(f"{table.name} is no incident of ours: its map can be read, but not opened again")
+        seed = int(number)
     if needs_machine and not given.image:
         ask.error("no room image: give --image or set ROOM_IMAGE (scripts/room-image.sh does)")
     try:
-        broken = incident(problems.make(family, seed), given.image or "")
+        broken = incident(problems.make(family, seed), given.image) if needs_machine else None
     except NotImplementedError as error:
         ask.error(str(error))
     engine = engine_for(given) if needs_machine else None

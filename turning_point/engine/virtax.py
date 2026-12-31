@@ -36,6 +36,9 @@ async def limited[T](what: str, call: Awaitable[T], seconds: float = WAIT) -> T:
         raise EngineError(f"{what}: {error}") from error
 
 
+ADDRESS = "VIRTAX_API is a bare address such as 10.0.0.5, without http://, and VIRTAX_API_KEY its key"
+
+
 def is_missing(error: BaseException) -> bool:
     return isinstance(error.__cause__, virtax.Missing)
 
@@ -89,6 +92,12 @@ class Shape:
     env: Mapping[str, str] | None = None
     command: Sequence[str] | None = None
     args: Sequence[str] | None = None
+    workdir: str | None = None
+    user: str | None = None
+    nets: tuple[str, ...] = ()
+    """Names of its net devices. A copy gets them too, but on a network of its own that lets nothing out."""
+    blocks: tuple[tuple[str, str | None], ...] = ()
+    """Further disks, by name, and where they are mounted."""
 
 
 class Tail:
@@ -113,9 +122,11 @@ class Tail:
 class VirtaxRoom:
     """One machine. It holds one of the engine's places until it is closed."""
 
-    def __init__(self, engine: VirtaxEngine, machine: str, shape: Shape) -> None:
-        self.engine, self.id, self.shape = engine, machine, shape
+    def __init__(self, engine: VirtaxEngine, machine: str, shape: Shape, network: str | None = None) -> None:
+        self.engine, self.id, self.shape, self.network = engine, machine, shape, network
         self.closed = False
+        self.name = ""
+        """What the machine calls itself, if asked for. `flush` asks: a held machine cannot answer."""
 
     async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result:
         # The limit is kept inside the machine, so a command that ran too long and a call that broke
@@ -150,21 +161,22 @@ class VirtaxRoom:
         raise EngineError("run: the command's end was never told")
 
     async def save(self, label: str) -> Moment:
-        client = self.engine.client
-        began = time.monotonic()
-        point = await limited(
-            "capture", client.machine.capture(self.id, name=label, labels=self.engine.labels)
-        )
-        taken = time.monotonic()
-        point = await limited("point ready", client.point.ready(point))
-        if point.failed:
-            raise EngineError(f"point {label}: {point.failed}")
-        seconds = {"capture": taken - began, "ready": time.monotonic() - began}
+        point, seconds = await self.engine.capture(self.id, label)
+        if self.name:
+            self.engine.names[point.id] = self.name
         return Moment(point.id, label, seconds, handle=(point, self.shape))
+
+    async def _name(self) -> str:
+        done = await self.run("hostname", user="root")
+        if done.code != 0 or not done.output.strip():
+            raise EngineError(f"hostname: {done}")
+        return done.output.strip()
 
     async def flush(self) -> None:
         if (done := await self.run("sync", user="root")).code != 0:
             raise EngineError(f"sync: {done}")
+        if self.engine.same_name:
+            self.name = await self._name()
 
     async def hold(self) -> None:
         arrived("pause", await limited("pause", self.engine.client.machine.pause(self.id, wait=True)))
@@ -178,10 +190,21 @@ class VirtaxRoom:
         self.closed = True
         try:
             await self.engine.remove_machine(self.id)
+            if self.network:
+                await self.engine.remove_network(self.network)
         except EngineError as error:
             log.warning("left for the final sweep: %s", error)
         finally:
             self.engine.places.release()
+
+
+class Visit(VirtaxRoom):
+    """Somebody else's machine. Nothing here may change whether it runs."""
+
+    async def _refuse(self) -> None:
+        raise EngineError(f"{self.id} is not ours to hold, save or stop")
+
+    hold = go = close = _refuse
 
 
 class VirtaxEngine:
@@ -198,9 +221,17 @@ class VirtaxEngine:
         credentials: tuple[str, str] | None = None,
         client: virtax.AsyncClient | None = None,
         run_id: str | None = None,
+        same_name: bool = False,
     ) -> None:
+        """With `same_name` a whole copy is called as its original was. Virtax gives each copy a new name, and
+        some software decides by the name: docs/what-a-copy-changes.md."""
+        self.same_name = same_name
+        self.names: dict[str, str] = {}
         self.owns_client = client is None
-        self.client = client or virtax.AsyncClient()
+        try:
+            self.client = client or virtax.AsyncClient()
+        except virtax.VirtaxError as error:
+            raise EngineError(f"{error}. {ADDRESS}") from error
         self.shape = shape or Shape()
         self.credentials = credentials
         self.labels = {"turning-point-run": run_id or uuid.uuid4().hex[:12]}
@@ -237,18 +268,68 @@ class VirtaxEngine:
     async def open(self, moment: Moment, *, keep: Keep = "whole") -> VirtaxRoom:
         point, shape = moment.handle
         boot = next(one.disk for one in point.disks if one.name == "boot")
-        return await self._new(boot, point.id if keep == "whole" else None, shape)
+        room = await self._new(boot, point.id if keep == "whole" else None, shape, point.disks)
+        if keep == "whole" and (name := self.names.get(moment.id)):
+            # A machine that starts from the disk alone names itself at boot, as the original did.
+            done = await room.run(f"hostname {shlex.quote(name)}", user="root")
+            if done.code != 0:
+                await room.close()
+                raise EngineError(f"the copy could not be called {name!r}: {done}")
+        return room
 
-    async def _new(self, disk: str, point: str | None, shape: Shape) -> VirtaxRoom:
+    async def capture(self, machine: str, label: str) -> tuple[Any, dict[str, float]]:
+        client, began = self.client, time.monotonic()
+        point = await limited("capture", client.machine.capture(machine, name=label, labels=self.labels))
+        taken = time.monotonic()
+        point = await limited("point ready", client.point.ready(point))
+        if point.failed:
+            raise EngineError(f"point {label}: {point.failed}")
+        return point, {"capture": taken - began, "ready": time.monotonic() - began}
+
+    async def moment_of(self, machine: str) -> Moment:
+        """Save a machine that is not ours. Nothing is run in it, and it is never held, stopped or removed.
+
+        Virtax holds it still for the instant of the capture, a few milliseconds.
+        """
+        point, seconds = await self.capture(machine, f"of-{machine}")
+        if point.inside is None:
+            raise EngineError(f"{machine} is not an oci machine")
+        nets = tuple(one.name for one in point.shape.devices if isinstance(one, virtax.NetDevice))
+        blocks = tuple(
+            (one.name, one.mount_at)
+            for one in point.shape.devices
+            if isinstance(one, virtax.BlockDevice) and one.name != "boot"
+        )
+        inside = point.inside
+        shape = Shape(
+            memory=point.shape.memory,
+            cpus=point.shape.cpus,
+            env=inside.env or None,
+            command=inside.command or None,
+            args=inside.args or None,
+            workdir=inside.workdir,
+            user=inside.user,
+            nets=nets,
+            blocks=blocks,
+        )
+        return Moment(point.id, f"of-{machine}", seconds, handle=(point, shape))
+
+    def visit(self, machine: str) -> VirtaxRoom:
+        """A machine that is not ours, to run a command in it. It holds no place, and must never be closed."""
+        return Visit(self, machine, Shape())
+
+    async def _new(self, disk: str, point: str | None, shape: Shape, frozen: Any = ()) -> VirtaxRoom:
         await self.places.acquire()
         try:
             if self.closing:
                 raise EngineError("the engine is closing")
             copied = await self._copied(disk)
+            network, devices = await self._devices(shape, frozen)
             if point is not None:
                 start = partial(
                     self.client.machine.create,
                     virtax.FromPoint(point=point, disk=copied),
+                    devices=devices,
                     labels=self.labels,
                     wait=True,
                 )
@@ -261,14 +342,33 @@ class VirtaxEngine:
                     env=shape.env,
                     command=shape.command,
                     args=shape.args,
+                    workdir=shape.workdir,
+                    user=shape.user,
+                    devices=devices,
                     labels=self.labels,
                     wait=True,
                 )
-            return VirtaxRoom(self, arrived("start", await with_room(start)), shape)
+            return VirtaxRoom(self, arrived("start", await with_room(start)), shape, network)
         except BaseException:
             # A machine or disk that was half made carries our label; the final sweep takes it.
             self.places.release()
             raise
+
+    async def _devices(self, shape: Shape, frozen: Any) -> tuple[str | None, list[Any] | None]:
+        """What a copy needs besides its boot disk: copies of the other disks, and nets that lead nowhere.
+
+        A copy of a real machine may hold half a payment. It must never reach whoever the original talks to.
+        """
+        disks = {one.name: one.disk for one in frozen}
+        devices: list[Any] = [
+            virtax.BlockDevice(disk=await self._copied(disks[name]), name=name, mount_at=path)
+            for name, path in shape.blocks
+        ]
+        if not shape.nets:
+            return None, devices or None
+        network = (await limited("network", self.client.network.create(labels=self.labels))).id
+        devices += [virtax.NetDevice(network=network, name=name, egress=False) for name in shape.nets]
+        return network, devices
 
     async def _copied(self, disk: str) -> str:
         made = await limited("disk copy", self.client.disk.copy(disk, labels=self.labels, wait=True))
@@ -287,6 +387,18 @@ class VirtaxEngine:
         gone = await removed("remove", lambda: client.machine.remove(machine))
         for disk in gone.left if gone else ():
             await removed("remove disk", lambda disk=disk: client.disk.remove(disk))
+
+    async def remove_network(self, network: str) -> None:
+        await removed("remove network", lambda: self.client.network.remove(network))
+
+    async def reach(self, seconds: float = 20) -> None:
+        """Ask the server for anything. Without an answer nothing of ours is there, and nothing is swept."""
+        try:
+            await limited("Virtax", self.client.machine.list(labels=self.labels), seconds)
+        except EngineError as error:
+            if self.owns_client:
+                await self.client.aclose()
+            raise EngineError(f"no Virtax server answers ({error}). {ADDRESS}") from error
 
     async def close(self, seconds: float = 300) -> None:
         """Sweep until nothing with our label is left. Raises EngineError naming what would not go in time."""
@@ -309,6 +421,7 @@ class VirtaxEngine:
         kinds: list[tuple[str, Any, Callable[[str], Awaitable[Any]]]] = [
             ("machine", client.machine, self.remove_machine),
             ("point", client.point, lambda one: removed("drop point", lambda: client.point.remove(one))),
+            ("network", client.network, self.remove_network),
             ("disk", client.disk, lambda one: removed("remove disk", lambda: client.disk.remove(one))),
             (
                 "sign-in",

@@ -1,0 +1,37 @@
+{
+ "incident": "restic-live",
+ "live": [
+  {
+   "command": "ps -ef 2>/dev/null | grep -vE 'ps -ef|grep|sleep' | cut -c1-200 || ps | cut -c1-200",
+   "code": 0,
+   "output": "PID   USER     TIME  COMMAND\n    1 root      0:00 {main.sh} /bin/sh /incident/main.sh\n    3 root      0:00 rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000\n 2020 root      0:00 {backup.sh} /bin/sh /incident/backup.sh\n 2027 root      0:01 restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17\n 3968 root      0:00 timeout -k 1 20 sh -c sync\n 3971 root      0:00 timeout -k 1 360 sh -c wget -qO /dev/null http://127.0.0.1:8000/backup/config\n 3977 root      0:00 cut -c1 200\n"
+  },
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password --no-lock list locks",
+   "code": 0,
+   "output": "337b7879865683f9ac8b20e5552d353b7ba135cb04697eba248fa449bd2d8e27\n"
+  },
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password --no-lock snapshots",
+   "code": 0,
+   "output": "ID        Time                 Host             Tags        Paths\n----------------------------------------------------------------------------------\nc7cb76e3  2026-12-31 04:39:21  buildkitsandbox              /srv/export/2023-08-14\n4737d1a6  2026-12-31 04:39:21  buildkitsandbox              /srv/export/2023-08-15\n77a97607  2026-12-31 04:39:22  buildkitsandbox              /srv/export/2023-08-16\n----------------------------------------------------------------------------------\n3 snapshots\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "ps -ef 2>/dev/null | grep -vE 'ps -ef|grep|sleep' | cut -c1-200 || ps | cut -c1-200",
+   "code": 0,
+   "output": "PID   USER     TIME  COMMAND\n    1 root      0:00 {main.sh} /bin/sh /incident/main.sh\n    3 root      0:00 rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000\n    7 root      0:00 timeout -k 1 360 sh -c wget -qO /dev/null http://127.0.0.1:8000/backup/config\n   12 root      0:00 timeout -k 1 360 sh -c wget -qO /dev/null http://127.0.0.1:8000/backup/config\n"
+  },
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password --no-lock list locks",
+   "code": 0,
+   "output": "337b7879865683f9ac8b20e5552d353b7ba135cb04697eba248fa449bd2d8e27\n"
+  },
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password --no-lock snapshots",
+   "code": 0,
+   "output": "ID        Time                 Host             Tags        Paths\n----------------------------------------------------------------------------------\nc7cb76e3  2026-12-31 04:39:21  buildkitsandbox              /srv/export/2023-08-14\n4737d1a6  2026-12-31 04:39:21  buildkitsandbox              /srv/export/2023-08-15\n77a97607  2026-12-31 04:39:22  buildkitsandbox              /srv/export/2023-08-16\n----------------------------------------------------------------------------------\n3 snapshots\n"
+  }
+ ]
+}

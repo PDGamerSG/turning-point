@@ -1,0 +1,6 @@
+{
+  "name": "shop",
+  "private": true,
+  "type": "module",
+  "dependencies": { "graphile-worker": "0.18.1" }
+}

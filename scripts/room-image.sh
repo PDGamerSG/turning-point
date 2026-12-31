@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Build the practice room and serve it to the workers from a registry on this machine. Nothing is published.
+# Build an image and serve it to the workers from a registry on this machine. Nothing is published.
+#   room-image.sh [FOLDER]     default: the practice room, rooms/ops
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 IP=$(ip -j route get 1.1.1.1 | jq -r '.[0].prefsrc')
-TAG=ops:$(git rev-parse --short HEAD)
+FOLDER=${1:-rooms/ops}
+TAG=$(basename "$FOLDER"):$(git rev-parse --short HEAD)
 SECRET=$(openssl rand -hex 16)
 echo "::add-mask::$SECRET"
 
@@ -18,7 +20,7 @@ docker run -d --name room-registry -p 5000:5000 -v "$AUTH:/auth:ro" \
   -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:2 > /dev/null
 for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:5000/v2/" && break; sleep 0.2; done
 
-docker build -q -t "127.0.0.1:5000/$TAG" rooms/ops
+docker build -q -t "127.0.0.1:5000/$TAG" "$FOLDER"
 echo "$SECRET" | docker login 127.0.0.1:5000 -u room --password-stdin > /dev/null 2>&1
 docker push -q "127.0.0.1:5000/$TAG"
 

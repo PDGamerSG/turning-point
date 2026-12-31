@@ -1,0 +1,27 @@
+{
+ "incident": "poison_job",
+ "live": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\nbilling   running  41   1s  5 job(s) in the line, the first one (7705) keeps failing\npostgres  running  7    1s  -\n"
+  },
+  {
+   "command": "queue list",
+   "code": 0,
+   "output": "billing has 5 job(s) in its line, in memory\n  7705  failed 2 times: \"noor47 at example.org\" is not an address\n  7707\n  7708\n  7712\n  7716\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\nbilling   running  23   0s  0 job(s) in the line\npostgres  running  7    1s  -\n"
+  },
+  {
+   "command": "queue list",
+   "code": 0,
+   "output": "billing has 0 job(s) in its line, in memory\n"
+  }
+ ]
+}

@@ -1,0 +1,67 @@
+{
+ "incident": "graphile-worker-live",
+ "live": [
+  {
+   "command": "ps -ef 2>/dev/null | grep -vE 'ps -ef|grep|sleep' | cut -c1-200 || ps | cut -c1-200",
+   "code": 0,
+   "output": "PID   USER     TIME  COMMAND\n    1 root      0:00 {main.sh} /bin/sh /incident/main.sh\n    2 postgres  0:00 postgres\n   96 postgres  0:00 postgres: checkpointer \n   97 postgres  0:00 postgres: background writer \n   99 postgres  0:00 postgres: walwriter \n  100 postgres  0:00 postgres: autovacuum launcher \n  101 postgres  0:00 postgres: logical replication launcher \n  108 postgres  0:00 {MainThread} node /srv/partner/partner.js\n  114 postgres  0:00 {MainThread} node node_modules/.bin/graphile-worker -c postgres://postgres@127.0.0.1/shop --jobs 2\n  138 root      0:00 timeout -k 1 110 sh -c /incident/ready.sh\n  146 postgres  0:00 postgres: postgres shop 127.0.0.1(44412) idle\n  149 root      0:00 timeout -k 1 110 sh -c /incident/ready.sh\n  152 postgres  0:00 postgres: postgres shop 127.0.0.1(44426) idle\n  154 postgres  0:00 postgres: postgres shop 127.0.0.1(44440) idle\n  157 root      0:00 timeout -k 1 110 sh -c /incident/arm.sh live\n  169 root      0:00 timeout -k 1 20 sh -c sync\n  172 root      0:00 timeout -k 1 110 sh -c /incident/ready.sh\n  181 root      0:00 cut -c1 200\n"
+  },
+  {
+   "command": "psql -X -U postgres -d shop -c \"select pid, application_name, state, wait_event_type, now() - xact_start as open_for, pg_blocking_pids(pid) as waits_for, left(query, 90) as query from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()\"",
+   "code": 0,
+   "output": " pid | application_name | state | wait_event_type | open_for | waits_for |                              query                              \n-----+------------------+-------+-----------------+----------+-----------+-----------------------------------------------------------------\n 146 |                  | idle  | Client          |          | {}        | with j as (                                                    +\n     |                  |       |                 |          |           |   select jobs.job_queue_id, jobs.priority, jobs.run_at, jobs.id+\n     |                  |       |                 |          |           |     from \"grap\n 152 |                  | idle  | Client          |          | {}        | LISTEN \"jobs:insert\"; LISTEN \"worker:migrate\";\n 154 |                  | idle  | Client          |          | {}        | select id, account, amount from payouts where id = $1\n(3 rows)\n\n"
+  },
+  {
+   "command": "psql -X -U postgres -d shop -c \"select gid, prepared, owner from pg_prepared_xacts\"",
+   "code": 0,
+   "output": " gid | prepared | owner \n-----+----------+-------\n(0 rows)\n\n"
+  },
+  {
+   "command": "psql -X -U postgres -d shop -c \"select id, task_identifier, attempts, locked_at is not null as locked, locked_by, last_error from graphile_worker.jobs\"",
+   "code": 0,
+   "output": " id | task_identifier | attempts | locked |        locked_by        | last_error \n----+-----------------+----------+--------+-------------------------+------------\n  1 | send_payout     |        1 | t      | pool-db087a6bd8622b458f | \n(1 row)\n\n"
+  },
+  {
+   "command": "tail -n 15 /srv/shop/worker.log | cut -c1-200",
+   "code": 0,
+   "output": "[core] INFO: Failed to read crontab file '/srv/shop/crontab'; cron is disabled\n[core] INFO: Worker connected and looking for jobs... (task names: 'send_payout')\n"
+  },
+  {
+   "command": "ss -tnp 2>/dev/null || netstat -tnp 2>/dev/null || cat /proc/net/tcp",
+   "code": 0,
+   "output": "Active Internet connections (w/o servers)\nProto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name    \ntcp        0      0 127.0.0.1:56848         127.0.0.1:8088          TIME_WAIT   -\ntcp        0      0 127.0.0.1:56874         127.0.0.1:8088          TIME_WAIT   -\ntcp        0      0 127.0.0.1:56890         127.0.0.1:8088          ESTABLISHED 114/node\ntcp        0      0 127.0.0.1:56900         127.0.0.1:8088          TIME_WAIT   -\ntcp        0      0 127.0.0.1:56902         127.0.0.1:8088          TIME_WAIT   -\ntcp        0      0 127.0.0.1:8088          127.0.0.1:56890         ESTABLISHED 108/node\ntcp        0      0 127.0.0.1:5432          127.0.0.1:44426         ESTABLISHED 152/postgres: postg\ntcp        0      0 127.0.0.1:44398         127.0.0.1:5432          TIME_WAIT   -\ntcp        0      0 127.0.0.1:44412         127.0.0.1:5432          ESTABLISHED 114/node\ntcp        0      0 127.0.0.1:44426         127.0.0.1:5432          ESTABLISHED 114/node\ntcp        0      0 127.0.0.1:44440         127.0.0.1:5432          ESTABLISHED 114/node\ntcp        0      0 127.0.0.1:8088          127.0.0.1:56858         TIME_WAIT   -\ntcp        0      0 127.0.0.1:5432          127.0.0.1:44440         ESTABLISHED 154/postgres: postg\ntcp        0      0 127.0.0.1:5432          127.0.0.1:44412         ESTABLISHED 146/postgres: postg\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "ps -ef 2>/dev/null | grep -vE 'ps -ef|grep|sleep' | cut -c1-200 || ps | cut -c1-200",
+   "code": 0,
+   "output": "PID   USER     TIME  COMMAND\n    1 root      0:00 {main.sh} /bin/sh /incident/main.sh\n    2 postgres  0:00 postgres\n   28 root      0:00 timeout -k 1 110 sh -c /incident/ready.sh\n   30 postgres  0:00 postgres: checkpointer \n   31 postgres  0:00 postgres: background writer \n   33 postgres  0:00 postgres: walwriter \n   34 postgres  0:00 postgres: autovacuum launcher \n   35 postgres  0:00 postgres: logical replication launcher \n   38 postgres  0:00 {MainThread} node /srv/partner/partner.js\n   46 root      0:00 timeout -k 1 110 sh -c /incident/ready.sh\n   49 postgres  0:00 {MainThread} node node_modules/.bin/graphile-worker -c postgres://postgres@127.0.0.1/shop --jobs 2\n   68 root      0:00 timeout -k 1 110 sh -c /incident/ready.sh\n   73 root      0:00 timeout -k 1 110 sh -c /incident/ready.sh\n   81 postgres  0:00 postgres: postgres shop 127.0.0.1(44868) idle\n   82 postgres  0:00 postgres: postgres shop 127.0.0.1(44882) idle\n   83 postgres  0:00 postgres: postgres shop 127.0.0.1(44892) idle\n   86 root      0:00 timeout -k 1 110 sh -c /incident/ready.sh\n"
+  },
+  {
+   "command": "psql -X -U postgres -d shop -c \"select pid, application_name, state, wait_event_type, now() - xact_start as open_for, pg_blocking_pids(pid) as waits_for, left(query, 90) as query from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()\"",
+   "code": 0,
+   "output": " pid | application_name | state | wait_event_type | open_for | waits_for |                              query                              \n-----+------------------+-------+-----------------+----------+-----------+-----------------------------------------------------------------\n  81 |                  | idle  | Client          |          | {}        | with j as (                                                    +\n     |                  |       |                 |          |           |   select jobs.job_queue_id, jobs.priority, jobs.run_at, jobs.id+\n     |                  |       |                 |          |           |     from \"grap\n  82 |                  | idle  | Client          |          | {}        | LISTEN \"jobs:insert\"; LISTEN \"worker:migrate\";\n  83 |                  | idle  | Client          |          | {}        | with j as (                                                    +\n     |                  |       |                 |          |           |   select jobs.job_queue_id, jobs.priority, jobs.run_at, jobs.id+\n     |                  |       |                 |          |           |     from \"grap\n(3 rows)\n\n"
+  },
+  {
+   "command": "psql -X -U postgres -d shop -c \"select gid, prepared, owner from pg_prepared_xacts\"",
+   "code": 0,
+   "output": " gid | prepared | owner \n-----+----------+-------\n(0 rows)\n\n"
+  },
+  {
+   "command": "psql -X -U postgres -d shop -c \"select id, task_identifier, attempts, locked_at is not null as locked, locked_by, last_error from graphile_worker.jobs\"",
+   "code": 0,
+   "output": " id | task_identifier | attempts | locked |        locked_by        | last_error \n----+-----------------+----------+--------+-------------------------+------------\n  1 | send_payout     |        1 | t      | pool-db087a6bd8622b458f | \n(1 row)\n\n"
+  },
+  {
+   "command": "tail -n 15 /srv/shop/worker.log | cut -c1-200",
+   "code": 0,
+   "output": "[core] INFO: Failed to read crontab file '/srv/shop/crontab'; cron is disabled\n[core] INFO: Worker connected and looking for jobs... (task names: 'send_payout')\n[core] INFO: Failed to read crontab file '/srv/shop/crontab'; cron is disabled\n[core] INFO: Worker connected and looking for jobs... (task names: 'send_payout')\n"
+  },
+  {
+   "command": "ss -tnp 2>/dev/null || netstat -tnp 2>/dev/null || cat /proc/net/tcp",
+   "code": 0,
+   "output": "Active Internet connections (w/o servers)\nProto Recv-Q Send-Q Local Address           Foreign Address         State       PID/Program name    \ntcp        0      0 127.0.0.1:35512         127.0.0.1:8088          TIME_WAIT   -\ntcp        0      0 127.0.0.1:35514         127.0.0.1:8088          TIME_WAIT   -\ntcp        0      0 127.0.0.1:5432          127.0.0.1:44868         ESTABLISHED 81/postgres: postgr\ntcp        0      0 127.0.0.1:5432          127.0.0.1:44892         ESTABLISHED 83/postgres: postgr\ntcp        0      0 127.0.0.1:5432          127.0.0.1:44882         ESTABLISHED 82/postgres: postgr\ntcp        0      0 127.0.0.1:44866         127.0.0.1:5432          TIME_WAIT   -\ntcp        0      0 127.0.0.1:44868         127.0.0.1:5432          ESTABLISHED 49/node\ntcp        0      0 127.0.0.1:44882         127.0.0.1:5432          ESTABLISHED 49/node\ntcp        0      0 127.0.0.1:44892         127.0.0.1:5432          ESTABLISHED 49/node\n"
+  }
+ ]
+}

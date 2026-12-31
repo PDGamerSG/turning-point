@@ -1,0 +1,37 @@
+{
+ "incident": "held_lock",
+ "live": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\ngoods-in  running  42   1s  run of 5336 is alive, 4 of 8 rows done\nkiosk     running  36   1s  3 order(s) waiting\noffers    running  47   1s  a price change is open and not saved: chair-90, blanket-18\npostgres  running  7    2s  -\n"
+  },
+  {
+   "command": "db sessions",
+   "code": 0,
+   "output": "PID  WHO       STATE                WAITS FOR\n39   kiosk     waiting for a lock   69 (offers)\n69   offers    idle in transaction  -\n78   goods-in  waiting for a lock   69 (offers)\n"
+  },
+  {
+   "command": "imports status",
+   "code": 0,
+   "output": "IMPORT  RECORDED  RUN\n5336    running   alive, 4 of 8 rows done\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\ngoods-in  running  23   0s  no run is alive\nkiosk     running  29   0s  0 order(s) waiting\noffers    running  35   0s  no change is open\npostgres  running  7    1s  -\n"
+  },
+  {
+   "command": "db sessions",
+   "code": 0,
+   "output": "PID  WHO    STATE  WAITS FOR\n34   kiosk  idle   -\n"
+  },
+  {
+   "command": "imports status",
+   "code": 0,
+   "output": "IMPORT  RECORDED  RUN\n5336    running   none is alive\n"
+  }
+ ]
+}

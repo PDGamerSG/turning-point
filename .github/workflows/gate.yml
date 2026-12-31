@@ -1,0 +1,47 @@
+# An agent in front of a broken machine: without a gate, with one that rehearses in disk copies, and with one in whole copies.
+name: gate
+on:
+  push:  # the counted runs, each from its branch
+    branches: [run/gate, run/gate-2, run/gate-3, run/gate-4, run/gate-4-trial]
+  workflow_dispatch:
+    inputs:
+      attempts: { description: for each incident and arm, default: "20" }
+      first: { description: "number of the first attempt; trials start at 1000", default: "0" }
+permissions:
+  contents: read
+jobs:
+  agent:
+    name: ${{ matrix.job }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # One line for each counted run, so that it can be repeated as it was.
+        job: ${{ fromJSON(
+          github.ref_name == 'run/gate-2' && '["postgres-queue/live note","postgres-queue/live whole-hint","mosquitto/incident note","mosquitto/incident whole-hint"]' ||
+          github.ref_name == 'run/gate-3' && '["postgres-queue/live files-quiet","postgres-queue/live whole-quiet","postgres-queue/live none-look","mosquitto/incident files-quiet","mosquitto/incident whole-quiet"]' ||
+          startsWith(github.ref_name, 'run/gate-4') && '["graphile-worker/live none-look","graphile-worker/live none-advice","graphile-worker/live whole-quiet-look"]' ||
+          '["postgres-queue/live none","postgres-queue/live files","postgres-queue/live whole","postgres-queue/dead none","postgres-queue/dead files","postgres-queue/dead whole","mosquitto/incident none","mosquitto/incident files","mosquitto/incident whole"]') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    env:
+      JOB: ${{ matrix.job }}
+      ATTEMPTS: ${{ inputs.attempts || (github.ref_name == 'run/gate-4-trial' && '2' || '20') }}
+      FIRST: ${{ inputs.first || (github.ref_name == 'run/gate-4-trial' && '1000' || '0') }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: |
+          echo "INCIDENT=${JOB% *}" >> "$GITHUB_ENV"
+          echo "ARM=${JOB#* }" >> "$GITHUB_ENV"
+      - run: ./scripts/room-image.sh "incidents/$(dirname "$INCIDENT")"
+      - run: ./scripts/install-virtax.sh
+      - run: ./scripts/get-llama.sh "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf" models/student.gguf
+      - run: >
+          uv run python scripts/agents_with_gate.py "incidents/$INCIDENT.toml" --arm "$ARM"
+          --model models/student.gguf --attempts "$ATTEMPTS" --first "$FIRST" --out runs/gate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-${{ strategy.job-index }}
+          path: runs/gate

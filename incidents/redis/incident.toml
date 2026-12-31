@@ -1,0 +1,22 @@
+# Redis refuses every write: "MISCONF Redis is configured to save RDB snapshots, but it's currently unable to
+# persist to disk". Get it to work again and lose none of the 436 orders.
+#
+# Redis 7.4 from its official image, unchanged, with its own settings. The scripts are ours.
+
+name = "redis-misconf"
+image = "turning-point-redis"  # docker build -t turning-point-redis incidents/redis
+
+ready = "redis-cli ping | grep -q PONG"
+arm = ["/incident/arm.sh"]
+state = "/incident/state.sh"
+passes = "/incident/solved.sh"
+quiet_seconds = 1
+command_seconds = 40  # a restart waits 10 seconds for a Redis that refuses to stop
+
+moves = [
+    { say = "give /data back to redis", run = "chown redis:redis /data" },
+    { say = "take a snapshot", run = "redis-cli bgsave" },
+    { say = "accept writes although snapshots fail", run = "redis-cli config set stop-writes-on-bgsave-error no" },
+    { say = "switch snapshots off", run = "redis-cli config set save ''" },
+    { say = "restart Redis", run = "/incident/redis.sh restart" },
+]

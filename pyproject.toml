@@ -1,7 +1,7 @@
 [project]
 name = "turning-point"
 version = "0.1.0"
-description = "A training ground for AI agents that operate live software, built on Virtax"
+description = "Which command of your runbook can you never take back? Tried in copies of a live machine, on Virtax"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "Apache-2.0"

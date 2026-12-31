@@ -1,0 +1,25 @@
+# Is the runbook check safe to point at a machine you care about?
+name: check-live
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["turning_point/check.py", "turning_point/engine/**", "scripts/prove_check.py", ".github/workflows/check-live.yml"]
+concurrency:
+  group: check-live-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  owner:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/install-virtax.sh
+      - name: A copy must never touch the original or the outside
+        run: uv run python scripts/prove_check.py
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 100 --no-pager

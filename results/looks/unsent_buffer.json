@@ -1,0 +1,27 @@
+{
+ "incident": "unsent_buffer",
+ "live": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\npostgres  running  9    1s  -\npostman   running  41   1s  holds 12 records not sent yet, 4850 to 4861\ntills     running  46   1s  the last record in the log is 4861\n"
+  },
+  {
+   "command": "buffer status",
+   "code": 0,
+   "output": "postman holds 12 unsent records in memory: 4850 to 4861\nit sends by itself when it holds 50\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\npostgres  running  9    1s  -\npostman   running  29   0s  holds no records\ntills     running  35   0s  the last record in the log is 4861\n"
+  },
+  {
+   "command": "buffer status",
+   "code": 0,
+   "output": "postman holds no records in memory\n"
+  }
+ ]
+}

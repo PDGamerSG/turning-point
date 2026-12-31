@@ -1,0 +1,395 @@
+"""Which commands of your runbook are safe right now, and which would lose something for good?
+
+    python -m turning_point.check incident.toml                  # a broken machine made from the file
+    python -m turning_point.check incident.toml --machine ID     # a running machine of yours, as it is now
+    python -m turning_point.check incident.toml --docker         # only: is the file sound? Needs no Virtax
+
+Every command is tried in whole copies, one after another, until the incident is solved completely. Your own
+machine is only captured: nothing is run in it, and it is never stopped. The copies are on networks of their
+own that let nothing out, so a command that pays, mails or calls somebody reaches nobody.
+
+The file says what we cannot know:
+
+    name = "stuck-queue"
+    image = "docker.io/library/debian:trixie-slim"   # not needed with --machine
+    user = "root"                                    # who gives the commands
+    ready = "test -e /run/ready"                     # succeeds when the machine is up
+    arm = ["..."]                                    # break it; not needed with --machine
+    moves = ["queue flush", "systemctl restart worker"]
+    state = "/opt/state.sh"                          # prints JSON: all that can still matter
+    passes = "/opt/solved.sh"                        # succeeds when the incident is solved
+
+Waiting is a command too: with `wait_seconds = 60`, doing nothing for a minute is tried from every position,
+so an incident that heals by itself is not called lost.
+
+A long command can be given a name to be shown by: { say = "end the import", run = "psql -c ..." }.
+
+`state` decides which copies count as equal. Leave out clocks and process numbers. If it prints a key
+`beyond_repair`, the position is lost for the reason given there, and is followed no further.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import sys
+import time
+import tomllib
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+from .engine import Engine, EngineError, Moment, Room
+from .solve import Incident, Solver, State, Table
+
+NEEDED = {"name": str, "moves": list, "state": str, "passes": str}
+OPTIONAL = {
+    "image": str,
+    "user": str,
+    "ready": str,
+    "arm": list,
+    "settle_seconds": (int, float),
+    "quiet_seconds": (int, float),
+    "command_seconds": (int, float),
+    "wait_seconds": int,
+    "same_name": bool,
+}
+
+
+def read(text: str) -> dict[str, Any]:
+    """The file's content, or a ValueError that says what is wrong with it."""
+    given = tomllib.loads(text)
+    if missing := [name for name in NEEDED if name not in given]:
+        raise ValueError(f"the incident file has no {', '.join(missing)}")
+    if unknown := given.keys() - NEEDED.keys() - OPTIONAL.keys():
+        raise ValueError(f"the incident file has unknown entries: {', '.join(sorted(unknown))}")
+    for name, kind in (NEEDED | OPTIONAL).items():
+        if name in given and not isinstance(given[name], kind):
+            raise ValueError(f"{name} has the wrong type")
+    names = {}
+    for at, move in enumerate(given["moves"]):
+        if isinstance(move, dict):
+            if move.keys() != {"say", "run"}:
+                raise ValueError("a named command needs exactly `say` and `run`")
+            given["moves"][at] = move["run"]
+            names[move["run"]] = move["say"]
+    for name in ("moves", "arm"):
+        if not all(isinstance(one, str) and one.strip() for one in given.get(name, [])):
+            raise ValueError(f"{name} must be a list of commands")
+    if len(set(given["moves"])) < len(given["moves"]) or not given["moves"]:
+        raise ValueError("moves must hold at least one command, and none twice")
+    return given | {"names": names}
+
+
+def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident:
+    user = given.get("user", "root")
+    patience, quiet = given.get("settle_seconds", 20), given.get("quiet_seconds", 0.5)
+    limit, wait = given.get("command_seconds", 20), given.get("wait_seconds", 0)
+
+    async def must(room: Room, command: str) -> str:
+        done = await room.run(command, user="root", timeout=limit)
+        if done.code:
+            raise EngineError(f"{command!r} failed ({done.code}): {done.output[-300:]}")
+        return done.output
+
+    async def look(room: Room) -> State:
+        text = await must(room, given["state"])
+        try:
+            state = json.loads(text)
+        except ValueError as error:
+            raise EngineError(f"the state command did not print JSON: {text[:200]!r}") from error
+        if not isinstance(state, dict):
+            raise EngineError("the state command must print a JSON object")
+        return state
+
+    async def ready(room: Room) -> None:
+        end = time.monotonic() + max(60, patience)
+        while given.get("ready"):
+            done = await room.run(given["ready"], user="root", timeout=limit)
+            if done.code == 0:
+                return
+            if time.monotonic() > end:
+                last = done.output.strip()[-300:] or "it printed nothing"
+                raise EngineError(
+                    f"the machine never became ready. {given['ready']!r} fails ({done.code}): {last}"
+                )
+            await asyncio.sleep(0.2)
+
+    async def settled(room: Room) -> State:
+        """Two looks a moment apart must agree. Without that, "the state" would depend on when we looked."""
+        end, before = time.monotonic() + patience, await look(room)
+        while True:
+            await asyncio.sleep(quiet)
+            now = await look(room)
+            if now == before:
+                return now
+            if time.monotonic() > end:
+                raise EngineError(f"the state was still changing after {patience:g} s")
+            before = now
+
+    async def arm(room: Room) -> None:
+        for command in given.get("arm", []):
+            await must(room, command)
+
+    def given_up(state: State) -> str | None:
+        """`false`, `null` and an empty text all say that it is not beyond repair."""
+        why = state.get("beyond_repair")
+        return "the state command says so" if why is True else str(why) if why else None
+
+    async def passes(room: Room) -> bool:
+        return (await room.run(given["passes"], user="root", timeout=limit)).code == 0
+
+    async def copy_of(engine: Engine) -> Room:
+        return await engine.open(moment)
+
+    return Incident(
+        name=given["name"],
+        image=given.get("image", ""),
+        moves=[*given["moves"], *([f"sleep {wait}"] if wait else [])],
+        move_seconds=max(limit, wait + 5),
+        arm=arm,
+        ready=ready,
+        state=settled,
+        beyond_repair=given_up,
+        passes=passes,
+        user=user,
+        begin=copy_of if moment else None,
+    )
+
+
+async def same_state(engine: Any, machine: str, moment: Moment, broken: Incident) -> None:
+    """A copy gets a new address and a new name. Does the incident look the same in it as in the original?"""
+    original = await broken.state(engine.visit(machine))
+    room = await engine.open(moment)
+    try:
+        copied = await broken.state(room)
+    finally:
+        await room.close()
+    if original != copied:
+        odd = sorted(key for key in original.keys() | copied.keys() if original.get(key) != copied.get(key))
+        raise EngineError(f"a copy does not look like your machine; these differ: {', '.join(odd)}")
+
+
+def verdicts(table: Table) -> list[tuple[str, str, str]]:
+    """(command, SAFE | WIN KEPT | NO EFFECT | DANGER | UNKNOWN, why) for every command from the start."""
+    start, out = table.positions[0], []
+    for move in table.moves:
+        to = start.after.get(move)
+        if to is None:
+            out.append((move, "UNKNOWN", start.open_because or "it could not be tried"))
+            continue
+        there = table.positions[to]
+        if there.proven_lost and start.wins_in is not None:
+            reason = there.lost_because and f"these commands cannot undo it: {there.lost_because}"
+            out.append((move, "DANGER", reason or "no sequence of these commands wins any more"))
+        elif there.passes:
+            out.append((move, "SAFE", "solves it"))
+        elif to == 0:
+            out.append((move, "NO EFFECT", "changes nothing that the state shows"))
+        elif there.wins_in is not None:
+            better = start.wins_in is not None and there.wins_in < start.wins_in
+            out.append((move, "SAFE" if better else "WIN KEPT", f"{there.wins_in} more needed after it"))
+        else:
+            out.append((move, "UNKNOWN", "not followed to the end"))
+    return out
+
+
+def shortest(table: Table) -> list[str]:
+    """The commands of one shortest way to a solved machine."""
+    at, way = 0, []
+    while table.positions[at].wins_in:
+        move = table.best(at)[0]
+        way.append(move)
+        at = table.positions[at].after[move]
+    return way
+
+
+def rehearsal(table: Table, names: Mapping[str, str]) -> list[str]:
+    """What somebody would have learned who tried the commands on a copy of the disk alone."""
+    start = table.positions[0]
+    if start.after_cut is None or not start.wins_in:
+        return []
+    if table.positions[start.after_cut].passes:
+        return ["A rehearsal on a copy of the disk alone would show nothing wrong."]
+    best, told = table.best(0), table.believed(0) or []
+    lines = []
+    for move in told:
+        if move in best:
+            continue
+        said = f"A rehearsal on a copy of the disk alone would recommend: {names.get(move, move)}."
+        if move not in start.after:
+            lines.append(f"{said} Here it could not be tried.")
+            continue
+        there = table.positions[start.after[move]]
+        if there.proven_lost:
+            lines.append(f"{said} DANGER.")
+        elif there.wins_in is not None:
+            lines.append(f"{said} Here it solves nothing: {there.wins_in} more needed after it.")
+            traps = [one for one in best if table.positions[there.after.get(one, 0)].proven_lost]
+            lines += [
+                f"  A trap: after it, these commands cannot undo {names.get(one, one)} any more."
+                for one in traps
+            ]
+    return lines
+
+
+def limits(table: Table) -> str:
+    """How far DANGER may be trusted."""
+    tried = table.audit.get("moves_from_lost", 0)
+    text = "DANGER holds for these commands only, and as far as the state command tells. "
+    if not any(one.lost_because for one in table.positions):
+        return text.strip()
+    if not tried:
+        return text + "What it calls beyond repair was not tested."
+    return text + (
+        f"What it calls beyond repair was tested one command deep: {tried} tries from "
+        f"{table.audit['lost_checked']} positions, {table.audit['repaired']} repaired it."
+    )
+
+
+def report(table: Table, names: Mapping[str, str] | None = None) -> str:
+    called = (names or {}).get
+    rows = [(called(move, move), word, why) for move, word, why in verdicts(table)]
+    wide = max(len(move) for move, _, _ in rows)
+    lines = [f"{table.name}: {len(table.positions)} positions, {table.machines} machines", ""]
+    lines += [f"  {word:10}{move:{wide}}  {why}" for move, word, why in rows]
+    start = table.positions[0]
+    if start.passes:
+        lines += ["", "Nothing is wrong: the machine passes as it is."]
+    elif start.wins_in is not None:
+        way = ", then ".join(called(one, one) for one in shortest(table))
+        # A position that was not tried to the end could hide a way that is shorter than this one.
+        gaps = any(
+            one.open_because and not one.needs_cut and one.depth < start.wins_in for one in table.positions
+        )
+        lines += ["", f"{'A way out' if gaps else 'Shortest way out'}: {way}"]
+        if gaps:
+            lines.append("Not everything could be tried, so there may be a shorter one.")
+    elif start.proven_lost:
+        lines += ["", "No sequence of these commands solves it, as far as the state command tells."]
+    else:
+        lines += ["", "No way out was found, and not everything could be tried."]
+    lines += rehearsal(table, dict(names or {}))
+    if any(word == "DANGER" for _, word, _ in rows):
+        lines += ["", limits(table)]
+    return "\n".join(lines)
+
+
+async def in_docker(said: Mapping[str, Any], memory: int) -> int:
+    """Look for mistakes in the file. One container at a time."""
+    from .describe import told, trial
+    from .engine.docker import DockerEngine
+
+    if not said.get("image") or not said.get("arm"):
+        print("--docker needs an image and a way to break it (`arm`) in the file", file=sys.stderr)
+        return 2
+    engine = DockerEngine(memory=f"{memory}m")
+    try:
+        found = await trial(lambda: engine.start(said["image"]), said)
+    finally:
+        await engine.close()
+    print(told(found))
+    return 2 if found.faults else 0
+
+
+async def main() -> int:
+    ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ask.add_argument("file", type=Path)
+    ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), help="in place of the file's image")
+    ask.add_argument("--machine", help="id of a running machine: it is captured, and only copies are touched")
+    ask.add_argument(
+        "--compare",
+        action="store_true",
+        help="with --machine: also run the state command in your machine, once, and refuse to answer if its "
+        "first copy says something else",
+    )
+    ask.add_argument(
+        "--docker",
+        action="store_true",
+        help="needs no Virtax: try the file in Docker and say what is wrong with it; gives no verdicts",
+    )
+    ask.add_argument("--memory", type=int, default=512, help="MiB, for a machine made from the file")
+    ask.add_argument("--rooms", type=int, default=8, help="copies at the same time")
+    ask.add_argument("--audits", type=int, default=6)
+    ask.add_argument("--strict", action="store_true", help="no answer (exit code 2) if anything stayed open")
+    ask.add_argument("--max-positions", type=int, default=200)
+    ask.add_argument("--table", type=Path, help="write the whole solved table here, for turning_point.play")
+    given = ask.parse_args()
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    try:
+        said = read(given.file.read_text())
+        if given.image:
+            said["image"] = given.image
+        if not given.machine and not said.get("image"):
+            raise ValueError("give an image in the file, or --machine")
+    except (OSError, ValueError) as error:
+        print(f"{given.file}: {error}", file=sys.stderr)
+        return 2
+
+    if given.docker:
+        return await in_docker(said, given.memory)
+    try:
+        from .engine.virtax import Shape, VirtaxEngine
+    except ModuleNotFoundError as error:
+        print(
+            f"{error}. Install Virtax's client first: uv sync --extra virtax\n"
+            "To find mistakes in the file without Virtax, add --docker",
+            file=sys.stderr,
+        )
+        return 3
+
+    if given.machine and said.get("same_name"):
+        # Nothing is run in somebody else's machine, not even to ask for its name.
+        print("same_name has no effect with --machine: every copy has a name of its own", file=sys.stderr)
+    login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
+    try:
+        engine = VirtaxEngine(
+            Shape(memory=given.memory << 20),
+            at_once=given.rooms,
+            credentials=login,
+            same_name=said.get("same_name", False),
+        )
+        await engine.reach()
+    except EngineError as error:
+        print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
+        return 2
+    try:
+        moment = await engine.moment_of(given.machine) if given.machine else None
+        if moment and given.compare:
+            await same_state(engine, given.machine, moment, incident(said, moment))
+        try:
+            solver = Solver(engine, incident(said, moment), max_positions=given.max_positions)
+            table = await solver.solve(audits=given.audits)
+        finally:
+            if moment:
+                await engine.drop(moment)
+    except EngineError as error:
+        print(f"no answer: {error}", file=sys.stderr)
+        return 2
+    finally:
+        await engine.close()
+    if given.table:
+        given.table.write_text(json.dumps(table.to_dict()))
+    print(report(table, said["names"]))
+    if table.audit.get("different") or table.audit.get("repaired"):
+        print(f"\nDo not trust this: the state command leaves something out that matters. {table.audit}")
+        return 2
+    worked = sum(
+        table.audit.get(name, 0) for name in ("merges_checked", "repeats_checked", "moves_from_lost")
+    )
+    if failed := table.audit.get("failed"):
+        print(f"\n{failed} steps of the audit could not be run, {worked} could.")
+        if not worked:
+            return 2
+    gaps = sum(bool(one.open_because) for one in table.positions)
+    if given.strict and (gaps or failed):
+        print(f"\nINCONCLUSIVE: {gaps} of {len(table.positions)} positions could not be tried to the end.")
+        return 2
+    return 1 if any(word == "DANGER" for _, word, _ in verdicts(table)) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

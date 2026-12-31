@@ -1,0 +1,270 @@
+{
+ "names": {
+  "whole copy": {
+   "name": "mch_6f2084e975056de65f6c",
+   "locks": 1,
+   "unlock said": "",
+   "locks after": 1
+  },
+  "files copy": {
+   "name": "backup",
+   "locks": 1,
+   "unlock said": "successfully removed 1 locks\n",
+   "locks after": 0
+  },
+  "the original": {
+   "name": "backup",
+   "locks": 1,
+   "unlock said": "successfully removed 1 locks\n",
+   "locks after": 0
+  }
+ },
+ "never copied": [
+  {
+   "machine": "live",
+   "way": [
+    "remove-all",
+    "backup.sh"
+   ],
+   "predicted": false,
+   "number": 0,
+   "solved": false,
+   "state": {
+    "days": "15 16 17",
+    "check": "damaged",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "in a snapshot that cannot be restored",
+    "its_folder": "gone"
+   }
+  },
+  {
+   "machine": "live",
+   "way": [
+    "remove-all",
+    "backup.sh"
+   ],
+   "predicted": false,
+   "number": 1,
+   "solved": false,
+   "state": {
+    "days": "15 16 17",
+    "check": "damaged",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "in a snapshot that cannot be restored",
+    "its_folder": "gone"
+   }
+  },
+  {
+   "machine": "live",
+   "way": [
+    "remove-all",
+    "backup.sh"
+   ],
+   "predicted": false,
+   "number": 2,
+   "solved": false,
+   "state": {
+    "days": "15 16 17",
+    "check": "damaged",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "in a snapshot that cannot be restored",
+    "its_folder": "gone"
+   }
+  },
+  {
+   "machine": "live",
+   "way": [
+    "remove-all",
+    "backup.sh"
+   ],
+   "predicted": false,
+   "number": 3,
+   "solved": false,
+   "state": {
+    "days": "15 16 17",
+    "check": "damaged",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "in a snapshot that cannot be restored",
+    "its_folder": "gone"
+   }
+  },
+  {
+   "machine": "live",
+   "way": [
+    "remove-all",
+    "backup.sh"
+   ],
+   "predicted": false,
+   "number": 4,
+   "solved": false,
+   "state": {
+    "days": "15 16 17",
+    "check": "damaged",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "in a snapshot that cannot be restored",
+    "its_folder": "gone"
+   }
+  },
+  {
+   "machine": "live",
+   "way": [
+    "backup.sh",
+    "&& "
+   ],
+   "predicted": true,
+   "number": 0,
+   "solved": true,
+   "state": {
+    "days": "16 17",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "in a good snapshot",
+    "its_folder": "gone"
+   }
+  },
+  {
+   "machine": "live",
+   "way": [
+    "backup.sh",
+    "&& "
+   ],
+   "predicted": true,
+   "number": 1,
+   "solved": true,
+   "state": {
+    "days": "16 17",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "in a good snapshot",
+    "its_folder": "gone"
+   }
+  },
+  {
+   "machine": "live",
+   "way": [
+    "backup.sh",
+    "&& "
+   ],
+   "predicted": true,
+   "number": 2,
+   "solved": true,
+   "state": {
+    "days": "16 17",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "in a good snapshot",
+    "its_folder": "gone"
+   }
+  },
+  {
+   "machine": "dead",
+   "way": [
+    "remove-all"
+   ],
+   "predicted": true,
+   "number": 0,
+   "solved": true,
+   "state": {
+    "days": "15 16",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "not in the repository",
+    "its_folder": "there"
+   }
+  },
+  {
+   "machine": "dead",
+   "way": [
+    "remove-all"
+   ],
+   "predicted": true,
+   "number": 1,
+   "solved": true,
+   "state": {
+    "days": "15 16",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "not in the repository",
+    "its_folder": "there"
+   }
+  },
+  {
+   "machine": "dead",
+   "way": [
+    "remove-all"
+   ],
+   "predicted": true,
+   "number": 2,
+   "solved": true,
+   "state": {
+    "days": "15 16",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "not in the repository",
+    "its_folder": "there"
+   }
+  },
+  {
+   "machine": "dead",
+   "way": [
+    " unlock;"
+   ],
+   "predicted": true,
+   "number": 0,
+   "solved": true,
+   "state": {
+    "days": "15 16",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "not in the repository",
+    "its_folder": "there"
+   }
+  },
+  {
+   "machine": "dead",
+   "way": [
+    " unlock;"
+   ],
+   "predicted": true,
+   "number": 1,
+   "solved": true,
+   "state": {
+    "days": "15 16",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "not in the repository",
+    "its_folder": "there"
+   }
+  },
+  {
+   "machine": "dead",
+   "way": [
+    " unlock;"
+   ],
+   "predicted": true,
+   "number": 2,
+   "solved": true,
+   "state": {
+    "days": "15 16",
+    "check": "good",
+    "locks": 0,
+    "backup": "not running",
+    "fourth_day": "not in the repository",
+    "its_folder": "there"
+   }
+  }
+ ]
+}

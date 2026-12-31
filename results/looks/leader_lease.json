@@ -1,0 +1,27 @@
+{
+ "incident": "leader_lease",
+ "live": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\noslo      running  41   1s  I am on standby\npostgres  running  7    2s  -\nturin     running  46   1s  I hold the role, 11 item(s) in hand\n"
+  },
+  {
+   "command": "role status",
+   "code": 0,
+   "output": "the database says the holder is turin\noslo says: I am on standby, I hold nothing\nturin says: I hold the role, 11 item(s) in hand\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\noslo      running  29   0s  I am on standby\npostgres  running  7    1s  -\nturin     running  35   0s  I am on standby\n"
+  },
+  {
+   "command": "role status",
+   "code": 0,
+   "output": "the database says the holder is turin\noslo says: I am on standby, I hold nothing\nturin says: I am on standby, I hold nothing\n"
+  }
+ ]
+}

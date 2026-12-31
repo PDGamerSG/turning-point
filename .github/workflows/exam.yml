@@ -9,6 +9,8 @@ on:
       seeds: { description: "first:last+1, never used in practice", default: "10000:10024" }
       shards: { description: JSON list of shard numbers, default: "[0,1,2,3,4,5]" }
       minutes: { description: start no new problem after this long, default: "300" }
+permissions:
+  contents: read
 jobs:
   sit:
     name: ${{ matrix.arm }}, shard ${{ matrix.shard }}
@@ -21,27 +23,33 @@ jobs:
     timeout-minutes: 350
     env:
       GH_TOKEN: ${{ github.token }}
+      # What somebody typed reaches the scripts as values, never as a part of their text.
+      ARM: ${{ matrix.arm }}
+      RELEASE: ${{ inputs.release }}
+      SEEDS: ${{ inputs.seeds }}
+      SHARD: ${{ matrix.shard }}
+      SHARDS: ${{ inputs.shards }}
+      MINUTES: ${{ inputs.minutes }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/room
         with: { model-url: "${{ inputs.model-url }}" }
       # An arm is a student, and how it is told the lesson: base, files, base-told, base-told-steps, files-told.
       - name: Who sits
-        env: { ARM: "${{ matrix.arm }}" }
         run: |
           echo "STUDENT=${ARM%%-*}" >> "$GITHUB_ENV"
           case $ARM in *-told*) t=${ARM#*-told}; echo "TELL=--tell=${t#-}" >> "$GITHUB_ENV" ;; esac
       - name: Get the adapter
         if: env.STUDENT != 'base'
-        run: |
-          gh release download "${{ inputs.release }}" -p "$STUDENT.gguf" -O models/adapter.gguf
-          echo "ADAPTER=--adapter=models/adapter.gguf" >> "$GITHUB_ENV"
+        run: gh release download "$RELEASE" -p "$STUDENT.gguf" -O models/adapter.gguf
       - name: Sit the exam
-        run: >
-          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }} $ADAPTER $TELL
-          --families export_job unsent_buffer held_lock wrong_config poison_job leader_lease sign_off
-          --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
-          --minutes ${{ inputs.minutes }} --out runs/exam
+        run: |
+          options=()
+          if [ "$STUDENT" != base ]; then options+=(--adapter models/adapter.gguf); fi
+          if [ -n "${TELL:-}" ]; then options+=("$TELL"); fi
+          uv run python -m turning_point.exam --model models/student.gguf --arm "$ARM" "${options[@]}" \
+            --families export_job unsent_buffer held_lock wrong_config poison_job leader_lease sign_off \
+            --seeds "$SEEDS" --shard "$SHARD/$(jq length <<< "$SHARDS")" --minutes "$MINUTES" --out runs/exam
       - uses: actions/upload-artifact@v4
         if: always()
         with:
