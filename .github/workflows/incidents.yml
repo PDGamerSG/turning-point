@@ -55,7 +55,7 @@ jobs:
           uv run python -m turning_point.check "$FILE" --strict --table "runs/incidents/$name.json" > "runs/incidents/$name.txt" || code=$?
           cat "runs/incidents/$name.txt"
           test -s "runs/incidents/$name.json"
-          uv run python -m turning_point.play --table "runs/incidents/$name.json"
+          uv run python -m turning_point.play --table "runs/incidents/$name.json" || code=2
           { echo "### $FILE"; echo '```'; cat "runs/incidents/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           if [ "$code" -gt 1 ]; then echo "::error::$FILE has no conclusive answer (exit code $code)"; exit "$code"; fi
       - uses: actions/upload-artifact@v4

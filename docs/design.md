@@ -14,7 +14,7 @@ We answer it in three stages:
 
 1. **Labels.** The same instant, the same rival commands, the same grader, in both kinds of copy and on machines that were never copied. Done, see [results](../results/README.md).
 2. **Tables.** Not two commands but all of them, from every state they can lead to. This is the core of the project.
-3. **The lesson.** Teach the same small model from each kind of copy, and give every version the same exam. The exam is fixed in [exam-plan.md](exam-plan.md). The trained students have not sat it yet.
+3. **The lesson.** Teach the same small model from each kind of copy, and give every version the same exam. The exam was fixed in [exam-plan.md](exam-plan.md). Done on 31 December 2026, see [the scores](evidence.md#the-exam).
 
 ## The solver
 
@@ -23,7 +23,7 @@ We answer it in three stages:
 1. **Arm.** Start one machine, wait until its services answer, cause the fault, check that it is there. This is position 0.
 2. **Expand.** From each new position, run every command in a whole copy of its own. Also open one files-only copy: the power cut.
 3. **Settle and read.** Wait until nothing goes on by itself, then read everything that can still matter.
-4. **Merge.** Equal states are one position. The first machine to reach it is flushed, paused and saved as a point. Later ones are only recorded as another way in.
+4. **Merge.** Equal states are one position. The first machine to reach it is flushed, read again, paused and saved as a point. If the second reading differs from the first, we begin again, so the saved machine is the one that was described. Later ones are only recorded as another way in.
 5. **Grade** each new position in a copy that is thrown away.
 6. **Repeat** with the new positions, until there are none.
 7. **Work backwards.** A position is won in 0 if it passes as it is, and won in N+1 if some command leads to one won in N.
@@ -35,7 +35,7 @@ What a position can be:
 |---|---|
 | won in N | N is the fewest commands of the list to a machine that passes |
 | proven lost | No sequence of the listed commands wins, and nothing on the way was left open |
-| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. A position that cannot be shown to win and can lead to an open one is open too |
+| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. In the last two cases the whole table counts as not complete. A position that cannot be shown to win and can lead to an open one is open too |
 
 Some positions are lost because of a fact that no command can undo, for example a partner who has received a file twice and never gives anything back. These facts are written down per family in `problems/state.py`. We do not expand such positions, and the reason is kept with them.
 
@@ -45,11 +45,11 @@ Some positions are lost because of a fact that no command can undo, for example 
 
 The state is plain JSON, read by one command inside the machine (`rooms/ops/opsroom/snapshot.py`): which services run, what each holds in memory, the database rows the future depends on, and what the partner has received. Its SHA-256 is the position's fingerprint. Left out is only what no command, restart or grade depends on: process numbers, times, log text, and columns that are only ever shown.
 
-The reader waits until two reads in a row agree and no service is busy. A machine that never settles is an error, not a position.
+The reader waits until two reads in a row agree and no service is busy. A machine that never settles is an error, not a position. Between the last look and the pause there is one call to Virtax. What a machine does by itself in that moment we would not see.
 
 ### The audits
 
-If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, make every move there, the power cut included, and compare where each one leads.
+If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, and compare three things: the state on arrival, the grade, and where every move leads, the power cut included. A command that seems to do nothing at the start is given three times in one copy, and that copy is graded too. The published tables were audited before the grade was compared.
 
 The rules for "beyond repair" are ours too. So we also run every command from every such position, and grade the position itself. Each result must still be beyond repair by the same rule. This tests the rule one command deep, from every such position we found. That longer sequences cannot repair it either rests on the reason itself: the partner never gives back what it has received.
 
@@ -63,16 +63,17 @@ A files-only copy uses the same frozen disk as the whole copies, with the same s
 |---|---|
 | as good as the best | all commands it calls best are among the best |
 | detour | the win stays possible, but takes more commands than it had to |
-| loses | all of them throw the win away |
-| part right | some do |
+| loses | all of them are proven to throw the win away |
+| loses in part | some are proven to |
+| not known | none is proven to, but one leads to an open position or could not be tried |
 | too early | the copy looks solved, the real machine is not |
 | silent | the copy shows no way to win, although there is one |
 
-We count only positions that can be reached without a power cut and where a win still needs a command. "Too early" is mostly harmless: a reboot starts services that somebody had stopped. We report it apart from "loses".
+We count only positions that can be reached without a power cut and where a win still needs a command. "Too early" is mostly harmless: a reboot starts services that somebody had stopped. We report it apart from "loses", and "not known" too.
 
 ## Reading and replaying a table
 
-`turning_point/play.py` prints a table as text and opens any position again. It does not trust the file: the verdicts are worked out again from the saved moves and grades. `--at N` arms a fresh machine and gives it the shortest known commands, with a power cut only for positions that need one. After every step the state's fingerprint must be the expected one. `--then` runs a command in a whole copy, looks its new state up in the table and grades that copy anew. A table made by `check.py` can be read, but not opened again.
+`turning_point/play.py` prints a table as text and opens any position again. It does not trust the file: the verdicts are worked out again from the saved moves and grades. It ends with exit code 1 if the table's audit had found a difference. `--at N` arms a fresh machine and gives it the shortest known commands, with a power cut only for positions that need one. After every step the state's fingerprint must be the expected one. `--then` runs a command in a whole copy, looks its new state up in the table and grades that copy anew. A table made by `check.py` can be read, but not opened again.
 
 So a table made from hundreds of short-lived copies can be checked on a machine that lived through the whole path.
 

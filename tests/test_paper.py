@@ -3,10 +3,20 @@
 import copy
 import json
 from collections import deque
+from pathlib import Path
 
 import pytest
 
-from turning_point.paper import DEPTH, canonical, differences, distances, main, paper, way_out
+from turning_point.paper import (
+    DEPTH,
+    canonical,
+    differences,
+    distances,
+    main,
+    paper,
+    undecided,
+    way_out,
+)
 from turning_point.problems import (
     FAMILIES,
     beyond_repair,
@@ -135,3 +145,16 @@ def test_the_exit_code_tells_whether_all_is_well(tmp_path, capsys):
     assert main([str(tmp_path)]) == 1
     assert "poison_job-0" in capsys.readouterr().out
     assert main([]) == 1
+
+
+def test_the_positions_we_left_open_can_all_be_won_on_paper():
+    """What docs/evidence.md says of the four. It is paper: no machine has run these commands."""
+    folder = Path(__file__).parent.parent / "results" / "tables"
+    found = {
+        name: list(undecided(json.loads((folder / f"{name}.json").read_text())))
+        for name in ("held_lock-0", "held_lock-1")
+    }
+    assert [len(one.split("; ")[1:]) for some in found.values() for one in some] == [3, 4, 3, 4]
+    assert all("on paper this wins" in one for some in found.values() for one in some)
+    way = "svc restart goods-in; db end offers; imports run 5336"
+    assert found["held_lock-1"][0] == f"position 18: left open; on paper this wins: {way}"

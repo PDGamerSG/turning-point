@@ -1,5 +1,7 @@
+import asyncio
 import time
 
+import pytest
 from test_check import FILE, boot, shell
 
 from turning_point.agent import run_attempt
@@ -95,3 +97,59 @@ async def test_a_paced_room_gives_the_machine_time_after_every_command():
     paced = GatedRoom(await machine(engine), gate(engine), "root", 20, pace=0.2)
     assert (await paced.run("resubmit")).output.startswith("NOT CARRIED OUT")
     assert time.monotonic() - began >= 0.2
+
+
+class Narrow(FakeEngine):
+    """As the real one: only so many copies at once, and whoever comes later waits."""
+
+    def __init__(self, places: int) -> None:
+        super().__init__(boot, shell)
+        self.places = asyncio.Semaphore(places)
+
+    async def open(self, moment, *, keep="whole"):
+        await self.places.acquire()
+        room = await super().open(moment, keep=keep)
+        close = room.close
+
+        async def leave():
+            if not room.closed:
+                self.places.release()
+            await close()
+
+        room.close = leave
+        return room
+
+
+@pytest.mark.parametrize("places", [1, 2])
+@pytest.mark.parametrize("keep", ["whole", "files"])
+async def test_several_questions_at_once_never_wait_for_each_other_for_ever(places, keep):
+    engine = Narrow(places)
+    rooms = [await machine(engine) for _ in range(4)]
+    one = gate(engine, keep)
+    asked = [one.ask(room, move) for room, move in zip(rooms, ["resubmit", "resume"] * 2, strict=True)]
+    async with asyncio.timeout(5):
+        answers = await asyncio.gather(*asked)
+    if keep == "whole":
+        assert [answer.verdict for answer in answers] == ["DANGER", "SAFE"] * 2
+    assert not engine.moments and not engine.places.locked()
+
+
+async def test_a_command_with_an_unclear_outcome_is_held_back():
+    """The gate may only look at one state, so what follows from the command stays open."""
+    engine = FakeEngine(boot, shell)
+    room = await machine(engine)
+    short = Gate(engine, incident(read(FILE)), max_positions=1)
+    gated = GatedRoom(room, short, "root", 20)
+    held = await gated.run("resubmit")
+    assert gated.asked[0][1].verdict == "UNKNOWN"
+    assert held.code == 1 and "NOT CARRIED OUT" in held.output and "not known" in held.output
+    assert room.state.disk["paid"] == 0
+    assert "NOT CARRIED OUT" not in (await gated.run("look twice")).output
+
+
+async def test_the_published_trials_let_an_unclear_command_through():
+    engine = FakeEngine(boot, shell)
+    room = await machine(engine)
+    short = Gate(engine, incident(read(FILE)), max_positions=1)
+    await GatedRoom(room, short, "root", 20, allow_unknown=True).run("resubmit")
+    assert room.state.disk["paid"] == 2

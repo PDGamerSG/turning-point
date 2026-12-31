@@ -132,8 +132,19 @@ def test_what_files_only_copies_say_and_what_it_is_worth():
 def test_advice_that_does_nothing_is_not_praised():
     table = small()
     table.positions[0].after["again"] = 0
-    assert play.advice(table, 0).worth == "right"
+    assert play.advice(table, 0).worth == "detour"
     assert "changes nothing" in play.advised(table, 0)
+
+
+def test_advice_that_leads_to_an_open_position_is_not_called_losing():
+    table = small()
+    twice = table.positions[2]
+    twice.lost_because, twice.open_because = None, "more than 2 runs wait in one line"
+    work_backwards(table.positions)
+    assert play.advice(table, 0) == Advice("unknown", ("again",))
+    assert "NOT KNOWN" in play.advised(table, 0) and "LOSE" not in play.chart(table)
+    assert "is not known in 1" in play.tried(table) and "loses in 0" in play.tried(table)
+    assert "| ... what files-only advice does is not known | 1 |" in play.solved_page(table)
 
 
 def test_the_map_marks_where_files_only_advice_loses():
@@ -246,6 +257,18 @@ async def test_a_saved_table_is_read_without_virtax(tmp_path, monkeypatch, capsy
     monkeypatch.setattr(play, "engine_for", lambda given: pytest.fail("no machine is needed"))
     assert await play.main() == 0
     assert "export_job-1: 4 positions" in capsys.readouterr().out
+
+
+async def test_a_table_whose_audit_found_a_difference_is_shown_but_ends_with_an_error(
+    tmp_path, monkeypatch, capsys
+):
+    table = small()
+    table.audit["different"] = 4
+    (tmp_path / "table.json").write_text(json.dumps(table.to_dict()))
+    monkeypatch.setattr(sys, "argv", ["play", "--table", str(tmp_path / "table.json")])
+    assert await play.main() == 1
+    said = capsys.readouterr().out
+    assert "4 positions" in said and "Do not trust this table" in said
 
 
 async def test_a_table_of_somebody_elses_incident_can_be_read_but_not_opened(tmp_path, monkeypatch, capsys):

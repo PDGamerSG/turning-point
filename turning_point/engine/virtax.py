@@ -271,10 +271,13 @@ class VirtaxEngine:
         room = await self._new(boot, point.id if keep == "whole" else None, shape, point.disks)
         if keep == "whole" and (name := self.names.get(moment.id)):
             # A machine that starts from the disk alone names itself at boot, as the original did.
-            done = await room.run(f"hostname {shlex.quote(name)}", user="root")
-            if done.code != 0:
+            try:
+                done = await room.run(f"hostname {shlex.quote(name)}", user="root")
+                if done.code != 0:
+                    raise EngineError(f"the copy could not be called {name!r}: {done}")
+            except BaseException:
                 await room.close()
-                raise EngineError(f"the copy could not be called {name!r}: {done}")
+                raise
         return room
 
     async def capture(self, machine: str, label: str) -> tuple[Any, dict[str, float]]:

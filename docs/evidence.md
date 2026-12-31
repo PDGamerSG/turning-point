@@ -110,7 +110,7 @@ uv run python -m turning_point.play --table results/tables/export_job-1.json
 
 ## The incidents of our own
 
-**Whole copies against files-only copies, without any AI.** Six kinds of problem, ten seeds each. Both rival commands were scored in whole copies and in files-only copies of the same instant, and on machines that were never copied. [Public run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045), [details and raw data](../results/README.md).
+**Whole copies against files-only copies, without any AI.** Six kinds of problem, ten seeds each. Both rival commands were scored in whole copies and in files-only copies of the same instant, and on machines that were never copied. So every problem counts twice, once for each way: did it solve the problem there, yes or no? [Public run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045), [details and raw data](../results/README.md).
 
 | Work in question | Whole copies agree with the machine that was never copied | Files-only copies agree |
 |---|---|---|
@@ -135,6 +135,10 @@ We wrote these problems, and chose five of the six kinds because memory matters 
 
 The first official run left merges through a power cut out of its audit. A reviewer noticed. With the audit repaired, six kinds were solved again, and every table came out the same.
 
+These audits compared where every command leads. They did not grade the copy that had come in the other way. So a repair that the state does not show could have passed unnoticed. Another reviewer showed that on 31 December. The audit now compares the state on arrival and the grade too, but these tables are from before, and we have not solved them again. What speaks for them is the check on paper in the last row: it agrees with every grade.
+
+Until 31 December a check that ran out of time or could not be run counted as "not solved" in the incidents in public software. That was wrong: it says nothing about the machine. Now such a state stays open. Their published tables do not record which exit code a check gave, so we cannot rule out that it happened there.
+
 What does the best command according to a copy of the disk alone do on the real machine? At the start of each incident:
 
 | Kind | Work still alive | Work already dead |
@@ -145,7 +149,17 @@ What does the best command according to a copy of the disk alone do on the real 
 | `poison_job` (the waiting jobs are only in memory) | has no advice (2 of 2) | |
 | `wrong_config` (control: the fault is in a file) | right (2 of 2) | |
 
-So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over all 414 positions of the 25 published incidents, every loss had such work. That gives [a rule for operators: when is a copy of the disk enough?](when-is-a-disk-copy-enough.md) Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. These are the kinds we wrote ourselves; the software of others is in the first section. `uv run python scripts/published_numbers.py` prints these numbers from the committed files. It counts 486 of the 521 positions: the other 35 can only be reached through a power cut.
+So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over all 414 positions of the 25 published incidents, every loss had such work, and so had the 4 positions of which we do not know. That gives [a rule for operators: when is a copy of the disk enough?](when-is-a-disk-copy-enough.md) Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 2 it lost the incident, in 4 part of its advice did, and in 4 it had none. In 4 we do not know, because it leads to a state that we left open. These are the kinds we wrote ourselves; the software of others is in the first section. `uv run python scripts/published_numbers.py` prints these numbers from the committed files. It counts 486 of the 521 positions: the other 35 can only be reached through a power cut.
+
+### Correction of 31 December 2026
+
+**What was wrong.** Until this day our pages said that the advice of a copy of the disk loses in 16 of the 414 positions, in whole or in part. The files prove 12. In the other 4 the advice is to run an import once more, although two are already waiting. That leads to a state with three imports in one line, and there we had stopped on purpose. So we do not know what the advice does. The 4 are positions 15 and 28 of `held_lock-0`, and 2 and 10 of `held_lock-1`.
+
+**How it was found.** A reviewer read our maps. They called the advice losing, and the state it leads to open.
+
+**What changed.** Our count took all advice without a known win for a loss. Now a loss counts only if it is proven, and one function decides that for every page: `Table.worth` in [`solve.py`](../turning_point/solve.py). No table changed, and no verdict on a state. The incidents in software that is not ours are not touched by it.
+
+**What we expect of the 4.** Worked out on paper, not run on a machine: all 4 states can still be won, two in 3 commands and two in 4. For state 18 of `held_lock-1` that is `svc restart goods-in`, `db end offers`, `imports run 5336`. If that holds on real machines, the advice loses nothing there and only takes longer. `uv run python -m turning_point.paper results/tables` prints all four ways.
 
 **Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](../results/rules.jsonl)). The best fixed list of commands for each kind, the same whether the work is alive or dead, would pass 132 on paper. "Continue, and do it again only if the machine refuses" passes 144 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52856553927)) without ever asking for the state. So a student below that has not shown that it looks. We wrote this down before opening any student's score.
 

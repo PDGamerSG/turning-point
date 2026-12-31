@@ -2,10 +2,11 @@
 
     python -m turning_point.gate incident.toml --machine ID "COMMAND"
 
-It answers in JSON; exit code 1 means DANGER. For somebody, or some agent, who is about to run a command on a
-live machine. The machine is captured, and nothing is run in it. The command runs in a copy with its memory.
-Then the state it leads to is solved with the commands of the runbook. So the answer is not what the command
-did, but whether the incident can still be solved after it. What was solved once is not solved again.
+It answers in JSON. Exit code 1 means DANGER, and 2 that there is no clear answer: do not run it then either.
+For somebody, or some agent, who is about to run a command on a live machine. The machine is captured, and
+nothing is run in it. The command runs in a copy with its memory. Then the state it leads to is solved with
+the commands of the runbook. So the answer is not what the command did, but whether the incident can still be
+solved after it. What was solved once is not solved again.
 
 With `keep="files"` the same gate rehearses in copies of the disk alone. That is for comparison only.
 """
@@ -79,34 +80,35 @@ class Gate:
             await self.engine.drop(moment)
 
     async def about(self, moment: Moment, command: str) -> Answer:
-        copy = await self._open(moment, self.keep)
+        """The copy is closed before anything is solved. Solving needs places of its own for its copies, and
+        whoever waits for one while holding another can wait for ever."""
+        copy, later = await self._open(moment, self.keep), None
         try:
             before = await self.broken.state(copy)
             done = await copy.run(command, user=self.broken.user, timeout=self.broken.move_seconds)
             after = await self.broken.state(copy)
+            if after != before and fingerprint(after) not in self.known:
+                await copy.flush()
+                await copy.hold()
+                later = await copy.save(f"{self.broken.name}-after")
+        finally:
+            await copy.close()
+        try:
             here = await self._position(before, moment, self.keep)
             if after == before:
                 answer = Answer("NO EFFECT", "it changes nothing that matters", bool(here.passes))
             else:
-                await copy.flush()
-                await copy.hold()
-                there = await self._after(copy, after)
-                answer = judged(here, there)
+                answer = judged(here, await self._position(after, later, "whole"))
             return replace(answer, code=done.code, output=done.output)
         finally:
-            await copy.close()
+            if later:
+                await self.engine.drop(later)
 
-    async def _after(self, copy: Room, state: dict) -> Position:
-        if known := self.known.get(fingerprint(state)):
-            return known
-        moment = await copy.save(f"{self.broken.name}-after")
-        try:
-            return await self._position(state, moment, "whole")
-        finally:
-            await self.engine.drop(moment)
+    async def _position(self, state: dict, moment: Moment | None, keep: Keep) -> Position:
+        """What is known of this state. If nothing is, all that the runbook leads to from it is solved.
 
-    async def _position(self, state: dict, moment: Moment, keep: Keep) -> Position:
-        """What is known of this state. If nothing is, all that the runbook leads to from it is solved."""
+        Nobody may hold a room while calling this. `moment` is only needed for a state that is not known.
+        """
         key = fingerprint(state)
         async with self.solving:
             if key not in self.known:
@@ -148,7 +150,7 @@ LATER = "That holds now. Another command may have to come first; ask for this on
 
 
 class GatedRoom:
-    """A room in which every command is rehearsed first. What the gate calls a DANGER is not carried out."""
+    """A room in which every command is rehearsed first. Only what is known to do no harm is carried out."""
 
     def __init__(
         self,
@@ -161,12 +163,15 @@ class GatedRoom:
         hint: str = "",
         pace: float = 0,
         quiet: bool = False,
+        allow_unknown: bool = False,
     ) -> None:
         """`note` is shown before every output if there is no gate. `hint` is added to every refusal.
         With `quiet` only a refusal says that there is a gate. After every command the machine has `pace`
-        seconds of its own before the next one."""
+        seconds of its own before the next one. With `allow_unknown` a command is also carried out if the
+        gate found no clear answer, as in the published trials."""
         self.room, self.gate, self.user, self.seconds = room, gate, user, seconds
         self.note, self.hint, self.quiet, self.pace = note, hint, quiet, pace
+        self.allow_unknown = allow_unknown
         self.id = room.id
         self.asked: list[tuple[str, Answer | None]] = []
 
@@ -180,6 +185,9 @@ class GatedRoom:
         self.asked.append((command, answer))
         if answer and answer.verdict == "DANGER":
             why = f"NOT CARRIED OUT. It was rehearsed on a copy of this machine first: {answer.why}."
+            return Result(1, f"{why} {self.hint}".strip())
+        if answer and answer.verdict == "UNKNOWN" and not self.allow_unknown:
+            why = f"NOT CARRIED OUT. What follows from it is not known: {answer.why}."
             return Result(1, f"{why} {self.hint}".strip())
         done = await self.room.run(command, user=self.user, timeout=self.seconds)
         if self.note and not answer:

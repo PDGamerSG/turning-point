@@ -48,6 +48,8 @@ class Machine:
             state |= {"pid": self.number} if self.how == "shows a process number" else {}
             return Result(0, "no json" if self.how == "no json" else json.dumps(state))
         elif command == "solved":
+            if self.how == "no such check":
+                return Result(127, "sh: solved: not found")
             solved = self.paid == 1 or self.how == "always passes"
             return Result(0 if solved and self.how != "never passes" else 1, "")
         return Result(0, "")
@@ -92,6 +94,7 @@ async def test_a_sound_description_has_no_mistake():
         ("always passes", "`passes` succeeds on the broken machine"),
         ("no such command", "go on: the command was not found: sh: resume: not found"),
         ("no json", "did not print JSON"),
+        ("no such check", "`passes` gave no answer: it, or something in it, was not found (127)"),
         ("never ends", "resubmit: every repeat gives a new state"),
     ],
 )

@@ -121,6 +121,7 @@ async def attempt(
             hint=hint,
             quiet="quiet" in arm,
             pace=PACE if paced else 0,
+            allow_unknown=True,  # the gate did so in the counted runs; no command there was UNKNOWN
         )
         advice = ADVICE if arm == "none-advice" else ""
         seed = draw_seed(broken.name, number, "gate")  # the same in every arm
