@@ -16,12 +16,12 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)); the [first three commands](docs/first-three-commands.md) show it in three. So look first. The tool shows what a command causes.
+**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)); the [first three commands](docs/first-three-commands.md) show it in three. So look first.
 
 ## Try it
 
 - **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html), and give both copies the same command. [More for judges](JUDGES.md). [Website](https://turning-point.pallabdas.me).
-- **Your own runbook:** [a guide](docs/your-own-incident.md). The first check needs only Docker.
+- **Your own runbook:** [a guide](docs/your-own-incident.md). Start with Docker alone.
 - **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. [All ways to run it](docs/running-it.md).
 
 ## What we found
