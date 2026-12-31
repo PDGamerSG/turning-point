@@ -10,6 +10,12 @@
 2. Press **Do what the disk copy recommends**. The same command goes to both copies of one instant of a stock PostgreSQL. The copy of the disk is solved. On the machine that kept its memory, a forgotten `delete` runs, and 0 of 436 orders are left.
 3. Choose **PostgreSQL: a forgotten delete, already gone** and press it again. Now both are solved. Whether the advice is right depends on what was in memory. **etcd: out of space** is the opposite case: there a copy of the disk was enough in all 13 states of that one incident.
 
+## If you build Virtax, read these first
+
+1. **Three machines captured at one instant**, with the TCP connections between them open in every copy: [`group.py`](turning_point/engine/group.py). [The proof](scripts/prove_group.py) gives every message a random token, because TCP would hide a wrong capture. 0 faults in 120 busy connections; [the control](results/failover/careless.txt), captured without the pause, has 147.
+2. **Whose memory decides.** One instant of a PostgreSQL failover, opened with every mixture of memory and disk. Orders are lost only if two of the three machines keep their memory, because the danger is the connection between them. [All eight were predicted](incidents/failover/README.md). In a [second incident](incidents/celery/README.md), with Celery, one of two workers' memories is enough, but only together with the broker's.
+3. **A patch to Virtax 0.1.28**, off by default: [a copy keeps the clock of its point](virtax-patch/README.md). Our own audit refused a result, and the reason was the clock: it jumps by the age of the point, and PostgreSQL then ends a replication connection that was never silent. With the patch, copies of a 90 and a 180 second old point keep it. And a live backup in a 24 minute old copy finishes, where the default clock makes it give up ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52969519004)).
+
 ## Ten minutes
 
 ```sh
@@ -22,9 +28,9 @@ uv run pytest -q                                          # no Virtax needed
 
 The tests should end with no failure. Many are skipped, more than 150: they need Docker and the images of the incidents. Three more need Virtax's client or the training packages.
 
-These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, allow workflows, choose **try**, press **Run workflow** (about five minutes). It solves a payout incident of our own, not the PostgreSQL one: once with the work alive and once with it dead. It then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves the 11 incidents in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto. It leaves out restic, which has no clean answer on Virtax yet (Graphile Worker needs about 35 minutes, the others about five).
+These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, allow workflows, choose **try**, press **Run workflow** (about five minutes). It solves a payout incident of our own, not the PostgreSQL one: once with the work alive and once with it dead. It then runs the advice of the disk copy and that of the table on fresh machines. **group** repeats points 1 and 2 above in a few minutes. **incidents** solves the incidents in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto. It leaves out restic, which has no clean answer on Virtax yet (Graphile Worker needs about 35 minutes, the others about five).
 
-Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
+Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`engine/group.py`](turning_point/engine/group.py) for several machines, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
 
 ## What holds, and where to check it
 
@@ -52,5 +58,5 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 
 - We or our test users, AI agents, arranged all incidents. The software in 11 of them is stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
 - "Lost" holds for the listed commands and for what we record of a machine. The audits are samples.
-- Files-only advice never lost where no unfinished work was in memory, over 414 positions of our published incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). At the start it is right in all 8 incidents whose work is already dead, and when the fault is in a file. After some commands new work can be in memory there too, and then it can lose: in 4 later positions of `sign_off` and Graphile Worker. In 4 positions of `held_lock` we do not know, because we left the next state open. Until 31 December we had counted these 4 as losses ([correction](docs/evidence.md#correction-of-31-december-2026)).
+- Files-only advice never lost where no unfinished work was in memory, over 414 positions of our published incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). At the start it is right in all 8 incidents whose work is already dead, and when the fault is in a file. After some commands new work can be in memory there too, and then it can lose: in 4 later positions of `sign_off` and Graphile Worker. Until 31 December we had counted 4 more, in `held_lock`. There we had left the next state open, and it can still be won ([correction](docs/evidence.md#correction-of-31-december-2026)).
 - **The gain in training did not carry over to new kinds of problem.** In the three kinds that no student had practised it is 57 against 54 of 72, no clear difference. The students' lessons differ most in `held_lock`; without it the result is 129 against 102 of 144. A rule that never looks and only reacts to a refusal passes 144 of 168; 152 is not clearly better (13 to 5, p = 0.10). Trained again from another start, the gap repeats, 144 against 91, but that student only equals the rule ([the repeat](docs/follow-up.md#3-does-the-result-repeat)).

@@ -3,7 +3,7 @@ name: never-copied
 on:
   workflow_dispatch:
   pull_request:
-    paths: [scripts/prove_never_copied.py, .github/workflows/never-copied.yml]
+    paths: [scripts/prove_never_copied.py, scripts/prove_open.py, .github/workflows/never-copied.yml]
 permissions:
   contents: read
 jobs:
@@ -24,4 +24,16 @@ jobs:
       - run: ./scripts/room-image.sh "incidents/$(dirname "$INCIDENT")"
       - run: ./scripts/install-virtax.sh
       - run: uv run python scripts/prove_never_copied.py "incidents/$INCIDENT.toml" --times 5 | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+  open:
+    # Positions that the solver left open on purpose. On paper they can be won. Can they on a machine?
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh
+      - run: ./scripts/install-virtax.sh
+      - run: uv run python scripts/prove_open.py results/tables/held_lock-*.json --times 3 | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash

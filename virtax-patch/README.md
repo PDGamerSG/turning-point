@@ -13,7 +13,8 @@ point. It is off by default. The [predictions](PREDICTION.md) came first.
 A primary and a standby that follows it, stock PostgreSQL 17 with its default
 limit: a replication connection that was silent for 60 seconds is ended. Both
 were captured at one instant. That instant was opened six times on a Virtax
-0.1.28 with this patch.
+0.1.28 with this patch. [A free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52975458392)
+repeated it with the same six ends.
 
 | Age of the point | Clock of the copy | Clock jumped by | Replication |
 |---|---|---|---|
@@ -32,6 +33,27 @@ from [`prove_clock_group.py`](../scripts/prove_clock_group.py).
 ordinary = await engine.open(point)
 kept = await engine.open(point, keep_clock=True)
 ```
+
+## A live backup
+
+One point of a running restic backup, opened at three ages on
+[a free GitHub runner](https://github.com/PDGamerSG/turning-point/actions/runs/52969519004).
+All nine clock readings and both ends were as predicted.
+[Output](../results/clock/restic.txt).
+
+| Copy | Clock jumped by | The backup |
+|---|---|---|
+| 60 seconds old, default | 60.13 s | still running when we closed the copy |
+| 60 seconds old, kept | 0.02 s | the same |
+| the same kept copy after a pause of 10 seconds | 0.04 s | the same |
+| a copy of that copy | 0.02 s | the same |
+| 24 minutes old, default | 1,440.16 s | **gave up**: `failed to refresh lock in time` |
+| 24 minutes old, kept | 0.02 s | **saved the day** |
+
+## Tests
+
+With the patch, 1,551 of Virtax's own worker and VMM tests pass, and 191 are
+ignored as in Virtax itself. We ran them in Docker on Arm, where no test needs KVM.
 
 ## How it works
 

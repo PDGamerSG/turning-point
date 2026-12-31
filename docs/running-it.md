@@ -59,7 +59,7 @@ uv run python -m turning_point.check incident.toml --machine ID    # a running m
 
 For each command it prints `SAFE`, `WIN KEPT`, `NO EFFECT`, `DANGER` (a win was possible before it and is not after it) or `UNKNOWN`, with the reason, and then the shortest way out. The answer is as good as your `state` command: if that leaves something out, different machines count as one. The audits can show this, but only on samples.
 
-What it does to your machine: it captures a point, which holds the machine still for a moment. It never pauses, stops, changes or removes it, and it runs no command in it. The one exception is `--compare`, which you have to ask for: it runs your `state` command there once, and refuses to answer if a first copy says something else.
+What it does to your machine: it captures a point, which holds the machine still for a moment. It never pauses, stops, changes or removes it, and it runs no command in it. The one exception is `--compare`, which you have to ask for: it runs your `state` command there, at least twice, until two looks agree, and refuses to answer if a first copy says something else.
 
 Every copy of your machine gets its network devices on a private network of its own, with no way out. A command that pays or mails somebody reaches nobody. For the same reason a command that needs an outside service fails in the copies.
 

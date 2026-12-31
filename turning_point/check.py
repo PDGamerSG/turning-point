@@ -347,8 +347,8 @@ async def main() -> int:
     ask.add_argument(
         "--compare",
         action="store_true",
-        help="with --machine: also run the state command in your machine, once, and refuse to answer if its "
-        "first copy says something else",
+        help="with --machine: also run the state command in your machine, until two looks agree, "
+        "and refuse to answer if its first copy says something else",
     )
     ask.add_argument(
         "--docker",
