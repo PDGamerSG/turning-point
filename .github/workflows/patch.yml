@@ -71,6 +71,9 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends "linux-headers-$(uname -r)" libelf-dev zstd
+      # One of the tests runs a copy of `id` under another name. The one of Ubuntu 26.04 refuses that, also for a
+      # Virtax without our patches. This runner is thrown away.
+      - run: sudo ln -sf gnuid /usr/bin/id
       - run: ./virtax-patch/build.sh test ${{ matrix.package }}
 
   proof:
