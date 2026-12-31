@@ -19,7 +19,7 @@ npm run build    # into site/dist, works under any path
 
 - **Yellow means memory:** what exists only there, and in the exam the student whose lessons kept it. Nothing else is yellow, and the copy of the disk has none.
 - **One slab is one order.** 436 of them stand on each platter, 40 dark ones belong to the batch. They hold the lock, so they stand in the way of the waiting delete. Committing lowers them, and the way is free.
-- **In the map the line is the turning point.** Above it the incident can still be solved with the listed commands, below it no longer. States that can only be reached through a power cut are left out.
+- **In the map the line is the turning point.** Above it the incident can still be solved with the listed commands, below it no longer. States that were left open, neither solved nor proven lost, stand on the line itself. States that can only be reached through a power cut are left out.
 - Everything can be used with a keyboard. With reduced motion switched on, the page shows results without moving. Without WebGL the words and verdicts stay.
 
 Built with [three.js](https://threejs.org), [GSAP](https://gsap.com), [Lenis](https://github.com/darkroomengineering/lenis), [NumberFlow](https://number-flow.barvian.me) and [Vite](https://vite.dev). Fonts: Hubot Sans, Mona Sans and Commit Mono, all under the SIL Open Font License.

@@ -25,7 +25,9 @@ interface Node {
   element: SVGGElement;
 }
 
-const can = (position: Position) => position.wins !== null || !position.lost;
+type Fate = "can" | "open" | "lost";
+/** Some positions were left open on purpose: nobody has shown that they can be won, nor that they are lost. */
+const fate = (position: Position): Fate => (position.wins !== null ? "can" : position.lost ? "lost" : "open");
 /**
  * Lines the tables list as plain state although a power cut would lose them. The same three tests as in by_rule()
  * of scripts/published_numbers.py: an order the partner still works on, and Redis settings changed at run time.
@@ -72,6 +74,7 @@ export function startMap(still: boolean) {
   const list = root.querySelector<HTMLElement>(".moves")!;
   const again = root.querySelector<HTMLButtonElement>(".again")!;
   const size = root.querySelector<HTMLElement>(".size")!;
+  const undecided = root.querySelector<HTMLElement>(".key .undecided")!;
 
   let table = tables[0];
   let at = 0;
@@ -104,19 +107,32 @@ export function startMap(still: boolean) {
 
     const groups = new Map<string, number[]>();
     for (const [id, d] of depth) {
-      const key = `${d}:${can(table.positions[id])}`;
+      const key = `${d}:${fate(table.positions[id])}`;
       groups.set(key, [...(groups.get(key) ?? []), id]);
     }
     nodes = new Map();
+    // Half above the line and half below, like the mark of the project.
+    const halves = svg("defs", {});
+    halves.innerHTML = [
+      ["half", "#f7f9fa", "#000"],
+      ["half-memory", "#ffe100", "#000"],
+      ["half-edge", "#14191d", "#98a3aa"],
+    ]
+      .map(
+        ([id, over, under]) =>
+          `<linearGradient id="${id}" x2="0" y2="1"><stop offset=".5" stop-color="${over}"/><stop offset=".5" stop-color="${under}"/></linearGradient>`,
+      )
+      .join("");
     edges = svg("g", { class: "edges" });
     const dots = svg("g", { class: "dots" });
     const inset = width < 600 ? 28 : 64;
     const column = (width - inset * 2) / Math.max(last, 1);
     for (const [key, ids] of groups) {
-      const [d, above] = [Number(key.split(":")[0]), key.endsWith("true")];
+      const [d, side] = [Number(key.split(":")[0]), key.split(":")[1] as Fate];
       ids.sort((a, b) => (table.positions[a].wins ?? 99) - (table.positions[b].wins ?? 99) || a - b);
-      const top = above ? 46 : line + 40;
-      const room = above ? line - 46 - 40 : height - line - 40 - BELOW;
+      // What is undecided stands on the line itself, in one row.
+      const top = side === "can" ? 46 : side === "open" ? line : line + 40;
+      const room = side === "can" ? line - 46 - 40 : side === "open" ? 0 : height - line - 40 - BELOW;
       const rows = Math.min(ids.length, Math.floor(room / (r * 2 + 8)) + 1);
       const across = Math.ceil(ids.length / rows);
       const step = Math.min(r * 2 + 10, (column * 0.72) / Math.max(across, 1));
@@ -127,7 +143,8 @@ export function startMap(still: boolean) {
         const position = table.positions[id];
         const element = svg("g", { class: "dot", transform: `translate(${x} ${y})` });
         element.classList.toggle("solved", position.passes);
-        element.classList.toggle("lost", !can(position));
+        element.classList.toggle("lost", fate(position) === "lost");
+        element.classList.toggle("undecided", fate(position) === "open");
         element.classList.toggle("memory", holds(position));
         element.append(svg("circle", { r: position.passes ? r * 1.25 : r }));
         if (position.passes)
@@ -146,7 +163,7 @@ export function startMap(still: boolean) {
       for (const next of Object.values(table.positions[id].after)) {
         if (next === null || next === id || drawn.has(`${id}>${next}`)) continue;
         drawn.add(`${id}>${next}`);
-        const crosses = can(table.positions[id]) && !can(table.positions[next]);
+        const crosses = fate(table.positions[id]) === "can" && fate(table.positions[next]) === "lost";
         const edge = svg("path", { d: path(node, nodes.get(next)!), "data-from": id, "data-depth": node.depth });
         edge.classList.toggle("crosses", crosses);
         edges.append(edge);
@@ -156,7 +173,7 @@ export function startMap(still: boolean) {
     ring = svg("circle", { class: "ring", r: r + 8 });
     const over = svg("g", { class: "edges over" });
     over.append(preview, ring);
-    chart.append(edges, over, dots);
+    chart.append(halves, edges, over, dots);
     place(false);
 
     if (!animate || still) return;
@@ -187,7 +204,7 @@ export function startMap(still: boolean) {
   function sentence(position: Position): string {
     if (position.passes) return "Solved";
     if (position.wins !== null) return `Can be solved in ${plural(position.wins, "command")}`;
-    return position.lost ? "Lost: no listed command helps any more" : "Left open: not solved to the end";
+    return position.lost ? "Lost: no listed command helps any more" : "Left open: neither solved nor proven lost";
   }
 
   function place(move: boolean) {
@@ -209,8 +226,11 @@ export function startMap(still: boolean) {
     if (next === at) return ["idle", "changes nothing"];
     const [here, there] = [table.positions[at], table.positions[next]];
     if (there.passes) return ["wins", "solves it"];
-    if (can(here) && !can(there)) return ["loses", "crosses the line"];
-    if (!can(there)) return ["", "still lost"];
+    if (fate(there) === "open") return ["", "left open"];
+    if (fate(there) === "lost") {
+      if (fate(here) === "lost") return ["", "still lost"];
+      return ["loses", fate(here) === "can" ? "crosses the line" : "loses it"];
+    }
     if (there.wins !== null && here.wins !== null && there.wins < here.wins) return ["nearer", "one step nearer"];
     return ["", "still possible"];
   }
@@ -218,7 +238,7 @@ export function startMap(still: boolean) {
   function tell() {
     const position = table.positions[at];
     verdict.textContent = sentence(position);
-    verdict.className = position.passes ? "solved" : can(position) ? "" : "lost";
+    verdict.className = position.passes ? "solved" : fate(position) === "lost" ? "lost" : "";
     const { memory, disk } = lines(position);
     const all = [...memory.map((text) => ({ text, memory: true })), ...disk.map((text) => ({ text, memory: false }))];
     shows.replaceChildren(
@@ -275,7 +295,10 @@ export function startMap(still: boolean) {
     tell();
     draw(animate);
     const reached = [...nodes.keys()].map((id) => table.positions[id]);
-    size.textContent = `${plural(reached.length, "state")}, ${reached.filter((one) => !can(one)).length} of them lost. Solving it took ${table.machines.toLocaleString("en")} machines on Virtax.`;
+    const count = (what: Fate) => reached.filter((one) => fate(one) === what).length;
+    const open = count("open");
+    undecided.hidden = !open;
+    size.textContent = `${plural(reached.length, "state")}, ${count("lost")} of them lost${open ? `, ${open} left open` : ""}. Solving it took ${table.machines.toLocaleString("en")} machines on Virtax.`;
   }
 
   picker.addEventListener("change", () => choose(picker.value));
