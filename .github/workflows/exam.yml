@@ -9,7 +9,6 @@ on:
       seeds: { description: "first:last+1, never used in practice", default: "10000:10024" }
       shards: { description: JSON list of shard numbers, default: "[0,1,2,3,4,5]" }
       minutes: { description: start no new problem after this long, default: "300" }
-      tell-the-rule: { description: "follow-up, not part of exam-1: tell the student the lesson in words", type: boolean, default: false }
 jobs:
   sit:
     name: ${{ matrix.arm }}, shard ${{ matrix.shard }}
@@ -26,15 +25,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/room
         with: { model-url: "${{ inputs.model-url }}" }
+      # An arm is a student, and how it is told the lesson: base, files, base-told, base-told-steps, files-told.
+      - name: Who sits
+        env: { ARM: "${{ matrix.arm }}" }
+        run: |
+          echo "STUDENT=${ARM%%-*}" >> "$GITHUB_ENV"
+          case $ARM in *-told*) t=${ARM#*-told}; echo "TELL=--tell=${t#-}" >> "$GITHUB_ENV" ;; esac
       - name: Get the adapter
-        if: matrix.arm != 'base'
-        run: gh release download "${{ inputs.release }}" -p "${{ matrix.arm }}.gguf" -O models/adapter.gguf
+        if: env.STUDENT != 'base'
+        run: |
+          gh release download "${{ inputs.release }}" -p "$STUDENT.gguf" -O models/adapter.gguf
+          echo "ADAPTER=--adapter=models/adapter.gguf" >> "$GITHUB_ENV"
       - name: Sit the exam
         run: >
-          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }}${{ inputs.tell-the-rule && '-told' || '' }}
-          ${{ matrix.arm != 'base' && '--adapter models/adapter.gguf' || '' }}
+          uv run python -m turning_point.exam --model models/student.gguf --arm ${{ matrix.arm }} $ADAPTER $TELL
           --families export_job unsent_buffer held_lock wrong_config poison_job leader_lease sign_off
-          ${{ inputs.tell-the-rule && '--tell-the-rule' || '' }} --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
+          --seeds ${{ inputs.seeds }} --shard ${{ matrix.shard }}/$(echo '${{ inputs.shards }}' | jq length)
           --minutes ${{ inputs.minutes }} --out runs/exam
       - uses: actions/upload-artifact@v4
         if: always()
