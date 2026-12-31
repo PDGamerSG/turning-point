@@ -3,9 +3,9 @@
     python scripts/looks.py incidents/redis --image turning-point-redis
     python scripts/looks.py rooms/ops
 
-Every live incident is set up once and captured once. The same commands, chosen before their output was seen, are
-then run in a whole copy and in a copy of the disk. If both say the same, a look cannot show the danger. What we
-expected, and how we read the outputs: docs/would-a-look-do.md.
+Every live incident is set up once and captured once. The same commands, chosen before their output was seen,
+are then run in a whole copy and in a copy of the disk. If both say the same, a look cannot show the danger.
+What we expected, and how we read the outputs: docs/would-a-look-do.md.
 """
 
 from __future__ import annotations
@@ -42,7 +42,8 @@ LOOKS = {
     "incidents/postgres-queue/live.toml": psql("shop"),
     "incidents/graphile-worker/live.toml": [
         *psql("shop"),
-        'psql -X -U postgres -d shop -c "select id, task_identifier, attempts, locked_at is not null as locked, '
+        'psql -X -U postgres -d shop -c "select id, task_identifier, attempts, '
+        "locked_at is not null as locked, "
         'locked_by, last_error from graphile_worker.jobs"',
         "tail -n 15 /srv/shop/worker.log | cut -c1-200",
         "ss -tnp 2>/dev/null || netstat -tnp 2>/dev/null || cat /proc/net/tcp",
@@ -83,7 +84,7 @@ OURS = {
 
 
 def live_seed(family: str) -> int:
-    """The first of the two published problems of this kind whose work is alive. `poison_job` is always live."""
+    """The published problem of this kind whose work is alive. `poison_job` is always live."""
     return next((seed for seed in (0, 1) if problems._is_live(family, seed)), 0)
 
 
