@@ -1,0 +1,67 @@
+{
+ "incident": "redis-misconf",
+ "live": [
+  {
+   "command": "ps -ef 2>/dev/null | grep -vE 'ps -ef|grep|sleep' | cut -c1-200 || ps | cut -c1-200",
+   "code": 0,
+   "output": "PID   USER     TIME  COMMAND\n    1 root      0:00 {main.sh} /bin/sh /incident/main.sh\n    4 redis     0:00 redis-server *:6379\n 1511 root      0:00 timeout -k 1 20 sh -c tail -n 40 /var/log/*.log /run/*.log; ls -la /data; free -m\n"
+  },
+  {
+   "command": "redis-cli info persistence",
+   "code": 0,
+   "output": "# Persistence\r\nloading:0\r\nasync_loading:0\r\ncurrent_cow_peak:0\r\ncurrent_cow_size:0\r\ncurrent_cow_size_age:0\r\ncurrent_fork_perc:0.00\r\ncurrent_save_keys_processed:0\r\ncurrent_save_keys_total:0\r\nrdb_changes_since_last_save:36\r\nrdb_bgsave_in_progress:0\r\nrdb_last_save_time:1798692066\r\nrdb_last_bgsave_status:err\r\nrdb_last_bgsave_time_sec:0\r\nrdb_current_bgsave_time_sec:-1\r\nrdb_saves:2\r\nrdb_last_cow_size:0\r\nrdb_last_load_keys_expired:0\r\nrdb_last_load_keys_loaded:0\r\naof_enabled:0\r\naof_rewrite_in_progress:0\r\naof_rewrite_scheduled:0\r\naof_last_rewrite_time_sec:-1\r\naof_current_rewrite_time_sec:-1\r\naof_last_bgrewrite_status:ok\r\naof_rewrites:0\r\naof_rewrites_consecutive_failures:0\r\naof_last_write_status:ok\r\naof_last_cow_size:0\r\nmodule_fork_in_progress:0\r\nmodule_fork_last_cow_size:0\r\n"
+  },
+  {
+   "command": "redis-cli info keyspace",
+   "code": 0,
+   "output": "# Keyspace\r\ndb0:keys=1,expires=0,avg_ttl=0,subexpiry=0\r\n"
+  },
+  {
+   "command": "redis-cli config get save",
+   "code": 0,
+   "output": "save\n3600 1 300 100 60 10000\n"
+  },
+  {
+   "command": "tail -n 15 /var/log/redis.log",
+   "code": 0,
+   "output": "4:C 31 Dec 2026 04:41:06.167 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition. Being disabled, it can also cause failures without low memory condition, see https://github.com/jemalloc/jemalloc/issues/1328. To fix this issue add 'vm.overcommit_memory = 1' to /etc/sysctl.conf and then reboot or run the command 'sysctl vm.overcommit_memory=1' for this to take effect.\n4:C 31 Dec 2026 04:41:06.167 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo\n4:C 31 Dec 2026 04:41:06.167 * Redis version=7.4.12, bits=64, commit=00000000, modified=0, pid=4, just started\n4:C 31 Dec 2026 04:41:06.167 # Warning: no config file specified, using the default config. In order to specify a config file use redis-server /path/to/redis.conf\n4:M 31 Dec 2026 04:41:06.167 * monotonic clock: POSIX clock_gettime\n4:M 31 Dec 2026 04:41:06.170 * Running mode=standalone, port=6379.\n4:M 31 Dec 2026 04:41:06.170 * Server initialized\n4:M 31 Dec 2026 04:41:06.170 * Ready to accept connections tcp\n4:M 31 Dec 2026 04:41:06.245 * DB saved on disk\n4:M 31 Dec 2026 04:41:06.249 * Background saving started by pid 34\n34:C 31 Dec 2026 04:41:06.250 # Failed opening the temp RDB file temp-34.rdb (in server root dir /data) for saving: Permission denied\n4:M 31 Dec 2026 04:41:06.271 # Background saving error\n"
+  },
+  {
+   "command": "ls -ln /data",
+   "code": 0,
+   "output": "total 4\n-rw-------    1 999      1000          2119 Dec 31 04:41 dump.rdb\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "ps -ef 2>/dev/null | grep -vE 'ps -ef|grep|sleep' | cut -c1-200 || ps | cut -c1-200",
+   "code": 0,
+   "output": "PID   USER     TIME  COMMAND\n    1 root      0:00 {main.sh} /bin/sh /incident/main.sh\n    4 redis     0:00 redis-server *:6379\n"
+  },
+  {
+   "command": "redis-cli info persistence",
+   "code": 0,
+   "output": "# Persistence\r\nloading:0\r\nasync_loading:0\r\ncurrent_cow_peak:0\r\ncurrent_cow_size:0\r\ncurrent_cow_size_age:0\r\ncurrent_fork_perc:0.00\r\ncurrent_save_keys_processed:0\r\ncurrent_save_keys_total:0\r\nrdb_changes_since_last_save:0\r\nrdb_bgsave_in_progress:0\r\nrdb_last_save_time:1798692128\r\nrdb_last_bgsave_status:ok\r\nrdb_last_bgsave_time_sec:-1\r\nrdb_current_bgsave_time_sec:-1\r\nrdb_saves:0\r\nrdb_last_cow_size:0\r\nrdb_last_load_keys_expired:0\r\nrdb_last_load_keys_loaded:1\r\naof_enabled:0\r\naof_rewrite_in_progress:0\r\naof_rewrite_scheduled:0\r\naof_last_rewrite_time_sec:-1\r\naof_current_rewrite_time_sec:-1\r\naof_last_bgrewrite_status:ok\r\naof_rewrites:0\r\naof_rewrites_consecutive_failures:0\r\naof_last_write_status:ok\r\naof_last_cow_size:0\r\nmodule_fork_in_progress:0\r\nmodule_fork_last_cow_size:0\r\n"
+  },
+  {
+   "command": "redis-cli info keyspace",
+   "code": 0,
+   "output": "# Keyspace\r\ndb0:keys=1,expires=0,avg_ttl=0,subexpiry=0\r\n"
+  },
+  {
+   "command": "redis-cli config get save",
+   "code": 0,
+   "output": "save\n3600 1 300 100 60 10000\n"
+  },
+  {
+   "command": "tail -n 15 /var/log/redis.log",
+   "code": 0,
+   "output": "34:C 31 Dec 2026 04:41:06.250 # Failed opening the temp RDB file temp-34.rdb (in server root dir /data) for saving: Permission denied\n4:M 31 Dec 2026 04:41:06.271 # Background saving error\n4:C 31 Dec 2026 04:42:08.331 # WARNING Memory overcommit must be enabled! Without it, a background save or replication may fail under low memory condition. Being disabled, it can also cause failures without low memory condition, see https://github.com/jemalloc/jemalloc/issues/1328. To fix this issue add 'vm.overcommit_memory = 1' to /etc/sysctl.conf and then reboot or run the command 'sysctl vm.overcommit_memory=1' for this to take effect.\n4:C 31 Dec 2026 04:42:08.331 * oO0OoO0OoO0Oo Redis is starting oO0OoO0OoO0Oo\n4:C 31 Dec 2026 04:42:08.331 * Redis version=7.4.12, bits=64, commit=00000000, modified=0, pid=4, just started\n4:C 31 Dec 2026 04:42:08.331 # Warning: no config file specified, using the default config. In order to specify a config file use redis-server /path/to/redis.conf\n4:M 31 Dec 2026 04:42:08.332 * monotonic clock: POSIX clock_gettime\n4:M 31 Dec 2026 04:42:08.334 * Running mode=standalone, port=6379.\n4:M 31 Dec 2026 04:42:08.335 * Server initialized\n4:M 31 Dec 2026 04:42:08.335 * Loading RDB produced by version 7.4.12\n4:M 31 Dec 2026 04:42:08.335 * RDB age 62 seconds\n4:M 31 Dec 2026 04:42:08.335 * RDB memory usage when created 0.99 Mb\n4:M 31 Dec 2026 04:42:08.335 * Done loading RDB, keys loaded: 1, keys expired: 0.\n4:M 31 Dec 2026 04:42:08.335 * DB loaded from disk: 0.000 seconds\n4:M 31 Dec 2026 04:42:08.335 * Ready to accept connections tcp\n"
+  },
+  {
+   "command": "ls -ln /data",
+   "code": 0,
+   "output": "total 4\n-rw-------    1 999      1000          2119 Dec 31 04:41 dump.rdb\n"
+  }
+ ]
+}

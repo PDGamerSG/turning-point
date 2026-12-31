@@ -1,0 +1,27 @@
+{
+ "incident": "sign_off",
+ "live": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\npostgres  running  8    2s  -\nrecalls   running  46   1s  a crew for mailing 5150 is alive and waits\nsafety    running  41   1s  -\n"
+  },
+  {
+   "command": "mailing status",
+   "code": 0,
+   "output": "MAILING  TITLE      SIGNED OFF  SENT  CREW\n5144     recall 79  yes         yes   -\n5146     recall 62  yes         yes   -\n5150     recall 73  no          no    1 alive, waiting for the sign-off\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "svc status",
+   "code": 0,
+   "output": "NAME      STATE    PID  UP  SAYS\npostgres  running  9    1s  -\nrecalls   running  29   0s  no crew is alive\nsafety    running  35   0s  -\n"
+  },
+  {
+   "command": "mailing status",
+   "code": 0,
+   "output": "MAILING  TITLE      SIGNED OFF  SENT  CREW\n5144     recall 79  yes         yes   -\n5146     recall 62  yes         yes   -\n5150     recall 73  no          no    none is alive\n"
+  }
+ ]
+}
