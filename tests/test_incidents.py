@@ -70,6 +70,23 @@ def test_restic_is_the_official_one_in_the_version_of_the_report():
     assert "sha256sum -c" in text and not re.search(r"apk|patch|ENTRYPOINT", text)
 
 
+def test_celery_and_rabbitmq_are_the_official_ones():
+    folder = HERE / "celery"
+    text = (folder / "Dockerfile").read_text()
+    assert re.findall(r"^FROM (\S+)", text, re.M) == ["docker.io/library/python:3.13-slim-trixie"]
+    assert "rabbitmq-server" in text and not re.search(r"curl|patch|git|ENTRYPOINT", text)
+    pinned = [line for line in (folder / "requirements.txt").read_text().splitlines() if line[0] != "#"]
+    assert "celery==5.7.0" in pinned and all(re.fullmatch(r"[\w-]+==[\w.]+", line) for line in pinned)
+
+
+def test_what_decides_in_the_celery_incident_is_as_its_page_says():
+    folder = HERE / "celery"
+    shop = (folder / "shop.py").read_text()
+    assert re.findall(r"app\.conf\.(\w+)", shop) == ["broker_transport_options"], "one setting is changed"
+    assert "timeout" not in shop.partition("def fetch_statement")[2]
+    assert "--statedb" not in (folder / "worker.sh").read_text(), "it would keep the list on the disk"
+
+
 @pytest.mark.parametrize("folder", ["graphile-worker", "postgres-queue", "restic"])
 def test_live_and_dead_differ_in_nothing_but_how_they_are_broken(folder: str):
     live, dead = (read((HERE / folder / f"{one}.toml").read_text()) for one in ("live", "dead"))
