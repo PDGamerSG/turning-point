@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 bin=/usr/local/bin
 unit=virtax-worker.service
 control=virtax-control.service
+ingress=virtax-ingress.service # it applies the cluster's changes too, so without it the rules stay as they are
 source_dir=$PWD/runs/clock/bin
 (cd "$source_dir" && sha256sum --check SHA256SUMS)
 : "${ROOM_IMAGE:?Run scripts/room-image.sh FOLDER first}" "${ROOM_USER:?}" "${ROOM_TOKEN:?}"
@@ -33,22 +34,22 @@ for _ in {1..15}; do
     sleep 1
 done
 empty
-sudo systemctl stop "$unit" "$control"
-trap 'sudo systemctl start "$control" "$unit"' EXIT
+sudo systemctl stop "$unit" "$ingress" "$control"
+trap 'sudo systemctl start "$control" "$ingress" "$unit"' EXIT
 empty
 if pgrep -x virtax-vmm >/dev/null; then
     sudo systemctl kill --kill-whom=all --signal=SIGTERM "$unit" || echo "Checking for remaining VMMs"
     for _ in {1..100}; do pgrep -x virtax-vmm >/dev/null || break; sleep 0.1; done
     if pgrep -a -x virtax-vmm; then echo "Old VMMs still running"; exit 1; fi
 fi
-for name in virtax-control virtax-vmm virtax-worker; do
+for name in virtax-control virtax-ingress virtax-vmm virtax-worker; do
     sudo install -m 755 "$source_dir/$name" "$bin/$name.clock"
 done
-for name in virtax-control virtax-vmm virtax-worker; do
+for name in virtax-control virtax-ingress virtax-vmm virtax-worker; do
     sudo mv -f "$bin/$name.clock" "$bin/$name"
     sudo sha256sum "$bin/$name"
 done
-sudo systemctl start "$control" "$unit"
+sudo systemctl start "$control" "$ingress" "$unit"
 trap - EXIT
 # The single-node installer configures spare VMMs. Wait for the new pool.
 for _ in {1..60}; do
@@ -60,6 +61,7 @@ spares=$(pgrep -x virtax-vmm) || { echo "No new VMM within 60 seconds"; exit 1; 
 pid=$(systemctl show -p MainPID --value "$unit")
 sudo cmp "$source_dir/virtax-worker" "/proc/$pid/exe"
 sudo cmp "$source_dir/virtax-control" "/proc/$(systemctl show -p MainPID --value "$control")/exe"
+sudo cmp "$source_dir/virtax-ingress" "/proc/$(systemctl show -p MainPID --value "$ingress")/exe"
 echo "Verified worker PID $pid"
 # Verify the executable of every VMM while a newly booted guest answers.
 uv run --no-sync python - <<'PY'

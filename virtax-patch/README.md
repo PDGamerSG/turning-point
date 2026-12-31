@@ -185,7 +185,7 @@ the shorter way: the scopes that Virtax has already.
 
 The workflow [patch](../.github/workflows/patch.yml) uses free x86-64 Ubuntu
 runners: one to build, and a fresh one for each proof. The build passes the
-three binaries, checksums and
+four programs, checksums and
 licence files to the proof job. There is no need for a cluster key in GitHub.
 
 Run the commands below from the project root in separate Actions steps.

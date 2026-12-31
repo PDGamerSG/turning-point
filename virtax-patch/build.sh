@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the three server programs on Linux x86-64. See v0.1.28 setup and release/build.
+# Build the four server programs on Linux x86-64. See v0.1.28 setup and release/build.
 # With `test PACKAGE...` run Virtax's own tests of these packages instead, with both patches.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -54,8 +54,8 @@ if [[ ${1:-} == test ]]; then
     exit
 fi
 VIRTAX_RELEASE=0.1.28 VIRTAX_COMMIT="$commit" cargo build --release --locked \
-    --package virtax-vmm --package virtax-worker --package virtax-control
-install -m 755 "$CARGO_TARGET_DIR"/release/virtax-{worker,vmm,control} "$out/bin/"
+    --package virtax-vmm --package virtax-worker --package virtax-control --package virtax-ingress
+install -m 755 "$CARGO_TARGET_DIR"/release/virtax-{worker,vmm,control,ingress} "$out/bin/"
 release/license-files "$out/bin"
 cd "$out/bin"
-sha256sum virtax-worker virtax-vmm virtax-control | tee SHA256SUMS
+sha256sum virtax-worker virtax-vmm virtax-control virtax-ingress | tee SHA256SUMS
