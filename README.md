@@ -2,7 +2,7 @@
 
 **Which command of your runbook can you never take back? And does the place where you rehearse it hide that from you?**
 
-It tries every command you list in copies of a live machine, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps any more. It works in [Virtax](https://virtax.dev) copies and never acts on the original.
+It tries every command you list in copies of live machines, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps. It works in [Virtax](https://virtax.dev) copies and never acts on the original.
 
 ## One example
 
@@ -16,15 +16,39 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)); the [first three commands](docs/first-three-commands.md) show it in three. So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes.
+## When the danger is between two machines
+
+Stock PostgreSQL on a primary and a standby, and a shop on a third machine. A firewall refuses every new connection to the primary, and the runbook says: promote the standby. Copies of the three disks agree. Live, three confirmed orders end up on the wrong server, because the shop still holds one old connection.
+
+So whose memory must a rehearsal keep? We opened the same instant eight times, each time with the memory of other machines:
+
+| Keep their memory | Promoting the standby |
+|---|---|
+| shop **and** primary, with or without the standby | **loses the orders** |
+| any of the other six sets, a single machine included | solves it |
+
+We [predicted all eight](incidents/failover/PREDICTION.md), and [a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52967643335) repeats them in a minute. [The incident](incidents/failover/README.md).
+
+## Under the hood
+
+- **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 busy connections, 2.9 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [130](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
+- **Any mixture of memory and disk** from that instant, machine by machine. The control is exact: the same frozen disk.
+CLOCK
+- **A point for every new state,** and copies of copies until no new state appears. They held to [72 levels](results/depth.md).
+- **It checks itself.** Equal states are merged, and samples are entered another way: 1,260 steps, 0 differences.
+- **Networks with no way out:** a command that pays reaches nobody.
+
+All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solver in [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
 
 ## Try it
 
-- **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html), and give both copies the same command. [More for judges](JUDGES.md). [Website](https://turning-point.pallabdas.me).
-- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes. The first check needs only uv and Docker.
-- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. No keys needed. [All ways to run it](docs/running-it.md).
+- **Nothing to install:** the [website](https://turning-point.pallabdas.me), or clone and open [`docs/view.html`](docs/view.html). Both replay recorded runs.
+- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try** or **group**. Five minutes, no keys. [All ways](docs/running-it.md).
+- **Your own runbook:** [a guide](docs/your-own-incident.md). The first check needs only uv and Docker.
 
-## What we found
+[For judges](JUDGES.md).
+
+## What else we found
 
 In software that is not ours, on incidents that we or test users arranged. **The test users were AI agents**, not people:
 
@@ -42,29 +66,16 @@ One more is [rebuilt from a user's report](incidents/restic/README.md) of a brok
 
 The solver checks itself: it repeated 1,260 of its steps on another path, and all ended the same. [All evidence](docs/evidence.md).
 
-**It matters for an AI agent too.** We let a small model repair two of these machines, 40 attempts each way. When its commands were first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. When they were tried in disk copies, or not at all, about half or more did. [All attempts](docs/agents-with-a-gate.md).
+**Would a look at the live machine not do?** Mostly, yes. In five of our seven live incidents on one machine a standard command shows the danger, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what a command causes, and catches the rehearsal that wrongly passes.
 
-**And for training.** We taught the same small model twice from the same conversations. The only difference: whether the teacher's copies had kept the memory. Then both sat an exam of 168 problems by us: **152 against 102** passed (p < 0.001); untrained, 52. [Trained again](docs/follow-up.md#3-does-the-result-repeat): 144 against 91. Taught by disk copies, the model restarted work that was still running in 43 of 60 problems, against 5. **The gain is on the kinds of problem it had practised.** On new kinds: no clear difference, and a rule that never looks passes 144 too. [Telling it the lesson](docs/tell-more.md) did not help. [All scores](docs/evidence.md#the-exam).
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/exam-dark.svg"><img src="docs/exam-light.svg" alt="Lessons' kinds: 95, 48, 19 of 96. New kinds: 57, 54, 33 of 72."></picture>
-
-## How it uses Virtax
-
-- **A point for every new state.** Memory, processes and disk of one instant. Every command then runs in a new machine from that point.
-- **Copies of copies**, until no new state appears. They held to [72 levels](results/depth.md).
-- **The control is exact.** The same frozen disk, started without its memory.
-- **Private networks with no way out**, so a command that pays or mails reaches nobody.
-- **Equal states are merged**, and samples are checked.
-- **The original is only captured,** never stopped.
-
-All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solver in [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
+**For AI agents.** A small model repaired two of these machines, 40 attempts each way. With its commands first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. With disk copies, or none, about half did ([all attempts](docs/agents-with-a-gate.md)). Taught by whole copies, the same model passes 152 of 168 exam problems, taught by disk copies 102 (p < 0.001), [trained again](docs/follow-up.md#3-does-the-result-repeat) 144 against 91. **The gain is on the kinds of problem it had practised**, and a rule that never looks passes 144 too ([all scores](docs/evidence.md#the-exam)).
 
 ## Limits
 
-- We or our test users, AI agents, arranged every incident. We cannot say how often real ones are of the losing kind.
+- We or our test users arranged every incident. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves something out, a verdict can be wrong.
-- These are operators' mistakes, not faults of the software. In the example, prepared transactions are on (off by default); a backup helps.
-- **Whole copies misled us in one incident:** a copy has a new name, and restic decides by it. The disk copy was right. No other incident [reads the name](docs/what-a-copy-changes.md).
+- These are operators' mistakes, not faults of the software. In the first example, prepared transactions are on (off by default).
+- **Whole copies misled us too:** a copy has [a new name and another clock](docs/what-a-copy-changes.md). restic decides by both.
 
 [All limits](docs/limits.md), [hard questions](docs/hard-questions.md), [what is new](docs/what-is-new.md), [neighbours](docs/neighbours.md).
 

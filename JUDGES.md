@@ -10,6 +10,11 @@
 2. Press **Do what the disk copy recommends**. The same command goes to both copies of one instant of a stock PostgreSQL. The copy of the disk is solved. On the machine that kept its memory, a forgotten `delete` runs, and 0 of 436 orders are left.
 3. Choose **PostgreSQL: a forgotten delete, already gone** and press it again. Now both are solved. Whether the advice is right depends on what was in memory. **etcd: out of space** is the opposite case: there a copy of the disk was enough in all 13 states of that one incident.
 
+## If you build Virtax, read these first
+
+1. **Three machines captured at one instant**, with the TCP connections between them open in every copy: [`group.py`](turning_point/engine/group.py). [The proof](scripts/prove_group.py) gives every message a random token, because TCP would hide a wrong capture. 0 faults in 120 busy connections; [the control](results/failover/careless.txt), captured without the pause, has 130.
+2. **Whose memory decides.** One instant of a PostgreSQL failover, opened with every mixture of memory and disk. Orders are lost only if two of the three machines keep their memory, because the danger is the connection between them. [All eight were predicted](incidents/failover/README.md).
+CLOCKJ
 ## Ten minutes
 
 ```sh
@@ -22,9 +27,9 @@ uv run pytest -q                                          # no Virtax needed
 
 The tests should end with no failure. Many are skipped, more than 150: they need Docker and the images of the incidents. Three more need Virtax's client or the training packages.
 
-These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, allow workflows, choose **try**, press **Run workflow** (about five minutes). It solves a payout incident of our own, not the PostgreSQL one: once with the work alive and once with it dead. It then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves the 11 incidents in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto. It leaves out restic, which has no clean answer on Virtax yet (Graphile Worker needs about 35 minutes, the others about five).
+These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, allow workflows, choose **try**, press **Run workflow** (about five minutes). It solves a payout incident of our own, not the PostgreSQL one: once with the work alive and once with it dead. It then runs the advice of the disk copy and that of the table on fresh machines. **group** repeats points 1 and 2 above in a few minutes. **incidents** solves the incidents in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto. It leaves out restic, which has no clean answer on Virtax yet (Graphile Worker needs about 35 minutes, the others about five).
 
-Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
+Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`engine/group.py`](turning_point/engine/group.py) for several machines, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
 
 ## What holds, and where to check it
 

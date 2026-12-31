@@ -227,6 +227,8 @@ Rules without thinking, for comparison: always continue 108, always do it again 
 
 **Why the lesson did not carry over.** We read the answers of the student of the whole copies in the two new kinds.
 
+Taught by copies of the disk, the model restarted work that was still running in 43 of 60 problems, against 5 of the other student.
+
 In `leader_lease` a role has to move to another node. If the holder is alive it must hand over, otherwise its open work is sent twice. In the four failed problems the student read "I hold the role, 9 item(s) in hand" (or 3, or 5) and then forced the change all the same. What it did depended less on the answer than on which command it had looked with. After `role status` it forced in 14 of 16 cases: in 10 the holder was gone and that was right, in 4 it was alive. After `svc status`, which shows the same words, it passed 8 of 8. That is a look that no lesson had taught it. We do not know why it did better with it. The rest is what a learned chain of commands looks like, and not somebody who asks "is it alive?".
 
 In `sign_off` a mailing needs a signature, and a crew that waits for it. The student looked at the list of signatures, signed, and said DONE. That is right if a crew is waiting, 11 of 12, and leaves the mailing unsent if none is, 10 of 12. In none of the 24 problems did it ask whether a crew was there. The student of the disk copies asked in 17 of 24, but mostly could not use the answer. No lesson showed a problem that needs two right commands of two different tools.

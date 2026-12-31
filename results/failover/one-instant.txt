@@ -1,0 +1,5 @@
+20 captures of three machines, 40 copies, 120 connections
+2,947,516 messages compared at both ends
+the originals stood still: 0.13 s, at most 0.71 s
+a copy was ready after 0.6 s (median)
+faults: 0
