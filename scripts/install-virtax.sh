@@ -37,7 +37,7 @@ sed -i -E \
   -e "s/^version = .*/version = \"$VERSION\"/" \
   -e "s/^ssh = .*/ssh = \"$USER@$IP\"/" \
   -e "s/^outside = .*/outside = \"$CARD\"/" \
-  -e "s/^size = \"64GiB\"/size = \"48GiB\"/" \
+  -e "s/^size = \"64GiB\"/size = \"${POOL_SIZE:-48GiB}\"/" \
   -e "/^#/! s/192\.0\.2\.10/$IP/g" cluster.toml
 "./$INSTALLER" up cluster.toml
 
