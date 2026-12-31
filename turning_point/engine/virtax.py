@@ -220,7 +220,7 @@ class VirtaxEngine:
         run_id: str | None = None,
         same_name: bool = False,
     ) -> None:
-        """With `same_name` a whole copy is called as its original was. Virtax gives every copy a new name, and
+        """With `same_name` a whole copy is called as its original was. Virtax gives each copy a new name, and
         some software decides by the name: docs/what-a-copy-changes.md."""
         self.same_name = same_name
         self.names: dict[str, str] = {}
