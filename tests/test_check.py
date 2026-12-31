@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 
@@ -155,3 +156,9 @@ def test_a_trap_is_told_as_a_trap():
     text = report(Table("batch", ["end console", "run again", "restart"], places))
     assert "would recommend: run again. Here it solves nothing: 1 more needed" in text
     assert "A trap: after it, these commands cannot undo end console any more." in text
+
+
+def test_the_workflow_of_the_incidents_shows_a_run_without_an_answer():
+    """It once ignored the exit code, and a run with ten undecided positions was green."""
+    text = (Path(__file__).parent.parent / ".github" / "workflows" / "incidents.yml").read_text()
+    assert "--strict" in text and "|| true" not in text and 'exit "$code"' in text

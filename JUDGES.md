@@ -1,12 +1,12 @@
 # For judges
 
-**In one sentence:** Turning Point maps a live incident completely, every listed command from every state in whole Virtax copies, and shows where a rehearsal without the memory recommends the command that loses. It never acts on the original machine.
+**In one sentence:** Turning Point maps a live incident in whole Virtax copies, every listed command from every state they lead to, and shows where a rehearsal without the memory recommends the command that loses. It never acts on the original machine.
 
 ## Two minutes, nothing to install
 
 1. Clone the repository and open [`docs/view.html`](docs/view.html) in a browser. It is one file and needs no server.
 2. Press **Do what the disk copy recommends**. The same command goes to both copies of one instant of a stock PostgreSQL. The copy of the disk is solved. On the machine that kept its memory, a forgotten `delete` runs, and 0 of 436 orders are left.
-3. Choose **PostgreSQL: a forgotten delete, already gone** and press it again. Now both are solved. Whether the advice is right depends on what was in memory. **etcd: out of space** is the opposite case: there a copy of the disk is always enough.
+3. Choose **PostgreSQL: a forgotten delete, already gone** and press it again. Now both are solved. Whether the advice is right depends on what was in memory. **etcd: out of space** is the opposite case: there a copy of the disk was enough in all 13 states of that one incident.
 
 ## Ten minutes
 
@@ -30,7 +30,7 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 |---|---|
 | A whole copy ranks two rival commands as the machine that was never copied does, 120 of 120. A copy of the disk alone does so in 70 of 120, and in 0 of 40 where the work is alive | [labels](results/README.md), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045) |
 | Incidents are solved to the end: of 521 states 407 are won and 110 proven lost. 4 were left open on purpose | [tables](results/tables), runs [1](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595) and [2](https://github.com/PDGamerSG/turning-point/actions/runs/52849841158) |
-| In software that is not ours, the command a disk copy recommends can lose everything, as predicted before we built it | [forgotten delete](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [Graphile Worker](https://github.com/PDGamerSG/turning-point/actions/runs/52856367054), and [etcd](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765), where it is right. [55 of 55 machines that were never copied](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) ended the same way |
+| In software that is not ours, the command a disk copy recommends can lose everything, as we predicted (by our own commit times, before we built it) | [forgotten delete](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [Graphile Worker](https://github.com/PDGamerSG/turning-point/actions/runs/52856367054), and [etcd](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765), where it is right. [55 of 55 machines that were never copied](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) ended the same way |
 | Merging equal states is right as far as we looked: 0 differences, power cuts included | the audits in the same two runs, and [the same moves worked out on paper](turning_point/paper.py) |
 | A runbook can be checked against a running machine that is only captured, with copies that reach nobody | [`prove_check.py`](scripts/prove_check.py), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52838754523) |
 | The same command from the same moment always ended in the same state, 0 of 13,440 copies differed. Copies of copies hold down to 72 levels | [results/depth.md](results/depth.md) |

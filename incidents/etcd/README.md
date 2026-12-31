@@ -39,5 +39,5 @@ A power cut (`docker kill`, then `docker start`) changed nothing in any of the 1
 - That the report must survive is our rule. If it could be made again, deleting it would still not free any space by itself.
 - Solved means that four more writes of 1 MiB go in. With fewer, a bigger share of half-solutions would pass.
 - Nobody writes while the operator works. A writer that keeps trying would raise the alarm again after a disarm that came too early.
-- One member only. In a cluster every member has to be defragmented, and a copy of one machine would not show the others.
+- One member only. [Defragmenting blocks a live member](https://etcd.io/docs/v3.6/op-guide/maintenance/#defragmentation) while it runs. In a cluster every member has to be defragmented, and a copy of one machine would not show the others.
 - Nothing in memory matters here, and that is the point. It shows that the method can also say "a copy of the disk is enough". It does not show how often that is so.
