@@ -2,8 +2,8 @@
 
 A primary and a standby that follows it, with PostgreSQL's own time limits: a replication connection that was
 silent for 60 seconds is ended. They are captured together, once. That instant is opened at once, and again
-when it is older than the limit, each time as Virtax does it and with the clock of the point. Nothing was silent
-in the original, so an ended connection in a copy is not true of it.
+when it is older than the limit, each time as Virtax does it and with the clock of the point. Nothing was
+silent in the original, so an ended connection in a copy is not true of it.
 
 Needs the patched Virtax (virtax-patch/install.sh) and the image of incidents/failover.
 """
