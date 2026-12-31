@@ -172,3 +172,39 @@ def test_the_workflow_of_the_incidents_shows_a_run_without_an_answer():
     """It once ignored the exit code, and a run with ten undecided positions was green."""
     text = (Path(__file__).parent.parent / ".github" / "workflows" / "incidents.yml").read_text()
     assert "--strict" in text and "|| true" not in text and 'exit "$code"' in text
+
+
+@pytest.mark.parametrize("code", [124, 126, 127, 137])
+async def test_a_grader_that_gave_no_answer_leaves_the_position_open(code):
+    """It timed out, could not be run or was killed. That is no verdict on the machine."""
+
+    def broken(state, command, user):
+        return Result(code, "") if command == "solved" else shell(state, command, user)
+
+    table = await Solver(FakeEngine(boot, broken), incident(read(FILE))).solve(audits=3)
+    start = table.positions[0]
+    assert start.passes is None and not start.proven_lost and "grading" in start.open_because
+    assert f"({code})" in start.open_because
+    assert {word for _, word, _ in verdicts(table)} == {"UNKNOWN"}
+
+
+@pytest.mark.parametrize("code", [1, 2, 3, 255])
+async def test_any_other_exit_code_of_the_grader_means_not_solved(code):
+    def strict(state, command, user):
+        done = shell(state, command, user)
+        return Result(code, "") if command == "solved" and done.code else done
+
+    table = await Solver(FakeEngine(boot, strict), incident(read(FILE))).solve()
+    assert table.positions[0].passes is False and shortest(table) == ["resume"]
+
+
+async def test_a_grader_that_fails_once_is_asked_again():
+    failures = iter([124])
+
+    def slow(state, command, user):
+        if command == "solved" and (code := next(failures, 0)):
+            return Result(code, "")
+        return shell(state, command, user)
+
+    table = await Solver(FakeEngine(boot, slow), incident(read(FILE))).solve()
+    assert table.positions[0].passes is False and table.positions[0].wins_in == 1

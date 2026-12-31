@@ -57,6 +57,13 @@ OPTIONAL = {
     "wait_seconds": int,
     "same_name": bool,
 }
+NO_ANSWER = {
+    124: "it ran out of time",
+    126: "it, or something in it, cannot be executed",
+    127: "it, or something in it, was not found",
+    137: "it was killed",
+}
+"""Exit codes of `passes` that say nothing about the machine. 0 is solved, any other code is not solved."""
 
 
 def read(text: str) -> dict[str, Any]:
@@ -140,7 +147,10 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         return "the state command says so" if why is True else str(why) if why else None
 
     async def passes(room: Room) -> bool:
-        return (await room.run(given["passes"], user="root", timeout=limit)).code == 0
+        done = await room.run(given["passes"], user="root", timeout=limit)
+        if why := NO_ANSWER.get(done.code):
+            raise EngineError(f"`passes` gave no answer: {why} ({done.code}): {done.output.strip()[-300:]}")
+        return done.code == 0
 
     async def copy_of(engine: Engine) -> Room:
         return await engine.open(moment)

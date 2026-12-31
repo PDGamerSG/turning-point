@@ -137,6 +137,8 @@ The first official run left merges through a power cut out of its audit. A revie
 
 These audits compared where every command leads. They did not grade the copy that had come in the other way. So a repair that the state does not show could have passed unnoticed. Another reviewer showed that on 31 December. The audit now compares the state on arrival and the grade too, but these tables are from before, and we have not solved them again. What speaks for them is the check on paper in the last row: it agrees with every grade.
 
+Until 31 December a check that ran out of time or could not be run counted as "not solved" in the incidents in public software. That was wrong: it says nothing about the machine. Now such a state stays open. Their published tables do not record which exit code a check gave, so we cannot rule out that it happened there.
+
 What does the best command according to a copy of the disk alone do on the real machine? At the start of each incident:
 
 | Kind | Work still alive | Work already dead |
