@@ -33,7 +33,7 @@ We cut the power of some machines, then ended the stuck tasks.
 
 The list is in two memories, and one is enough, if the workers can talk in time. When the broker restarts too, the new worker asks once, hears nothing, and pays. The old one notices only up to 30 seconds later that its connection is dead.
 
-**On real Virtax** we opened one instant of the running machines eight times, each time with the memory of other machines ([every state](../../results/celery/whose-memory.json)). All eight ended as in Docker: solved with the memory of both workers, or of the broker and one worker. Paid in the other four.
+**On real Virtax** the solver opened 104 copies of the three machines [on a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52977096694), with the same verdict for every command. It found 6 positions: 5 can be won, 1 is lost. The audit compared 42 commands on another path: 0 differences ([the table](../../results/celery/table.json)). Then we opened one instant of the running machines eight times, each time with the memory of other machines ([every state](../../results/celery/whose-memory.json)). All eight ended as in Docker: solved with the memory of both workers, or of the broker and one worker. Paid in the other four.
 
 ## The prediction
 
