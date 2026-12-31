@@ -1,4 +1,5 @@
-name: clock
+# Build Virtax with our two patches, and prove on a fresh cluster what each of them does.
+name: patch
 on:
   workflow_dispatch:
   pull_request:
@@ -6,7 +7,9 @@ on:
       - "virtax-patch/**"
       - "scripts/prove_clock.py"
       - "scripts/prove_clock_group.py"
-      - ".github/workflows/clock.yml"
+      - "scripts/prove_check_group.py"
+      - "turning_point/engine/apart.py"
+      - ".github/workflows/patch.yml"
 
 permissions:
   contents: read
@@ -14,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-26.04
-    timeout-minutes: 22
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,8 +28,8 @@ jobs:
             ~/.cargo/registry
             ~/go/pkg/mod
             runs/clock/target
-          key: clock-26-x64-v0.1.28-${{ hashFiles('virtax-patch/*.patch', 'virtax-patch/build.sh') }}
-          restore-keys: clock-26-x64-v0.1.28-
+          key: patch-26-x64-v0.1.28-${{ hashFiles('virtax-patch/*.patch', 'virtax-patch/build.sh') }}
+          restore-keys: patch-26-x64-v0.1.28-
       - name: Install headers for the host module build
         run: |
           uname -a
@@ -97,3 +100,55 @@ jobs:
       - name: Show worker logs on failure
         if: failure()
         run: sudo journalctl --no-pager -n 120 -u virtax-worker
+
+  network:
+    name: ${{ matrix.name }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: one instant, networks copied
+            image: incidents/failover
+            run: python scripts/prove_group.py --captures 20 --own-network
+          - name: whose memory, networks copied
+            image: incidents/failover
+            run: >-
+              python scripts/whose_memory.py incidents/failover/incident.toml
+              "standby: /incident/standby.sh promote" --own-network --loses primary+app
+          - name: a running group from two official images
+            image: incidents/failover
+            run: python scripts/prove_check_group.py
+          - name: failover solved, networks copied
+            image: incidents/failover
+            run: python -m turning_point.check incidents/failover/incident.toml --own-network --keep-clock --strict
+          - name: celery solved, networks copied
+            image: incidents/celery
+            run: python -m turning_point.check incidents/celery/incident.toml --own-network --keep-clock --strict
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: clock-worker
+          path: runs/clock/bin
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --extra virtax
+      - run: ./scripts/room-image.sh ${{ matrix.image }}
+      - run: ./scripts/install-virtax.sh
+      - run: ./virtax-patch/install.sh
+      - name: Prove it
+        shell: bash
+        run: |
+          # 1 from the check means that a command is dangerous, which is the right answer for both incidents.
+          code=0
+          uv run --no-sync ${{ matrix.run }} > log.txt 2>&1 || code=$?
+          cat log.txt
+          { echo '```'; head -60 log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          case "$code:${{ matrix.name }}" in 0:* | 1:*solved*) ;; *) exit 1 ;; esac
+      - name: Show Virtax's logs on failure
+        if: failure()
+        run: sudo journalctl --no-pager -n 150 -u virtax-worker -u virtax-control

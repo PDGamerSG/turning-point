@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the two server programs on Linux x86-64. See v0.1.28 setup and release/build.
+# Build the three server programs on Linux x86-64. See v0.1.28 setup and release/build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -15,7 +15,7 @@ commit=$(git rev-parse HEAD)
 git apply --check "$root"/virtax-patch/*.patch
 git apply "$root"/virtax-patch/*.patch
 
-# Only the tools these two packages need. Use the versions and checksums in setup.
+# Only the tools these packages need. Use the versions and checksums in setup.
 fetch() {
     echo "Fetching $1"
     curl -fsSL --retry 4 --retry-all-errors "$1" -o "$work/$2"
@@ -43,8 +43,8 @@ go version
 bpf-linker --version
 ./setup --go-modules
 VIRTAX_RELEASE=0.1.28 VIRTAX_COMMIT="$commit" cargo build --release --locked \
-    --package virtax-vmm --package virtax-worker
-install -m 755 "$CARGO_TARGET_DIR"/release/virtax-{worker,vmm} "$out/bin/"
+    --package virtax-vmm --package virtax-worker --package virtax-control
+install -m 755 "$CARGO_TARGET_DIR"/release/virtax-{worker,vmm,control} "$out/bin/"
 release/license-files "$out/bin"
 cd "$out/bin"
-sha256sum virtax-worker virtax-vmm | tee SHA256SUMS
+sha256sum virtax-worker virtax-vmm virtax-control | tee SHA256SUMS

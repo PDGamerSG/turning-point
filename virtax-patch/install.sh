@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 bin=/usr/local/bin
 backup=/var/lib/virtax/clock-original
 unit=virtax-worker.service
+control=virtax-control.service
 mode=${1:-install}
 case $mode in
     install)
@@ -45,28 +46,28 @@ done
 empty
 if [[ $mode == install ]] && ! sudo test -e "$backup"; then
     sudo install -d -m 700 "$backup"
-    sudo cp -p "$bin"/virtax-{worker,vmm} "$backup/"
-    sudo sh -c 'cd "$1" && sha256sum virtax-worker virtax-vmm > SHA256SUMS' sh "$backup"
+    sudo cp -p "$bin"/virtax-{worker,vmm,control} "$backup/"
+    sudo sh -c 'cd "$1" && sha256sum virtax-worker virtax-vmm virtax-control > SHA256SUMS' sh "$backup"
 fi
 if [[ $mode == install ]]; then
     sudo sh -c 'cd "$1" && sha256sum --check SHA256SUMS' sh "$backup"
 fi
-sudo systemctl stop "$unit"
-trap 'sudo systemctl start "$unit"' EXIT
+sudo systemctl stop "$unit" "$control"
+trap 'sudo systemctl start "$control" "$unit"' EXIT
 empty
 if pgrep -x virtax-vmm >/dev/null; then
     sudo systemctl kill --kill-whom=all --signal=SIGTERM "$unit" || echo "Checking for remaining VMMs"
     for _ in {1..100}; do pgrep -x virtax-vmm >/dev/null || break; sleep 0.1; done
     if pgrep -a -x virtax-vmm; then echo "Old VMMs still running"; exit 1; fi
 fi
-for name in virtax-vmm virtax-worker; do
+for name in virtax-control virtax-vmm virtax-worker; do
     sudo install -m 755 "$source_dir/$name" "$bin/$name.clock"
 done
-for name in virtax-vmm virtax-worker; do
+for name in virtax-control virtax-vmm virtax-worker; do
     sudo mv -f "$bin/$name.clock" "$bin/$name"
     sudo sha256sum "$bin/$name"
 done
-sudo systemctl start "$unit"
+sudo systemctl start "$control" "$unit"
 trap - EXIT
 # The single-node installer configures spare VMMs. Wait for the new pool.
 for _ in {1..60}; do
@@ -77,6 +78,7 @@ sudo systemctl is-active "$unit"
 spares=$(pgrep -x virtax-vmm) || { echo "No new VMM within 60 seconds"; exit 1; }
 pid=$(systemctl show -p MainPID --value "$unit")
 sudo cmp "$source_dir/virtax-worker" "/proc/$pid/exe"
+sudo cmp "$source_dir/virtax-control" "/proc/$(systemctl show -p MainPID --value "$control")/exe"
 echo "Verified worker PID $pid"
 if [[ $mode == restore ]]; then
     for spare in $spares; do sudo cmp "$source_dir/virtax-vmm" "/proc/$spare/exe"; done

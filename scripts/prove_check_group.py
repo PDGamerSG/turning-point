@@ -3,7 +3,7 @@
 We play the owner of two machines from two official images, nothing added to either: PostgreSQL, and the desk
 of somebody in the office, whose psql is connected to it. From the desk all orders were deleted, in a
 transaction that is still open. The nightly job hangs behind it. Only the memory of both machines and the
-connection between them know about it. Then we check the running machines, each try in a copy of their network:
+connection between them know about it. Then we check the running machines, each try on a copied network:
   1. the verdicts: ending the session is safe, committing it is danger;
   2. the machines: the same processes, the same open transaction, still running;
   3. nothing of ours is left in the cluster, and nothing of the owner's is gone.
@@ -39,6 +39,7 @@ SOLVED = f"""test "$({SQL} -c 'select count(*) filter (where paid) = 436 from or
 FILE = """
 name = "left-open"
 machines = { db = {}, desk = {} }
+ready = "test -e /srv/typed || psql -h 127.0.0.1 -U postgres -c 'select 1'"
 state = "sh /srv/state"
 passes = "db: sh /srv/solved"
 moves = [
