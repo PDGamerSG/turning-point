@@ -26,10 +26,6 @@ Built with [three.js](https://threejs.org), [GSAP](https://gsap.com), [Lenis](ht
 
 ## Publishing
 
-The page is on Vercel, in the project `turning-point`, with `site` as its root directory. A merge does not publish it. From a clean checkout of `main`, with the project linked:
-
-```sh
-vercel deploy --prod
-```
+The page is a static site on Render, described in [`render.yaml`](../render.yaml). Every merge to `main` that changes the page, the solved tables or the exam's scores publishes it again.
 
 [`site.yml`](../.github/workflows/site.yml) builds the page for every change to it, so a broken build is seen before the merge. It would also publish to GitHub Pages, if somebody switched that on for the repository.
