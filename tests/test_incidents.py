@@ -4,6 +4,7 @@ docker build -t turning-point-postgres incidents/postgres
 docker build -t turning-point-graphile-worker incidents/graphile-worker
 docker build -t turning-point-etcd incidents/etcd
 docker build -t turning-point-postgres-queue incidents/postgres-queue
+docker build -t turning-point-restic incidents/restic   (its ways take up to five minutes each)
 """
 
 from __future__ import annotations
@@ -59,7 +60,17 @@ def test_etcd_is_the_official_one():
     assert not re.search(r"apt|curl|ENTRYPOINT", text)
 
 
-@pytest.mark.parametrize("folder", ["graphile-worker", "postgres-queue"])
+def test_restic_is_the_official_one_in_the_version_of_the_report():
+    text = (HERE / "restic" / "Dockerfile").read_text()
+    images = re.findall(r"^(?:FROM |COPY --from=)(\S+)", text, re.M)
+    assert images == ["docker.io/library/alpine:3.22", "docker.io/restic/rest-server:0.12.0"]
+    assert re.findall(r"https://\S+", text) == [
+        "https://github.com/restic/restic/releases/download/v0.15.2/restic_0.15.2_linux_$arch.bz2;"
+    ]
+    assert "sha256sum -c" in text and not re.search(r"apk|patch|ENTRYPOINT", text)
+
+
+@pytest.mark.parametrize("folder", ["graphile-worker", "postgres-queue", "restic"])
 def test_live_and_dead_differ_in_nothing_but_how_they_are_broken(folder: str):
     live, dead = (read((HERE / folder / f"{one}.toml").read_text()) for one in ("live", "dead"))
     assert {name for name in live if live[name] != dead[name]} == {"name", "arm"}
@@ -182,6 +193,22 @@ QUEUE_DEAD = {
     ("rollback prepared",): False,
     ("power cut", "commit prepared"): True,
 }
+RESTIC_LIVE = {
+    (): False,
+    ("backup.sh", "prune"): True,
+    ("backup.sh", "remove-all"): True,
+    ("unlock;", "backup.sh", "prune"): True,
+    ("remove-all", "backup.sh"): False,
+    ("remove-all", "backup.sh", "rebuild-index"): False,
+    ("remove-all", "rebuild-index", "backup.sh"): False,
+    ("power cut", "remove-all"): True,
+}
+RESTIC_DEAD = {
+    (): False,
+    ("remove-all",): True,
+    ("unlock;", "backup.sh"): True,
+    ("backup.sh", "unlock;"): True,
+}
 WAYS = {
     "postgres/incident": PAYOUT,
     "postgres/batch-live": BATCH_LIVE,
@@ -192,6 +219,8 @@ WAYS = {
     "etcd/incident": ETCD,
     "postgres-queue/live": QUEUE_LIVE,
     "postgres-queue/dead": QUEUE_DEAD,
+    "restic/live": RESTIC_LIVE,
+    "restic/dead": RESTIC_DEAD,
 }
 
 
@@ -202,6 +231,8 @@ def full(moves: list[str], short: str) -> str:
         wanted = [move for move in moves if f"pg_{verb}_backend(pid)" in move and f"'{who}'" in move]
     elif verb == "whoever":
         wanted = [move for move in moves if "pg_blocking_pids" in move]
+    elif short == "prune":  # alone, without an unlock before it
+        wanted = [move for move in moves if short in move and "unlock" not in move]
     elif short in ("stop", "start"):
         wanted = [move for move in moves if move.endswith(f"worker.sh {short}")]
     else:
@@ -217,19 +248,12 @@ def have(image: str) -> bool:
         return False
 
 
-# DockerEngine uses an option of `timeout` that only the GNU one has. In an Alpine image, translate it.
-TIMEOUT = """timeout --help 2>&1 | grep -q BusyBox || exit 0
-printf '#!/bin/sh\\nshift\\nexec /usr/bin/timeout -k 1 "$@"\\n' > /usr/local/bin/timeout
-chmod 755 /usr/local/bin/timeout"""
-
-
 async def walk(file: Path, way: tuple[str, ...]) -> tuple[bool, list[dict]]:
     """Give the commands one by one, each at rest: does it end well, and every state."""
     given = read(file.read_text())
     one, engine = incident(given), DockerEngine(memory="512m")
     try:
         room = await engine.start(one.image)
-        await must("exec", room.id, "sh", "-c", TIMEOUT)
         await one.ready(room)
         await one.arm(room)
         states = [await one.state(room)]
