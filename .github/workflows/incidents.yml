@@ -5,7 +5,7 @@ on:
     inputs:
       files: { description: "which ones, for example incidents/redis/*.toml; empty: all but restic", default: "" }
   pull_request:
-    paths: ["incidents/**", ".github/workflows/incidents.yml"]
+    paths: ["incidents/**", "!incidents/others/**", ".github/workflows/incidents.yml"]
 concurrency:
   group: incidents-${{ github.ref }}
   cancel-in-progress: true
@@ -22,9 +22,10 @@ jobs:
         env:
           FILES: ${{ inputs.files }}
         run: |
-          # restic has no clean answer on Virtax yet, so it runs only when somebody names it.
+          # restic has no clean answer on Virtax yet, so it runs only when somebody names it. Those in others/
+          # need a bigger machine and a workflow of their own, others.yml.
           if [ -n "$FILES" ]; then found=$(find incidents docs/template -path "$FILES" -name '*.toml')
-          else found=$(find incidents -name '*.toml' -not -path 'incidents/restic/*'); fi
+          else found=$(find incidents -name '*.toml' -not -path 'incidents/restic/*' -not -path 'incidents/others/*'); fi
           found=$(echo "$found" | grep . | sort | jq -Rcn '[inputs]')
           [ "$found" != "[]" ] || { echo "::error::no incident file matches ${FILES:-the default}"; exit 1; }
           echo "files=$found" >> "$GITHUB_OUTPUT"

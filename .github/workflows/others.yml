@@ -1,10 +1,11 @@
 # Incidents that others wrote, with their own fault, check and solution. One machine holds Docker and their whole lab.
 name: others
 on:
-  push:
-    branches: [feat/incidents-by-others]
+  workflow_dispatch:
+  pull_request:
+    paths: ["incidents/others/**", ".github/workflows/others.yml"]
 concurrency:
-  group: others-${{ github.sha }}
+  group: others-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -17,11 +18,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        incident: [devops-labs/disk-full]
+        incident: [dbre-academy/final-incident, dbre-academy/metadata-lock, devops-labs/disk-full]
     runs-on: ubuntu-26.04
     timeout-minutes: 350
     env:
       FILE: incidents/others/${{ matrix.incident }}.toml
+      SHAPE: --memory 2560 --cpus 2 --rooms 3
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -31,15 +33,14 @@ jobs:
       - run: ./scripts/room-image.sh "$(dirname "$FILE")"
       - run: ./scripts/install-virtax.sh
         env:
-          POOL_SIZE: 72GiB  # every state keeps the memory of two MySQL servers
+          POOL_SIZE: 72GiB  # every state keeps the memory of a whole lab
       - name: Check every command
         run: |
           mkdir -p runs/others
           name=$(basename "$FILE" .toml)
           # 0 and 1 are answers. Anything else is none, and the job must say so.
           code=0
-          while sleep 120; do echo "$(date +%T) $(free -m | sed -n 2p) $(df -h / | tail -1)"; done &
-          uv run python -m turning_point.check "$FILE" --strict --memory 2560 --cpus 2 --rooms 3 \
+          uv run python -m turning_point.check "$FILE" --strict $SHAPE \
             --max-positions 300 --table "runs/others/$name.json" > "runs/others/$name.txt" || code=$?
           cat "runs/others/$name.txt"
           { echo "### $name"; echo '```'; cat "runs/others/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
