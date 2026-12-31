@@ -191,9 +191,7 @@ class GroupEngine:
             limited("machine", self.one.client.machine.get(one.id)) for one in room.rooms.values()
         )
         outer = {name: address_of(one) for name, one in zip(room.rooms, placed, strict=True)}
-        done = await together(
-            one.run(joining(name, outer), user="root") for name, one in room.rooms.items()
-        )
+        done = await together(one.run(joining(name, outer), user="root") for name, one in room.rooms.items())
         for name, one in zip(room.rooms, done, strict=True):
             if one.code:
                 raise EngineError(f"{name} could not be joined to the others: {one.output}")

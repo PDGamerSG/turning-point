@@ -86,7 +86,7 @@ def read(text: str) -> dict[str, Any]:
             raise ValueError(f"{name} must be a list of commands")
     machines = given.get("machines", {})
     if not all(isinstance(one, dict) for one in machines.values()) or ("machines" in given and not machines):
-        raise ValueError("machines must give each machine its environment: { app = { ROLE = \"app\" }, ... }")
+        raise ValueError('machines must give each machine its environment: { app = { ROLE = "app" }, ... }')
     if len(set(given["moves"])) < len(given["moves"]) or not given["moves"]:
         raise ValueError("moves must hold at least one command, and none twice")
     return given | {"names": names}
@@ -347,7 +347,9 @@ async def main() -> int:
         return 2
 
     if said.get("machines") and (given.machine or given.docker):
-        print("a file with several machines works neither with --machine nor with --docker yet", file=sys.stderr)
+        print(
+            "a file with several machines works neither with --machine nor with --docker yet", file=sys.stderr
+        )
         return 2
     if given.docker:
         return await in_docker(said, given.memory)

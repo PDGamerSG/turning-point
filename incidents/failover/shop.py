@@ -127,7 +127,9 @@ def state() -> dict:
         "waiting": len(list(QUEUE.iterdir())),
         "confirmed": len(list(TAKEN.iterdir())),
         "confirmed_but_gone": gone,
-        "beyond_repair": f"{gone} confirmed orders are not on the server that takes orders now" if gone else None,
+        "beyond_repair": f"{gone} confirmed orders are not on the server that takes orders now"
+        if gone
+        else None,
     }
 
 
