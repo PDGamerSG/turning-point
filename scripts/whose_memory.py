@@ -19,6 +19,7 @@ from itertools import combinations
 from pathlib import Path
 
 from turning_point.check import incident, read
+from turning_point.engine.apart import ApartEngine
 from turning_point.engine.group import GroupEngine
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
@@ -32,13 +33,19 @@ async def main() -> int:
     ask.add_argument(
         "--loses", help="fail unless it is lost exactly where these keep theirs, as in primary+app"
     )
+    ask.add_argument(
+        "--own-network",
+        action="store_true",
+        help="copy the network too, with its addresses; needs the patches in virtax-patch/",
+    )
     ask.add_argument("--out", type=Path)
     given = ask.parse_args()
     said = read(given.file.read_text())
     broken, names = incident(said), list(said["machines"])
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"])
     one = VirtaxEngine(Shape(memory=512 << 20), at_once=given.rooms, credentials=login)
-    engine = GroupEngine(one, said["machines"], at_once=given.rooms)
+    make = ApartEngine if given.own_network else GroupEngine
+    engine = make(one, said["machines"], at_once=given.rooms)
     began = time.monotonic()
 
     def say(text: str) -> None:

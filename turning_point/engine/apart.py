@@ -1,8 +1,8 @@
 """Several machines as one room, on a copy of their own network. Nothing is put into them.
 
 Every copy of the group gets a network with an address space of its own. So each machine keeps the address
-it had, and so does every connection between them, while the originals and other copies have the same
-addresses at the same time. That needs the patch in virtax-patch/: stock Virtax keeps such scopes for networks that are
+it had, and so does every connection between them. The originals and other copies have the same addresses at
+the same time. That needs the patches in virtax-patch/: stock Virtax keeps such scopes for networks that are
 connected to a fabric, and refuses one that is connected to nothing.
 """
 
