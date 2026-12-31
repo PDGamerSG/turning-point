@@ -16,6 +16,10 @@ case "$1" in
                 echo "wal_level = replica"
                 echo "max_wal_senders = 4"
                 echo "wal_keep_size = 256MB"
+                # Both are 60 seconds by default, by the clock on the wall. That clock jumps in a copy, by the
+                # age of its point, and the two servers would hang up on each other. See README.md.
+                echo "wal_sender_timeout = 2h"
+                echo "wal_receiver_timeout = 2h"
             } >> "$DATA/postgresql.conf"
             echo "host replication all all trust" >> "$DATA/pg_hba.conf"
             sync

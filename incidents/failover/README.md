@@ -31,6 +31,19 @@ A connection has two ends. We opened the same instant eight times. Each time ano
 
 **A whole copy of any single machine would have hidden it.** [`PREDICTION.md`](PREDICTION.md) said so for all eight. A [free GitHub runner](https://github.com/PDGamerSG/turning-point/actions/runs/52966487723) gave the same eight answers in 48 seconds. Every state before and after: [results/failover/whose-memory.json](../../results/failover/whose-memory.json).
 
+## Solved to the end, and what the audit found
+
+With five commands there are 7 positions. Promoting first is the only first command that loses. Every other way out ends the old connection and then promotes: two commands.
+
+**Our audit refused the first run.** It gave "wait" a third time, minutes after the capture, and the standby no longer followed the primary. The reason is the clock. Virtax sets the clock of a copy to the present, so it jumps forward by the age of the point. PostgreSQL ends a replication connection that was silent for 60 seconds, by that clock:
+
+| Copies of one point | Replication |
+|---|---|
+| opened 3 seconds after it | goes on |
+| opened 78 seconds after it | ended: `terminating walsender process due to replication timeout` |
+
+Nothing had been silent. [restic](../restic/README.md) was misled by the same jump. We raised the two timeouts to two hours in this incident, so that the copies stay true to the original. The log is in [late-copy.txt](../../results/failover/late-copy.txt).
+
 ## How three machines become one room
 
 [`engine/group.py`](../../turning_point/engine/group.py). The solver is the same as for one machine.
