@@ -20,6 +20,8 @@ One training run per arm can only say that two adapters differ. After the exam b
 
 We will show all three gaps between `whole` and `files`. The first run, from the exam as planned, stays the headline whatever the others say. Three pairs are too few for a test of their own, so we only say whether they point the same way.
 
+**Not answered.** Added on 31 December 2026, after the exam: this training has not been done, and we do not promise it before the hackathon closes. Until then there is one training run for each arm, and that is a limit of the result.
+
 ## 4. What do rules without thinking score?
 
 "Always do it again" and "always let it continue" are played on the same 168 problems, without a model. A trained student that scores no better than one of them has learned a habit, not a judgement. (Better is not proof of judgement either: [addendum](exam-addendum.md), section 2.)
