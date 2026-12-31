@@ -38,7 +38,10 @@ So the whole copy said "no effect" about a command that solves the incident ([ru
 
 **The repair, and what we expect of it.** Written on 31 December 2026, 10:53 Indian time, before it was run: an incident can ask for `same_name = true`, and then every whole copy is called as its original was, right after it starts. We run both restic incidents once with it. We expect that `unlock` is SAFE in the dead twin and still without effect in the live one. The live incident also failed its audit in two runs, with 4 commands that ended differently on the other path. We do not expect the name to repair that. The four commands without effect are repeated in the audit, and we think that the running backup ends by itself meanwhile. The audit now says what differed, so this run will show it. The wrong result stays published either way. (A first [try](https://github.com/PDGamerSG/turning-point/actions/runs/52908296727) gave no answer at all: it asked a paused machine for its name. Repaired at 10:59, the expectation is unchanged.)
 
-**Not run yet.** The result will stand here.
+**The result** ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52908916324), [outputs](../results/restic)):
+
+- **Dead twin: as expected.** With the original's name the whole copies say that `unlock` solves it, as the original does. The audit found no difference. This is one run. The first, wrong answer stays above.
+- **Live twin: `unlock` without effect, as expected. The audit failed again, but not for the reason we gave.** We thought that the backup reaches its end while the commands are repeated. It does not. In all four repeats it was no longer running, its lock was gone, and the fourth day was **not** saved. So the backup had given up. We do not know why. One guess is the clock, which jumps forward in a copy, while restic goes by the age of its lock. We have not tested that. **We do not trust the map of the live incident.** What we rely on is 14 of 14 machines that were never copied.
 
 ## What the machines that were never copied prove about it
 

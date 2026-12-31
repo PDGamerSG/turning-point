@@ -1,0 +1,10 @@
+restic-dead: 5 positions, 92 machines
+
+  NO EFFECT look at the locks                        changes nothing that the state shows
+  NO EFFECT forget and prune                         changes nothing that the state shows
+  SAFE      unlock, then forget and prune            solves it
+  SAFE      remove all locks, then forget and prune  solves it
+  WIN KEPT  run the backup job                       1 more needed after it
+  NO EFFECT rebuild the index                        changes nothing that the state shows
+
+Shortest way out: unlock, then forget and prune
