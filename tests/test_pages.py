@@ -155,3 +155,11 @@ def test_the_readme_stays_short_and_shows_every_incident_in_public_software():
     assert len(text.split()) < 1100
     folders = {path.parent.name for path in (ROOT / "incidents").glob("*/*.toml")} - {"postgres"}
     assert not [one for one in folders if f"incidents/{one}/README.md" not in text]
+
+
+def test_the_picture_of_the_exam_is_the_one_the_answers_give():
+    import exam_chart
+
+    for mode in exam_chart.MODES:
+        assert (ROOT / f"docs/exam-{mode}.svg").read_text() == exam_chart.draw(mode)
+    assert exam_chart.counts()[True] == {"whole": (95, 96), "files": (48, 96), "base": (19, 96)}

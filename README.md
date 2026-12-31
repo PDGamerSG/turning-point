@@ -44,7 +44,9 @@ The solver checks itself: 1,260 moves compared, 0 different. [All evidence](docs
 
 **An agent's commands, rehearsed first.** One small model, two arranged incidents. Without it, it lost 22 of 40 attempts, with disk copies 17, with whole copies 0, but 16 of those stayed unsolved. A readable first look did nearly as well in one. [All attempts](docs/agents-with-a-gate.md).
 
-**Does this matter for training? In our exam, yes.** On 168 problems written by us, the student taught by whole copies passed **152 against 102 of 168** (p < 0.001); untrained, 52. A student learns what its copies teach, errors included: taught by disk copies, it did live work again in 43 of 60 live problems, against 5. **The gain is on the kinds it practised** (95 against 48 of 96). On kinds never practised we found no clear difference (57 against 54 of 72). A rule that never looks passes 144; 152 is not clearly better. One training run each. [All scores](docs/evidence.md#the-exam).
+**Does this matter for training? In our exam, yes.** On 168 problems written by us, the student taught by whole copies passed **152 against 102 of 168** (p < 0.001); untrained, 52. A student learns what its copies teach, errors included: taught by disk copies, it did live work again in 43 of 60 live problems, against 5. **The gain is on the kinds it practised.** On new kinds we found no clear difference. A rule that never looks passes 144; 152 is not clearly better. [All scores](docs/evidence.md#the-exam).
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/exam-dark.svg"><img src="docs/exam-light.svg" alt="Lessons' kinds: 95, 48, 19 of 96. New kinds: 57, 54, 33 of 72."></picture>
 
 ## How it uses Virtax
 
@@ -61,7 +63,7 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 
 - We or our test users, AI agents, arranged every incident. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves something out, a verdict can be wrong.
-- These are operators' mistakes, not faults of the software. In the example, prepared transactions are on (off by default), and a backup would restore the orders.
+- These are operators' mistakes, not faults of the software. In the example, prepared transactions are on (off by default); a backup helps.
 - **A whole copy misled us in one incident:** a copy has a new name, and restic decides by it. The disk copy was right there. No other incident [reads the name](docs/what-a-copy-changes.md).
 
 [All limits](docs/limits.md), [hard questions](docs/hard-questions.md), [what is new](docs/what-is-new.md), [neighbours](docs/neighbours.md).

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 724 328" width="724" height="328" role="img" aria-label="Exam problems passed by three students" font-size="15" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<text x="0" y="26" fill="#efefef" font-size="17" font-weight="600">Kinds of problem in the lessons</text>
+<path d="M196.0 40V130" stroke="#3d444d"/>
+<path d="M306.0 40V130" stroke="#3d444d"/>
+<path d="M416.0 40V130" stroke="#3d444d"/>
+<path d="M526.0 40V130" stroke="#3d444d"/>
+<path d="M636.0 40V130" stroke="#3d444d"/>
+<text x="186" y="60.0" fill="#efefef" text-anchor="end">taught by whole copies</text>
+<path d="M196 46.0h431.4q4 0 4 4v10q0 4 -4 4h-431.4z" fill="#338ced"/>
+<path d="M611.1 55.0H635.2M611.1 51.0v8M635.2 51.0v8" stroke="#efefef" stroke-width="1.5" fill="none"/>
+<text x="650" y="60.0" fill="#efefef" font-weight="600">95 of 96</text>
+<text x="186" y="90.0" fill="#efefef" text-anchor="end">taught by disk copies</text>
+<path d="M196 76.0h216.0q4 0 4 4v10q0 4 -4 4h-216.0z" fill="#e76624"/>
+<path d="M372.8 85.0H459.2M372.8 81.0v8M459.2 81.0v8" stroke="#efefef" stroke-width="1.5" fill="none"/>
+<text x="650" y="90.0" fill="#efefef" font-weight="600">48 of 96</text>
+<text x="186" y="120.0" fill="#efefef" text-anchor="end">untrained</text>
+<path d="M196 106.0h83.1q4 0 4 4v10q0 4 -4 4h-83.1z" fill="#656c76"/>
+<path d="M253.4 115.0H323.0M253.4 111.0v8M323.0 111.0v8" stroke="#efefef" stroke-width="1.5" fill="none"/>
+<text x="650" y="120.0" fill="#efefef" font-weight="600">19 of 96</text>
+<text x="0" y="168" fill="#efefef" font-size="17" font-weight="600">New kinds of problem</text>
+<path d="M196.0 182V272" stroke="#3d444d"/>
+<path d="M306.0 182V272" stroke="#3d444d"/>
+<path d="M416.0 182V272" stroke="#3d444d"/>
+<path d="M526.0 182V272" stroke="#3d444d"/>
+<path d="M636.0 182V272" stroke="#3d444d"/>
+<text x="186" y="202.0" fill="#efefef" text-anchor="end">taught by whole copies</text>
+<path d="M196 188.0h344.3q4 0 4 4v10q0 4 -4 4h-344.3z" fill="#338ced"/>
+<path d="M497.1 197.0H578.6M497.1 193.0v8M578.6 193.0v8" stroke="#efefef" stroke-width="1.5" fill="none"/>
+<text x="650" y="202.0" fill="#efefef" font-weight="600">57 of 72</text>
+<text x="186" y="232.0" fill="#efefef" text-anchor="end">taught by disk copies</text>
+<path d="M196 218.0h326.0q4 0 4 4v10q0 4 -4 4h-326.0z" fill="#e76624"/>
+<path d="M477.2 227.0H563.7M477.2 223.0v8M563.7 223.0v8" stroke="#efefef" stroke-width="1.5" fill="none"/>
+<text x="650" y="232.0" fill="#efefef" font-weight="600">54 of 72</text>
+<text x="186" y="262.0" fill="#efefef" text-anchor="end">untrained</text>
+<path d="M196 248.0h197.7q4 0 4 4v10q0 4 -4 4h-197.7z" fill="#656c76"/>
+<path d="M349.2 257.0H447.9M349.2 253.0v8M447.9 253.0v8" stroke="#efefef" stroke-width="1.5" fill="none"/>
+<text x="650" y="262.0" fill="#efefef" font-weight="600">33 of 72</text>
+<text x="196.0" y="288" fill="#9198a1" font-size="13" text-anchor="middle">0%</text>
+<text x="306.0" y="288" fill="#9198a1" font-size="13" text-anchor="middle">25%</text>
+<text x="416.0" y="288" fill="#9198a1" font-size="13" text-anchor="middle">50%</text>
+<text x="526.0" y="288" fill="#9198a1" font-size="13" text-anchor="middle">75%</text>
+<text x="636.0" y="288" fill="#9198a1" font-size="13" text-anchor="middle">100%</text>
+<text x="0" y="316" fill="#9198a1" font-size="13">Exam problems passed. Thin lines: 95% ranges. One training run for each student.</text>
+</svg>
