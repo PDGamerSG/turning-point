@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import random
 
 import pytest
 from test_solve import boot, incident, never, nothing, shell
 
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine, FakeRoom
-from turning_point.solve import Solver
+from turning_point.solve import Solver, together
 
 
 class Busy(FakeRoom):
@@ -118,3 +119,55 @@ async def test_a_way_in_that_leads_elsewhere_the_second_time_is_noticed():
     solver._audit = by_command_only
     table = await solver.solve(audits=1)
     assert table.audit["merges_checked"] == table.audit["different"] == 1
+
+
+async def test_when_one_copy_fails_the_others_are_ended_before_their_point_is_dropped():
+    """One grader breaks at once, the moves beside it are still running."""
+    dropped_while_running, running = [], 0
+
+    class Slow(FakeEngine):
+        async def drop(self, moment):
+            dropped_while_running.append(running)
+            await super().drop(moment)
+
+    async def slow_state(room):
+        nonlocal running
+        running += 1
+        try:
+            await asyncio.sleep(0.05)
+            return {"work": room.state.memory["work"], "paid": room.state.disk["paid"]}
+        finally:
+            running -= 1
+
+    async def breaks(room):
+        raise RuntimeError("not a machine's fault")
+
+    engine = Slow(boot, shell)
+    before = asyncio.all_tasks()
+    solver = Solver(engine, incident(state=slow_state))
+    await solver._start()
+    solver.incident = incident(state=slow_state, passes=breaks)
+    solver.twins = [(0, 0, "look")]
+    with pytest.raises(RuntimeError):
+        await solver._audit(1, random.Random(0))
+    assert dropped_while_running == [0]
+    assert asyncio.all_tasks() == before and not engine.rooms
+
+
+async def test_together_ends_its_jobs_when_it_is_cancelled_itself():
+    ended = []
+
+    async def job(name):
+        try:
+            await asyncio.sleep(60)
+        finally:
+            await asyncio.sleep(0)
+            ended.append(name)
+
+    whole = asyncio.create_task(together(job(name) for name in "ab"))
+    await asyncio.sleep(0.01)
+    whole.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await whole
+    assert ended == ["a", "b"]
+    assert await together([asyncio.sleep(0, "x"), asyncio.sleep(0, "y")]) == ["x", "y"]

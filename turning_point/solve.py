@@ -16,7 +16,7 @@ import json
 import logging
 import random
 from collections import deque
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
@@ -144,6 +144,20 @@ class Table:
         return cls(positions=[Position(**one) for one in data["positions"]], **rest)
 
 
+async def together[T](jobs: Iterable[Coroutine[Any, Any, T]]) -> list[T]:
+    """Like asyncio.gather, but nothing goes on after it: if one job fails, the others are ended first.
+
+    Otherwise they would still work with a point or a room that the caller is about to remove.
+    """
+    tasks = [asyncio.ensure_future(one) for one in jobs]
+    try:
+        return await asyncio.gather(*tasks)
+    finally:
+        for one in tasks:
+            one.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 def fingerprint(state: State) -> str:
     return hashlib.sha256(json.dumps(state, sort_keys=True).encode()).hexdigest()
 
@@ -212,7 +226,7 @@ class Solver:
             await self._start()
             line = [0]
             while line:
-                found = await asyncio.gather(*(self._expand(at) for at in line))
+                found = await together(self._expand(at) for at in line)
                 line = sorted({new for some in found for new in some})
             walk_forwards(self.table.positions)
             work_backwards(self.table.positions)
@@ -242,9 +256,9 @@ class Solver:
         here = self.table.positions[at]
         if here.lost_because or here.open_because:
             return []
-        new = await asyncio.gather(*(self._move(at, move) for move in (*self.table.moves, None)))
+        new = await together(self._move(at, move) for move in (*self.table.moves, None))
         fresh = [one for one in new if one is not None]
-        await asyncio.gather(*(self._judge(one) for one in fresh))
+        await together(self._judge(one) for one in fresh)
         return fresh
 
     async def _move(self, at: int, move: str | None) -> int | None:
@@ -377,9 +391,8 @@ class Solver:
                 finally:
                     await room.close()
                 try:
-                    passes, *seen = await asyncio.gather(
-                        self._grade(twin), *(self._peek(twin, one) for one in (*self.table.moves, None))
-                    )
+                    jobs = [self._peek(twin, one) for one in (*self.table.moves, None)]
+                    passes, *seen = await together([self._grade(twin), *jobs])
                 finally:
                     await self.engine.drop(twin)
             except EngineError as error:
@@ -406,7 +419,7 @@ class Solver:
                         way = f"{move or 'power cut'} from {at} to {to}, then {one or 'power cut'}"
                         log.warning("%s: audit: %s: got %s, not %s", self.incident.name, way, got, wanted)
         idle = [move for move, to in self.table.positions[0].after.items() if to == 0] if times else []
-        for same in await asyncio.gather(*(self._again(move) for move in idle)):
+        for same in await together(self._again(move) for move in idle):
             report["failed" if same is None else "repeats_checked"] += 1
             report["different"] += same is False
         self.table.audit = report
@@ -454,7 +467,7 @@ class Solver:
                 return None
 
         jobs = [(one.id, move) for one in lost for move in self.table.moves]
-        for answer in await asyncio.gather(*(still_lost(*job) for job in jobs)):
+        for answer in await together(still_lost(*job) for job in jobs):
             report["moves_from_lost"] += answer is not None
             report["repaired"] += answer is False
             self.table.audit["failed"] += answer is None

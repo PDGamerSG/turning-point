@@ -11,7 +11,6 @@ the best plan without their memory, and we can follow that plan on the real mach
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import shlex
@@ -20,7 +19,7 @@ from dataclasses import dataclass
 from itertools import combinations
 
 from .engine import Engine, EngineError, Room
-from .solve import Incident, Solver, Table
+from .solve import Incident, Solver, Table, together
 
 log = logging.getLogger(__name__)
 
@@ -184,12 +183,12 @@ class Blamer(Solver):
         if at != 0:
             return new
         ways = groups(self.services)
-        found = await asyncio.gather(*(self._lose(some) for some in ways for _ in range(self.times)))
+        found = await together(self._lose(some) for some in ways for _ in range(self.times))
         for number, some in enumerate(ways):
             here = found[number * self.times : (number + 1) * self.times]
             self.lost[some] = sorted({to for to, _ in here})
         fresh = sorted({to for to, is_new in found if is_new})
-        await asyncio.gather(*(self._judge(one) for one in fresh))
+        await together(self._judge(one) for one in fresh)
         return new + fresh
 
     async def _lose(self, some: Names) -> tuple[int, bool]:

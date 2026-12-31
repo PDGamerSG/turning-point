@@ -27,7 +27,7 @@ from typing import Any
 
 from . import problems
 from .engine import Engine, EngineError, Result, Room
-from .solve import Incident, Solver, State, Table, Worth, findings, fingerprint, work_backwards
+from .solve import Incident, Solver, State, Table, Worth, findings, fingerprint, together, work_backwards
 from .tasks import incident
 
 Facts = dict[tuple[str, str], str]
@@ -401,7 +401,7 @@ async def in_copies(
             await copy.close()
 
     try:
-        return list(await asyncio.gather(*(one(command, who) for command, who in commands.items())))
+        return await together(one(command, who) for command, who in commands.items())
     finally:
         await engine.drop(moment)
 
