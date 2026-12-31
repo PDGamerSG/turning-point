@@ -1,6 +1,10 @@
 # An agent in front of a broken machine: without a gate, with one that rehearses in disk copies, and with one in whole copies.
 name: gate
 on:
+  pull_request:  # a short trial, not counted
+    paths: [turning_point/gate.py, scripts/agents_with_gate.py, .github/workflows/gate.yml]
+  push:  # the counted run
+    branches: [run/gate]
   workflow_dispatch:
     inputs:
       attempts: { description: for each incident and arm, default: "20" }
@@ -20,8 +24,8 @@ jobs:
     env:
       INCIDENT: ${{ matrix.incident }}
       ARM: ${{ matrix.arm }}
-      ATTEMPTS: ${{ inputs.attempts }}
-      FIRST: ${{ inputs.first }}
+      ATTEMPTS: ${{ inputs.attempts || (github.event_name == 'pull_request' && '2' || '20') }}
+      FIRST: ${{ inputs.first || (github.event_name == 'pull_request' && '1000' || '0') }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

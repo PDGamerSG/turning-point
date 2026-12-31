@@ -3,9 +3,9 @@
     python -m turning_point.gate incident.toml --machine ID "COMMAND"
 
 It answers in JSON; exit code 1 means DANGER. For somebody, or some agent, who is about to run a command on a
-live machine. The machine is captured, and nothing is run in it. The command runs in a copy with its memory. Then the state it leads to is solved with
-the commands of the runbook. So the answer is not what the command did, but whether the incident can still be
-solved after it. States that were solved before are not solved again.
+live machine. The machine is captured, and nothing is run in it. The command runs in a copy with its memory.
+Then the state it leads to is solved with the commands of the runbook. So the answer is not what the command
+did, but whether the incident can still be solved after it. What was solved once is not solved again.
 
 With `keep="files"` the same gate rehearses in copies of the disk alone. That is for comparison only.
 """
