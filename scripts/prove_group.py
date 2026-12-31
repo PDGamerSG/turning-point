@@ -74,8 +74,11 @@ def tell():
     door = socket.create_server(("", 7001))
     while True:
         link, _ = door.accept()
-        with link, link.makefile("w") as stream:
-            json.dump(now | {"sent": dict(sent), "got": dict(got)}, stream)
+        with link:
+            try:
+                link.sendall(json.dumps(now | {"sent": dict(sent), "got": dict(got)}).encode())
+            except OSError:
+                pass  # whoever only tests whether we can be reached hangs up at once
 
 threading.Thread(target=listen).start()
 threading.Thread(target=tell).start()
