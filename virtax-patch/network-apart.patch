@@ -1,4 +1,4 @@
-From 375c78f0d244daba1a9474ec457b1c5a4fdb74ef Mon Sep 17 00:00:00 2001
+From 9837af04f7dcb589779a5fc358fa3c07d9c5bbda Mon Sep 17 00:00:00 2001
 From: PDGamerSG <177869559+PDGamerSG@users.noreply.github.com>
 Date: Thu, 31 Dec 2026 20:40:53 +0530
 Subject: [PATCH] Networks apart: rules 16, the last numbers name no fabric's
@@ -14,7 +14,11 @@ no name is asked of another server for it. The raise to these rules
 waits while a connected network has such a number.
 
 The device for names has the gateway's address, and the name server is
-bound to it on every host, so that it can answer in several scopes.
+bound to it on every host, so that it can answer in several scopes. It
+is a dummy, which has its hardware address from its making on: udev
+wrote its own over a tap's, and for up to a second the host then took
+every question for another host's. That was so for every connected
+network.
 ---
  cluster/src/apply.rs                 |  41 +++++--
  cluster/src/apply/fabric.rs          |  22 ++++
@@ -30,11 +34,12 @@ bound to it on every host, so that it can answer in several scopes.
  worker/bin/src/work.rs               |  21 +++-
  worker/bin/src/work/tests.rs         |  11 +-
  worker/network/src/model.rs          |   3 +
- worker/network/src/naming.rs         |  18 +++-
+ worker/network/src/naming.rs         |  37 +++++--
  worker/network/src/network.rs        |   5 +-
  worker/network/src/tests.rs          |   1 +
  worker/network/src/tests/boundary.rs |   1 +
- 18 files changed, 533 insertions(+), 53 deletions(-)
+ worker/network/src/tests/naming.rs   |   3 +
+ 19 files changed, 548 insertions(+), 60 deletions(-)
 
 diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
 index 00374b6..5f2c9cf 100644
@@ -1012,10 +1017,10 @@ index d4224b9..e9d99e7 100644
  
  #[derive(Clone, Debug, PartialEq, Eq)]
 diff --git a/worker/network/src/naming.rs b/worker/network/src/naming.rs
-index 2550604..f3f44b5 100644
+index 2550604..c4ffea1 100644
 --- a/worker/network/src/naming.rs
 +++ b/worker/network/src/naming.rs
-@@ -3,6 +3,7 @@
+@@ -3,12 +3,13 @@
  //! so that a question and its answer stay in the scope they were asked in.
  
  use std::collections::{BTreeMap, BTreeSet};
@@ -1023,7 +1028,25 @@ index 2550604..f3f44b5 100644
  use std::path::Path;
  
  use tracing::{error, info, warn};
-@@ -91,7 +92,7 @@ pub(crate) enum Made {
+ 
+-use crate::netlink::{Change, Netlink};
+-use crate::{Error, TapName, Vni, system};
++use crate::netlink::{Change, Kind, Netlink};
++use crate::{Error, Vni, system};
+ 
+ const PREFIX: &str = "vxn-";
+ /// Every device for names, as nftables matches a device's name.
+@@ -83,15 +84,15 @@ pub(crate) enum Made {
+ }
+ 
+ /// Makes the device for names of `vni`, or takes the one of the worker's
+-/// own that is there: a tap no machine opens, with no ARP, the gateway's
+-/// hardware address and `mtu`, brought up only once `attach` has given it
++/// own that is there: a dummy with no ARP, the gateway's hardware address
++/// from its making on and `mtu`, brought up only once `attach` has given it
+ /// its program. One that is there is set so again, every setting and its
+ /// program, since a make cut short after the alias leaves one half made. A
+ /// device of that name that is not the worker's own is never taken over.
  pub(crate) fn make(
      netlink: &mut Netlink,
      vni: Vni,
@@ -1032,7 +1055,24 @@ index 2550604..f3f44b5 100644
      mtu: u16,
      attach: impl FnOnce(u32) -> Result<(), Error>,
  ) -> Result<Made, Error> {
-@@ -119,18 +120,27 @@ fn set_up(
+@@ -104,9 +105,13 @@ pub(crate) fn make(
+         set_up(netlink, &name, index, gateway, mtu, attach)?;
+         return Ok(Made::Ready(index));
+     }
+-    let tap: TapName = name.parse()?;
+-    system::make_tap(&tap)?;
+-    let index = system::index(&name).ok_or(Error::NoTap(tap))?;
++    // Not a tap: a tap takes no hardware address at its making, and udev may
++    // write its own over the one given after. The host then takes a question
++    // for another host's and drops it, until the worker looks a second later,
++    // and the resolver that asked waits five.
++    let hardware = virtax_network_maps::hardware(gateway.octets());
++    netlink.make(&name, Kind::Dummy, Some(hardware))?;
++    let index = system::index(&name).ok_or_else(|| Error::NoDevice(name.clone()))?;
+     netlink.set(index, Change::Alias(alias(vni)))?;
+     set_up(netlink, &name, index, gateway, mtu, attach)?;
+     info!(device = %name, %vni, index, "a device for names of a routed network with a net here");
+@@ -119,18 +124,27 @@ fn set_up(
      netlink: &mut Netlink,
      name: &str,
      index: u32,
@@ -1063,6 +1103,14 @@ index 2550604..f3f44b5 100644
      attach(index)?;
      netlink.set(index, Change::Up)
  }
+@@ -181,6 +195,7 @@ pub(crate) fn changes(
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use crate::TapName;
+ 
+     #[test]
+     fn every_device_for_names_has_a_name_a_device_can_have() {
 diff --git a/worker/network/src/network.rs b/worker/network/src/network.rs
 index 89bcca6..56cac4b 100644
 --- a/worker/network/src/network.rs
@@ -1113,6 +1161,20 @@ index d58d26d..8314027 100644
      }];
      given
  }
+diff --git a/worker/network/src/tests/naming.rs b/worker/network/src/tests/naming.rs
+index 8c2bae5..45cff40 100644
+--- a/worker/network/src/tests/naming.rs
++++ b/worker/network/src/tests/naming.rs
+@@ -123,6 +123,9 @@ fn two_machines_of_two_scopes_at_one_address_are_each_answered_by_their_own_name
+             crate::names_device_ready(vni(VNI)),
+             "the device for names is made"
+         );
++        // A kind that is given its hardware address at its making: udev
++        // leaves such a one alone, and writes its own over a tap's.
++        sh(&format!("ip -d link show {device} | grep -qw dummy"));
+         let own_udp = bound(libc::SOCK_DGRAM, DEVICE);
+         let connected_udp = bound(libc::SOCK_DGRAM, &device);
+         let own_answers = answer_as(&own_udp, b"own");
 -- 
 2.54.0 (Apple Git-157)
 

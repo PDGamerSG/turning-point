@@ -145,6 +145,14 @@ for a real fabric. So the patch is small: about 200 lines without its tests.
   the question was lost, and Linux asks again only after five seconds. Now it is
   looked for a hundred times a second while it is missing. And in such a network a
   name counts as soon as its machine is to run, because all of them start together.
+- **A fault of Virtax 0.1.28 that this uncovered.** The device for names was a tap.
+  A tap has no hardware address of its own at first, and `udev` can write one over the
+  address that Virtax gives it. Until Virtax looks again, a second later, the kernel
+  takes every question for another computer's and drops it without a word. In 8,053
+  copies this happened 9 times, and packet captures of all 9 show it. On the overlay
+  inside the guests it happened in 0 of 4,988. It concerns every connected network in
+  its first second, not only ours. Now the device is of a kind that has its address from
+  the start, as Virtax's other devices have.
 
 The caller asks with what is there already, `virtax.Evpn(vni=...)` and any route
 target. No field is new, in the API or the SDKs. [`apart.py`](../turning_point/engine/apart.py)
