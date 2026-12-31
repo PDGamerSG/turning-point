@@ -14,6 +14,17 @@ const NAMES: Record<string, string> = {
   "held_lock-1": "Orders behind a lock, our largest",
 };
 
+const REPOSITORY = "https://github.com/PDGamerSG/turning-point/blob/main";
+const ABOUT: Record<string, string> = {
+  "postgres-queue-live": `${REPOSITORY}/incidents/postgres-queue/README.md`,
+  "postgres-which-session": `${REPOSITORY}/incidents/postgres/README.md`,
+  "mosquitto-new-password": `${REPOSITORY}/incidents/mosquitto/README.md`,
+  "redis-misconf": `${REPOSITORY}/incidents/redis/README.md`,
+  "graphile-worker-live": `${REPOSITORY}/incidents/graphile-worker/README.md`,
+  "etcd-space-exceeded": `${REPOSITORY}/incidents/etcd/README.md`,
+  "held_lock-1": `${REPOSITORY}/docs/evidence.md#the-incidents-of-our-own`,
+};
+
 /** Room under the lowest dot, for the line that says what the map cost. */
 const BELOW = 84;
 
@@ -25,7 +36,9 @@ interface Node {
   element: SVGGElement;
 }
 
-const can = (position: Position) => position.wins !== null || !position.lost;
+type Fate = "can" | "open" | "lost";
+/** Some positions were left open on purpose: nobody has shown that they can be won, nor that they are lost. */
+const fate = (position: Position): Fate => (position.wins !== null ? "can" : position.lost ? "lost" : "open");
 /**
  * Lines the tables list as plain state although a power cut would lose them. The same three tests as in by_rule()
  * of scripts/published_numbers.py: an order the partner still works on, and Redis settings changed at run time.
@@ -68,10 +81,13 @@ export function startMap(still: boolean) {
   const chart = field.querySelector("svg")!;
   const story = root.querySelector<HTMLElement>(".story")!;
   const verdict = root.querySelector<HTMLElement>(".state b")!;
-  const shows = root.querySelector<HTMLElement>(".state ul")!;
-  const list = root.querySelector<HTMLElement>(".moves")!;
+  const inMemory = root.querySelector<HTMLElement>("[data-memory]")!;
+  const onDisk = root.querySelector<HTMLElement>("[data-disk]")!;
+  const list = root.querySelector<HTMLElement>("[data-useful]")!;
+  const rest = root.querySelector<HTMLElement>("[data-idle]")!;
   const again = root.querySelector<HTMLButtonElement>(".again")!;
   const size = root.querySelector<HTMLElement>(".size")!;
+  const undecided = root.querySelector<HTMLElement>(".key .undecided")!;
 
   let table = tables[0];
   let at = 0;
@@ -104,19 +120,32 @@ export function startMap(still: boolean) {
 
     const groups = new Map<string, number[]>();
     for (const [id, d] of depth) {
-      const key = `${d}:${can(table.positions[id])}`;
+      const key = `${d}:${fate(table.positions[id])}`;
       groups.set(key, [...(groups.get(key) ?? []), id]);
     }
     nodes = new Map();
+    // Half above the line and half below, like the mark of the project.
+    const halves = svg("defs", {});
+    halves.innerHTML = [
+      ["half", "#f7f9fa", "#000"],
+      ["half-memory", "#ffe100", "#000"],
+      ["half-edge", "#14191d", "#98a3aa"],
+    ]
+      .map(
+        ([id, over, under]) =>
+          `<linearGradient id="${id}" x2="0" y2="1"><stop offset=".5" stop-color="${over}"/><stop offset=".5" stop-color="${under}"/></linearGradient>`,
+      )
+      .join("");
     edges = svg("g", { class: "edges" });
     const dots = svg("g", { class: "dots" });
     const inset = width < 600 ? 28 : 64;
     const column = (width - inset * 2) / Math.max(last, 1);
     for (const [key, ids] of groups) {
-      const [d, above] = [Number(key.split(":")[0]), key.endsWith("true")];
+      const [d, side] = [Number(key.split(":")[0]), key.split(":")[1] as Fate];
       ids.sort((a, b) => (table.positions[a].wins ?? 99) - (table.positions[b].wins ?? 99) || a - b);
-      const top = above ? 46 : line + 40;
-      const room = above ? line - 46 - 40 : height - line - 40 - BELOW;
+      // What is undecided stands on the line itself, in one row.
+      const top = side === "can" ? 46 : side === "open" ? line : line + 40;
+      const room = side === "can" ? line - 46 - 40 : side === "open" ? 0 : height - line - 40 - BELOW;
       const rows = Math.min(ids.length, Math.floor(room / (r * 2 + 8)) + 1);
       const across = Math.ceil(ids.length / rows);
       const step = Math.min(r * 2 + 10, (column * 0.72) / Math.max(across, 1));
@@ -127,7 +156,8 @@ export function startMap(still: boolean) {
         const position = table.positions[id];
         const element = svg("g", { class: "dot", transform: `translate(${x} ${y})` });
         element.classList.toggle("solved", position.passes);
-        element.classList.toggle("lost", !can(position));
+        element.classList.toggle("lost", fate(position) === "lost");
+        element.classList.toggle("undecided", fate(position) === "open");
         element.classList.toggle("memory", holds(position));
         element.append(svg("circle", { r: position.passes ? r * 1.25 : r }));
         if (position.passes)
@@ -146,7 +176,7 @@ export function startMap(still: boolean) {
       for (const next of Object.values(table.positions[id].after)) {
         if (next === null || next === id || drawn.has(`${id}>${next}`)) continue;
         drawn.add(`${id}>${next}`);
-        const crosses = can(table.positions[id]) && !can(table.positions[next]);
+        const crosses = fate(table.positions[id]) === "can" && fate(table.positions[next]) === "lost";
         const edge = svg("path", { d: path(node, nodes.get(next)!), "data-from": id, "data-depth": node.depth });
         edge.classList.toggle("crosses", crosses);
         edges.append(edge);
@@ -156,7 +186,7 @@ export function startMap(still: boolean) {
     ring = svg("circle", { class: "ring", r: r + 8 });
     const over = svg("g", { class: "edges over" });
     over.append(preview, ring);
-    chart.append(edges, over, dots);
+    chart.append(halves, edges, over, dots);
     place(false);
 
     if (!animate || still) return;
@@ -187,7 +217,7 @@ export function startMap(still: boolean) {
   function sentence(position: Position): string {
     if (position.passes) return "Solved";
     if (position.wins !== null) return `Can be solved in ${plural(position.wins, "command")}`;
-    return position.lost ? "Lost: no listed command helps any more" : "Left open: not solved to the end";
+    return position.lost ? "Lost: nothing on the list helps" : "Left open: neither solved nor proven lost";
   }
 
   function place(move: boolean) {
@@ -204,13 +234,14 @@ export function startMap(still: boolean) {
     for (const node of nodes.values()) node.element.classList.toggle("aimed", node === to);
   }
 
-  function lead(next: number | null | undefined): [string, string] {
-    if (next === null || next === undefined) return ["", "not tried"];
-    if (next === at) return ["idle", "changes nothing"];
+  function lead(next: number): [string, string] {
     const [here, there] = [table.positions[at], table.positions[next]];
     if (there.passes) return ["wins", "solves it"];
-    if (can(here) && !can(there)) return ["loses", "crosses the line"];
-    if (!can(there)) return ["", "still lost"];
+    if (fate(there) === "open") return ["", "left open"];
+    if (fate(there) === "lost") {
+      if (fate(here) === "lost") return ["", "still lost"];
+      return ["loses", fate(here) === "can" ? "crosses the line" : "loses it"];
+    }
     if (there.wins !== null && here.wins !== null && there.wins < here.wins) return ["nearer", "one step nearer"];
     return ["", "still possible"];
   }
@@ -218,40 +249,53 @@ export function startMap(still: boolean) {
   function tell() {
     const position = table.positions[at];
     verdict.textContent = sentence(position);
-    verdict.className = position.passes ? "solved" : can(position) ? "" : "lost";
+    verdict.className = position.passes ? "solved" : fate(position) === "lost" ? "lost" : "";
     const { memory, disk } = lines(position);
-    const all = [...memory.map((text) => ({ text, memory: true })), ...disk.map((text) => ({ text, memory: false }))];
-    shows.replaceChildren(
-      ...all.map(({ text, memory }) => {
+    const items = (texts: string[], tag: "mark" | "span") =>
+      texts.map((text) => {
         const item = document.createElement("li");
-        const words = document.createElement(memory ? "mark" : "span");
+        const words = document.createElement(tag);
         words.textContent = text;
         item.append(words);
         return item;
-      }),
-    );
-    list.replaceChildren(
-      ...table.moves.map((move, i) => {
-        const next = position.after[i];
-        const [kind, words] = lead(next);
-        const item = document.createElement("li");
-        const button = document.createElement("button");
-        button.type = "button";
-        button.title = move.run;
-        button.disabled = next === null || next === undefined || next === at;
-        button.dataset.kind = kind;
-        const says = document.createElement("span");
-        says.textContent = move.say;
-        const result = document.createElement("em");
-        result.textContent = words;
-        button.append(says, result);
-        button.addEventListener("click", () => go(next!, true));
-        for (const event of ["pointerenter", "focus"]) button.addEventListener(event, () => aim(next));
-        for (const event of ["pointerleave", "blur"]) button.addEventListener(event, () => aim(null));
-        item.append(button);
-        return item;
-      }),
-    );
+      });
+    inMemory.replaceChildren(...items(memory, "mark"));
+    onDisk.replaceChildren(...items(disk, "span"));
+    onDisk.parentElement!.hidden = !disk.length;
+
+    const useful: HTMLLIElement[] = [];
+    const idle: HTMLLIElement[] = [];
+    table.moves.forEach((move, i) => {
+      const next = position.after[i];
+      const item = document.createElement("li");
+      if (next === null || next === undefined || next === at) {
+        item.textContent = move.say;
+        item.title = move.run;
+        idle.push(item);
+        return;
+      }
+      const [kind, words] = lead(next);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.title = move.run;
+      button.dataset.kind = kind;
+      const says = document.createElement("span");
+      says.textContent = move.say;
+      const result = document.createElement("em");
+      result.textContent = words;
+      button.append(says, result);
+      button.addEventListener("click", () => go(next, true));
+      for (const event of ["pointerenter", "focus"]) button.addEventListener(event, () => aim(next));
+      for (const event of ["pointerleave", "blur"]) button.addEventListener(event, () => aim(null));
+      item.append(button);
+      useful.push(item);
+    });
+    list.replaceChildren(...useful);
+    rest.replaceChildren(...idle);
+    const others = rest.parentElement as HTMLDetailsElement;
+    others.hidden = !idle.length;
+    others.querySelector("summary")!.textContent =
+      fate(position) === "open" ? `${plural(idle.length, "command")} not tried from here` : `${idle.length} more change nothing`;
     again.disabled = at === 0;
   }
 
@@ -262,7 +306,7 @@ export function startMap(still: boolean) {
     place(true);
     if (!keepFocus) return;
     // The list was built anew, so the focus has to be put back somewhere sensible.
-    const first = list.querySelector<HTMLButtonElement>("button:not(:disabled)");
+    const first = list.querySelector<HTMLButtonElement>("button");
     (first ?? again).focus({ preventScroll: true });
     aim(null);
   }
@@ -271,11 +315,18 @@ export function startMap(still: boolean) {
     table = tables.find((one) => one.name === name) ?? tables[0];
     picker.value = table.name;
     at = 0;
-    story.textContent = table.story;
+    story.textContent = `${table.story} `;
+    const about = document.createElement("a");
+    about.href = ABOUT[table.name];
+    about.textContent = "Read more";
+    story.append(about);
     tell();
     draw(animate);
     const reached = [...nodes.keys()].map((id) => table.positions[id]);
-    size.textContent = `${plural(reached.length, "state")}, ${reached.filter((one) => !can(one)).length} of them lost. Solving it took ${table.machines.toLocaleString("en")} machines on Virtax.`;
+    const count = (what: Fate) => reached.filter((one) => fate(one) === what).length;
+    const open = count("open");
+    undecided.hidden = !open;
+    size.textContent = `${plural(reached.length, "state")}, ${count("lost")} lost${open ? `, ${open} left open` : ""}. Solved with ${table.machines.toLocaleString("en")} Virtax machines.`;
   }
 
   picker.addEventListener("change", () => choose(picker.value));

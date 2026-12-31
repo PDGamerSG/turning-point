@@ -145,6 +145,14 @@ A person or an agent on a real machine needs longer than that between two comman
 
 One small model, one incident, and an incident that solves itself if nobody touches it. Two attempts behind the gate had no result, because the runner was overloaded. [All 120 attempts](../results/agents-with-a-gate/fourth.jsonl), runs [1](https://github.com/PDGamerSG/turning-point/actions/runs/52905060478) and [2](https://github.com/PDGamerSG/turning-point/actions/runs/52915869647), and [the 12 of the group that was cut off](../results/agents-with-a-gate/fourth-cut-off.jsonl), which do not count.
 
+## Changed after the trials: no clear answer now means no
+
+Sometimes the gate cannot tell what follows from a command, for example because there are too many states to try them all. Until 31 December such a command was carried out all the same. A reviewer showed that this can lose the incident. The gate now holds it back and says why.
+
+The published trials used the old behaviour. To repeat them as they were, [`agents_with_gate.py`](../scripts/agents_with_gate.py) still asks for it (`allow_unknown`). It made no difference to their numbers: in all 1,484 rehearsals that we published, trials included, the answer was never "unknown". So no trial shows how an agent does when it is held back for this reason.
+
+The same reviewer found that the gate could wait for itself for ever, when it had only one place for a copy or was asked several things at once. That is repaired too.
+
 ## What to take from it
 
 1. If commands are rehearsed before they reach a live machine, rehearse in copies with their memory. Disk copies let both losing commands through, in every form we tried.
