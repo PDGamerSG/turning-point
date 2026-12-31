@@ -159,8 +159,17 @@ class VirtaxRoom:
         raise EngineError("run: the command's end was never told")
 
     async def save(self, label: str) -> Moment:
+        name = await self._name() if self.engine.same_name else ""
         point, seconds = await self.engine.capture(self.id, label)
+        if name:
+            self.engine.names[point.id] = name
         return Moment(point.id, label, seconds, handle=(point, self.shape))
+
+    async def _name(self) -> str:
+        done = await self.run("hostname", user="root")
+        if done.code != 0 or not done.output.strip():
+            raise EngineError(f"hostname: {done}")
+        return done.output.strip()
 
     async def flush(self) -> None:
         if (done := await self.run("sync", user="root")).code != 0:
@@ -209,7 +218,12 @@ class VirtaxEngine:
         credentials: tuple[str, str] | None = None,
         client: virtax.AsyncClient | None = None,
         run_id: str | None = None,
+        same_name: bool = False,
     ) -> None:
+        """With `same_name` a whole copy is called as its original was. Virtax gives every copy a new name, and
+        some software decides by the name: docs/what-a-copy-changes.md."""
+        self.same_name = same_name
+        self.names: dict[str, str] = {}
         self.owns_client = client is None
         try:
             self.client = client or virtax.AsyncClient()
@@ -251,7 +265,14 @@ class VirtaxEngine:
     async def open(self, moment: Moment, *, keep: Keep = "whole") -> VirtaxRoom:
         point, shape = moment.handle
         boot = next(one.disk for one in point.disks if one.name == "boot")
-        return await self._new(boot, point.id if keep == "whole" else None, shape, point.disks)
+        room = await self._new(boot, point.id if keep == "whole" else None, shape, point.disks)
+        if keep == "whole" and (name := self.names.get(moment.id)):
+            # A machine that starts from the disk alone names itself at boot, as the original did.
+            done = await room.run(f"hostname {shlex.quote(name)}", user="root")
+            if done.code != 0:
+                await room.close()
+                raise EngineError(f"the copy could not be called {name!r}: {done}")
+        return room
 
     async def capture(self, machine: str, label: str) -> tuple[Any, dict[str, float]]:
         client, began = self.client, time.monotonic()

@@ -24,6 +24,22 @@ We searched all scripts, state scripts and commands of our incidents.
 - **The clock:** Graphile Worker asks whether a job is due (`run_at <= now()`), and gives up a lock after 4 hours. Redis has rules like "after 3,600 seconds if something changed", and Mosquitto saves every 30 minutes. Our copies are opened within minutes of their point. Somebody who opens a point hours later may see something else. We have not tried it.
 - **Random numbers:** the etcd incident writes random filling. Its content does not matter.
 
+## It misled us once
+
+In the dead twin of the restic incident the backup was killed and its lock stayed. The documented command `unlock` removes such a lock, if the machine's name in it is its own and the process is gone.
+
+| The same command, `unlock` | Name of the machine | What it did |
+|---|---|---|
+| the original | `backup` | removed the lock |
+| a copy of the disk, which names itself when it boots | `backup` | removed the lock |
+| **a whole copy** | `mch_6f2084e975056de65f6c` | **nothing** |
+
+So the whole copy said "no effect" about a command that solves the incident ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52905444648), [output](../results/restic-names.json)). **Here the copy of the disk was right and ours was wrong.** Our audit did not find it: it compares copies with copies, and they all had a wrong name. The prediction, written before, did. On three machines that were never copied the command solved the incident three times.
+
+**The repair, and what we expect of it.** Written on 31 December 2026, 10:53 Indian time, before it was run: an incident can ask for `same_name = true`, and then every whole copy is called as its original was, right after it starts. We run both restic incidents once with it. We expect that `unlock` is SAFE in the dead twin and still without effect in the live one. The live incident also failed its audit in two runs, with 4 commands that ended differently on the other path. We do not expect the name to repair that. The four commands without effect are repeated in the audit, and we think that the running backup ends by itself meanwhile. The audit now says what differed, so this run will show it. The wrong result stays published either way.
+
+**Not run yet.** The result will stand here.
+
 ## What the machines that were never copied prove about it
 
 [55 machines](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) on 11 routes of the forgotten delete, Graphile Worker and etcd ended as the tables say. On these routes a new name, address and clock made no difference. They do not cover Redis, Mosquitto, the other PostgreSQL incidents, or a command that the tables call without effect. In our own kinds of problem whole copies ranked two rival commands as the machine that was never copied, [120 of 120](../results/README.md).
