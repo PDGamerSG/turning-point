@@ -21,7 +21,7 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk p
 ## Try it
 
 - **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html) in a browser, and give both copies the same command. [More for judges](JUDGES.md).
-- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes; a person needs longer. The first check needs only uv and Docker.
+- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes; people need longer. The first check needs only uv and Docker.
 - **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. About five minutes, no keys. [All ways to run it](docs/running-it.md).
 
 ## What we found
