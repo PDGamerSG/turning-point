@@ -125,6 +125,8 @@ class VirtaxRoom:
     def __init__(self, engine: VirtaxEngine, machine: str, shape: Shape, network: str | None = None) -> None:
         self.engine, self.id, self.shape, self.network = engine, machine, shape, network
         self.closed = False
+        self.name = ""
+        """What the machine calls itself, if asked for. `flush` asks: a held machine cannot answer."""
 
     async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result:
         # The limit is kept inside the machine, so a command that ran too long and a call that broke
@@ -160,11 +162,21 @@ class VirtaxRoom:
 
     async def save(self, label: str) -> Moment:
         point, seconds = await self.engine.capture(self.id, label)
+        if self.name:
+            self.engine.names[point.id] = self.name
         return Moment(point.id, label, seconds, handle=(point, self.shape))
+
+    async def _name(self) -> str:
+        done = await self.run("hostname", user="root")
+        if done.code != 0 or not done.output.strip():
+            raise EngineError(f"hostname: {done}")
+        return done.output.strip()
 
     async def flush(self) -> None:
         if (done := await self.run("sync", user="root")).code != 0:
             raise EngineError(f"sync: {done}")
+        if self.engine.same_name:
+            self.name = await self._name()
 
     async def hold(self) -> None:
         arrived("pause", await limited("pause", self.engine.client.machine.pause(self.id, wait=True)))
@@ -209,7 +221,12 @@ class VirtaxEngine:
         credentials: tuple[str, str] | None = None,
         client: virtax.AsyncClient | None = None,
         run_id: str | None = None,
+        same_name: bool = False,
     ) -> None:
+        """With `same_name` a whole copy is called as its original was. Virtax gives each copy a new name, and
+        some software decides by the name: docs/what-a-copy-changes.md."""
+        self.same_name = same_name
+        self.names: dict[str, str] = {}
         self.owns_client = client is None
         try:
             self.client = client or virtax.AsyncClient()
@@ -251,7 +268,14 @@ class VirtaxEngine:
     async def open(self, moment: Moment, *, keep: Keep = "whole") -> VirtaxRoom:
         point, shape = moment.handle
         boot = next(one.disk for one in point.disks if one.name == "boot")
-        return await self._new(boot, point.id if keep == "whole" else None, shape, point.disks)
+        room = await self._new(boot, point.id if keep == "whole" else None, shape, point.disks)
+        if keep == "whole" and (name := self.names.get(moment.id)):
+            # A machine that starts from the disk alone names itself at boot, as the original did.
+            done = await room.run(f"hostname {shlex.quote(name)}", user="root")
+            if done.code != 0:
+                await room.close()
+                raise EngineError(f"the copy could not be called {name!r}: {done}")
+        return room
 
     async def capture(self, machine: str, label: str) -> tuple[Any, dict[str, float]]:
         client, began = self.client, time.monotonic()

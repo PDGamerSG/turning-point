@@ -1,5 +1,7 @@
 # Limits
 
+**A whole copy is not the same machine where software checks who it is.** Virtax gives every copy a new name. In one incident, restic, that misled us: the whole copy said that the documented `unlock` changes nothing, and on the original it solves the incident. The copy of the disk was right. Our audit did not notice, because it compares copies with copies. We searched all other incidents: none reads the machine's name. [What is different in a copy](what-a-copy-changes.md).
+
 **What "proven lost" means here.** None of the listed commands, in any order and number, leads to a machine that passes. It holds for those commands, for positions that we did not leave open, and for machines at rest: we wait until nothing goes on by itself, and a machine that would heal later is not seen. It also rests on our description of the state and on our rules for what is beyond repair. Both are tested on real machines, not proven.
 
 **What we claim.** On incidents we arranged ourselves, for people and agents that act on running services, choosing commands by plain copies of the disk can recommend exactly the command that loses: doing live work a second time, or setting something free that only waits in memory. This is not a claim about agent training in general, and not about systems that stop their services politely before they save the files (see [follow-up question 2](follow-up.md)).

@@ -38,6 +38,7 @@ In `state`, the key `beyond_repair` with a text means: lost for this reason, do 
 | `image` | the machine to start | needed, except with `--machine` |
 | `moves` | the commands of the runbook, each a text or `{ say = "a name", run = "the command" }`. A command must not return before its work is done | needed |
 | `state`, `passes` | see above | needed |
+| `same_name` | `true`: a whole copy is called as its original was. Virtax gives every copy a new name. Set it if your software writes the machine's name down and compares it, as restic does ([why](what-a-copy-changes.md)) | `false` |
 | `arm` | list of commands that break the machine, run in order, each must succeed | nothing is broken |
 | `ready` | succeeds when the machine is up; asked again and again for 60 seconds. Ask the service itself, not whether a start script ran | it counts as up at once |
 | `user` | who gives the `moves`. `ready`, `arm`, `state` and `passes` always run as root | `root` |
