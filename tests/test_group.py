@@ -53,6 +53,7 @@ class One:
         self.shape, self.labels, self.names = Shape(memory=1, env={"A": "b"}), {}, {}
         self.rooms, self.closed, self.dropped, self.networks, self.shapes = [], [], [], [], {}
         self.broken_start = self.broken_save = None
+        self.clocks = []
         self.client = Some(network=Some(create=self._network), machine=Some(get=self._get))
 
     async def _network(self, labels):
@@ -66,7 +67,8 @@ class One:
     async def image(self, image):
         return "disk"
 
-    async def new(self, disk, point, shape, *, network):
+    async def new(self, disk, point, shape, *, network, keep_clock=None):
+        self.clocks.append(keep_clock)
         name = shape.env["ROLE"]
         if name == self.broken_start:
             raise EngineError("no room")
@@ -152,6 +154,17 @@ async def test_no_copy_runs_before_all_of_them_are_there_and_then_each_gets_its_
     assert not any(toy.held for toy in one.rooms)
     named = {toy.id: [command for command in toy.ran if command.startswith("hostname")] for toy in one.rooms}
     assert named == {"primary": [], "app": ["hostname 'shop 1'"]}
+
+
+async def test_a_whole_group_can_keep_the_clock():
+    one = One()
+    engine = GroupEngine(one, NAMES, at_once=4)
+    room, moment = await saved(one, engine)
+    await room.close()
+    one.clocks.clear()
+    await engine.open(moment, keep_clock=True)
+    await engine.open(moment)
+    assert one.clocks == [True, True, None, None]
 
 
 def test_a_group_that_can_never_get_all_its_places_is_refused():

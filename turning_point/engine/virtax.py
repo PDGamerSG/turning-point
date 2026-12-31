@@ -222,10 +222,15 @@ class VirtaxEngine:
         client: virtax.AsyncClient | None = None,
         run_id: str | None = None,
         same_name: bool = False,
+        keep_clock: bool = False,
     ) -> None:
         """With `same_name` a whole copy is called as its original was. Virtax gives each copy a new name, and
-        some software decides by the name: docs/what-a-copy-changes.md."""
+        some software decides by the name: docs/what-a-copy-changes.md.
+
+        With `keep_clock` a whole copy keeps the clock of its point. That needs the patch in virtax-patch/.
+        Stock Virtax does not know the label, and sets the clock to the present."""
         self.same_name = same_name
+        self.keep_clock = keep_clock
         self.names: dict[str, str] = {}
         self.owns_client = client is None
         try:
@@ -265,10 +270,13 @@ class VirtaxEngine:
         disk = await self.image(image)
         return await self._new(disk, None, self.shape)
 
-    async def open(self, moment: Moment, *, keep: Keep = "whole") -> VirtaxRoom:
+    async def open(
+        self, moment: Moment, *, keep: Keep = "whole", keep_clock: bool | None = None
+    ) -> VirtaxRoom:
+        """With `keep_clock` a whole copy goes on from the hour of its point. Left out, the engine decides."""
         point, shape = moment.handle
         boot = next(one.disk for one in point.disks if one.name == "boot")
-        room = await self._new(boot, point.id if keep == "whole" else None, shape, point.disks)
+        room = await self._new(boot, point.id if keep == "whole" else None, shape, point.disks, keep_clock)
         if keep == "whole" and (name := self.names.get(moment.id)):
             # A machine that starts from the disk alone names itself at boot, as the original did.
             done = await room.run(f"hostname {shlex.quote(name)}", user="root")
@@ -318,14 +326,24 @@ class VirtaxEngine:
         """A machine that is not ours, to run a command in it. It holds no place, and must never be closed."""
         return Visit(self, machine, Shape())
 
-    async def new(self, disk: str, point: str | None, shape: Shape, *, network: str) -> VirtaxRoom:
+    async def new(
+        self, disk: str, point: str | None, shape: Shape, *, network: str, keep_clock: bool | None = None
+    ) -> VirtaxRoom:
         """A machine on a network that is already there, and that whoever made it removes."""
         nets = [virtax.NetDevice(network=network, egress=False)]
-        return await self._new(disk, point, shape, given=nets)
+        return await self._new(disk, point, shape, keep_clock=keep_clock, given=nets)
 
     async def _new(
-        self, disk: str, point: str | None, shape: Shape, frozen: Any = (), given: list[Any] | None = None
+        self,
+        disk: str,
+        point: str | None,
+        shape: Shape,
+        frozen: Any = (),
+        keep_clock: bool | None = None,
+        given: list[Any] | None = None,
     ) -> VirtaxRoom:
+        if keep_clock is None:
+            keep_clock = self.keep_clock
         await self.places.acquire()
         try:
             if self.closing:
@@ -337,7 +355,7 @@ class VirtaxEngine:
                     self.client.machine.create,
                     virtax.FromPoint(point=point, disk=copied),
                     devices=devices,
-                    labels=self.labels,
+                    labels=self.labels | {"virtax-keep-clock": "true"} if keep_clock else self.labels,
                     wait=True,
                 )
             else:
