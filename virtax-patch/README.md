@@ -146,6 +146,14 @@ addresses, names and open connections.
 [`prove_check_group.py`](../scripts/prove_check_group.py) does that to two
 machines from two official images, with nothing of ours in them.
 
+### Others who copy networks
+
+Samewire and Ramify, two entries of this hackathon, also copy running machines
+that keep their addresses, on an unchanged Virtax and with packet programs of
+their own beside it. Multiverse, Parallax and vx-ramify translate addresses
+inside each guest. We read their pages, not all of their code. What is ours is
+the shorter way: the scopes that Virtax has already.
+
 ### What it does not do
 
 - **It takes numbers away from fabrics.** Somebody whose fabric uses a number from
