@@ -23,11 +23,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import chain, repeat
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from . import problems
 from .engine import Engine, EngineError, Result, Room
-from .solve import Incident, Solver, State, Table, findings, fingerprint, work_backwards
+from .solve import Incident, Solver, State, Table, Worth, findings, fingerprint, work_backwards
 from .tasks import incident
 
 Facts = dict[tuple[str, str], str]
@@ -161,31 +161,19 @@ def verdict(table: Table, at: int) -> str:
     return f"OPEN: {one.open_because or 'it only leads to positions that are lost or open'}"
 
 
-Worth = Literal["right", "loses", "some lose", "too early", "silent"]
-
-
 @dataclass(frozen=True)
 class Advice:
     """What somebody would do who tried every command in files-only copies of a position, and what it does."""
 
     worth: Worth
     commands: tuple[str, ...] = ()
-    """Empty: stop here."""
+    """Empty: stop here, or there is no advice."""
 
 
 def advice(table: Table, at: int) -> Advice | None:
     """None where there is nothing to compare: no files-only copy was made, or the win is already gone."""
-    here = table.positions[at]
-    if here.after_cut is None or here.wins_in is None:
-        return None
-    if table.positions[here.after_cut].passes:
-        return Advice("right" if here.passes else "too early")
-    believed = table.believed(at)
-    if not believed:
-        return Advice("silent")
-    kept = sum(move in table.good(at) for move in believed)
-    worth: Worth = "right" if kept == len(believed) else "some lose" if kept else "loses"
-    return Advice(worth, tuple(believed))
+    worth = table.worth(at)
+    return None if worth is None else Advice(worth, tuple(table.believed(at) or ()))
 
 
 def leads(table: Table, at: int, moves: Iterable[str]) -> str:
@@ -201,12 +189,16 @@ def advised(table: Table, at: int) -> str | None:
         return "no command wins. WRONG: here one does"
     if given.worth == "too early":
         return "solved, stop here. TOO EARLY: this machine does not pass yet"
+    if not given.commands and given.worth == "unknown":
+        return "NOT KNOWN: that copy was not followed to the end"
     if not given.commands:
         return "solved, stop here. Right"
     ends = {
         "right": "This keeps the win",
+        "detour": "This keeps the win, but not in the fewest commands",
         "loses": "LOSES: it throws the win away",
         "some lose": "SOME OF THESE LOSE",
+        "unknown": "NOT KNOWN: it leads to a position that is open, or it could not be tried",
     }
     idle = {table.positions[at].after.get(move) for move in given.commands} == {at}
     end = "Here that changes nothing" if idle else ends[given.worth]
@@ -216,6 +208,7 @@ def advised(table: Table, at: int) -> str | None:
 MARKS: dict[Worth, str] = {
     "loses": "   <<< files-only advice loses",
     "some lose": "   <<< some files-only advice loses",
+    "unknown": "   <<< what files-only advice does is not known",
 }
 
 
@@ -285,7 +278,8 @@ def tried(table: Table) -> str:
     return (
         f"Of the {seen.decisions} positions reached without a power cut where a win still needs a command, "
         f"files-only advice is as good as the best in {seen.files_right}, keeps the win with extra "
-        f"commands in {seen.files_detour}, loses in {seen.files_wrong}, is part right in {seen.files_split}, "
+        f"commands in {seen.files_detour}, loses in {seen.files_wrong}, loses in part in {seen.files_split}, "
+        f"is not known in {seen.files_unknown}, "
         f"says 'solved' too early in {seen.files_say_stop} and finds no way in {seen.files_silent}."
     )
 
@@ -480,6 +474,7 @@ def solved_page(table: Table) -> str:
         ("... files-only advice keeps the win, with extra commands", seen.files_detour),
         ("... files-only advice loses", seen.files_wrong),
         ("... some files-only advice loses", seen.files_split),
+        ("... what files-only advice does is not known", seen.files_unknown),
         ("... files-only copies say 'solved' too early", seen.files_say_stop),
         ("... files-only copies find no way", seen.files_silent),
     ]

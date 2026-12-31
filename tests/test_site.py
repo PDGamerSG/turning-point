@@ -20,7 +20,8 @@ def test_the_numbers_in_its_text_are_those_in_the_files():
     said = [
         f"In {len(OURS + PUBLIC)} published incidents, the disk copy's advice lost",
         f"advice lost {known['the losses'][0]} times, in whole or in part",
-        f"All {known['the losses'][0]} had something that existed only in memory",
+        f"In {known['what is not known'][0]} more we do not know",
+        f"All {known['the losses and what is not known'][0]} had something that existed only in memory",
         f"its advice was right in {right} of {right}",
         f"passed {passes(EXAM, 'whole')}, the other {passes(EXAM, 'files')}",
         f"{passes(REPEAT, 'whole')} against {passes(REPEAT, 'files')}",

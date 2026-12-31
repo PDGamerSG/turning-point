@@ -16,13 +16,13 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)); the [first three commands](docs/first-three-commands.md) show it in three. So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes. It earns its cost where a rehearsal happens anyway.
+**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)); the [first three commands](docs/first-three-commands.md) show it in three. So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes.
 
 ## Try it
 
-- **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html) in a browser, and give both copies the same command. [More for judges](JUDGES.md). [Website](https://turning-point.pallabdas.me).
-- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes; people need longer. The first check needs only uv and Docker.
-- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. About five minutes, no keys. [All ways to run it](docs/running-it.md).
+- **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html), and give both copies the same command. [More for judges](JUDGES.md). [Website](https://turning-point.pallabdas.me).
+- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes. The first check needs only uv and Docker.
+- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. No keys needed. [All ways to run it](docs/running-it.md).
 
 ## What we found
 
@@ -38,7 +38,7 @@ In software that is not ours, on incidents that we or test users arranged. **The
 
 One more is [rebuilt from a user's report](incidents/restic/README.md) of a broken restic repository. Its command ruined the running backup on 5 of 5 live machines, and the page says which part of the result we do not trust.
 
-25 published incidents have 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
+25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does. In 4 more we do not know ([corrected](docs/evidence.md#correction-of-31-december-2026)): it leads to a state we left open, and on paper all 4 can still be won. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
 The solver checks itself: it repeated 1,260 of its steps on another path, and all ended the same. [All evidence](docs/evidence.md).
 
@@ -51,7 +51,7 @@ The solver checks itself: it repeated 1,260 of its steps on another path, and al
 ## How it uses Virtax
 
 - **A point for every new state.** Memory, processes and disk of one instant. Every command then runs in a new machine from that point.
-- **Copies of copies**, until no new state appears. They held to [72 levels](results/depth.md); one more takes about 22 MiB.
+- **Copies of copies**, until no new state appears. They held to [72 levels](results/depth.md).
 - **The control is exact.** The same frozen disk, started without its memory.
 - **Private networks with no way out**, so a command that pays or mails reaches nobody.
 - **Equal states are merged**, and samples are checked.
@@ -70,6 +70,6 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 
 ## Made for this hackathon
 
-All written for it, from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Redis, Mosquitto, restic, rest-server, Qwen3-4B and llama.cpp are others' work, used unchanged.
+All written for it, from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Redis, Mosquitto, restic, rest-server, Qwen3-4B and llama.cpp are others' work.
 
 License: [Apache-2.0](LICENSE).

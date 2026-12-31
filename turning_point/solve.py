@@ -18,13 +18,16 @@ import random
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from .engine import Engine, EngineError, Moment, Room
 
 log = logging.getLogger(__name__)
 
 State = dict[str, Any]
+
+Worth = Literal["right", "detour", "some lose", "loses", "unknown", "silent", "too early"]
+"""What files-only advice does on the real machine: `Table.worth`."""
 
 REPEATS = 3
 """How often the audit gives a command that seems to change nothing."""
@@ -104,6 +107,30 @@ class Table:
         """The best commands according to files-only copies of this position. None: they see no way to win."""
         cut = self.positions[at].after_cut
         return None if cut is None else self.best(cut) or None
+
+    def worth(self, at: int) -> Worth | None:
+        """What the best commands according to files-only copies do here. Everything that counts asks this.
+
+        A command loses only if the position it leads to is proven lost. If that position is open, or the
+        command could not be tried, nobody knows. None: there is nothing to compare, because no files-only
+        copy was made or no win is known here.
+        """
+        here = self.positions[at]
+        if here.after_cut is None or here.wins_in is None:
+            return None
+        cut = self.positions[here.after_cut]
+        if cut.passes:
+            return "right" if here.passes else "too early"
+        told, good = self.best(cut.id), self.good(at)
+        if not told:
+            return "silent" if cut.proven_lost else "unknown"
+        lost = [move for move in told if move in here.after and self.positions[here.after[move]].proven_lost]
+        if lost:
+            return "loses" if len(lost) == len(told) else "some lose"
+        if any(move not in good for move in told):
+            return "unknown"
+        # Judged by the worst of the commands they call equally good.
+        return "right" if max(good[move] for move in told) + 1 == here.wins_in else "detour"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -421,9 +448,11 @@ class Findings:
     """The win stays possible, but takes more commands than it had to."""
     extra_commands: int = 0
     files_split: int = 0
-    """Some of the commands they call best win, others lose."""
+    """Some of the commands they call best are proven to lose, but not all."""
     files_wrong: int = 0
-    """Every command they call best throws the win away."""
+    """Every command they call best is proven to throw the win away."""
+    files_unknown: int = 0
+    """None of them is proven to lose, but one leads to an open position, or could not be tried."""
     files_silent: int = 0
     """They see no way to win where there is one."""
     files_say_stop: int = 0
@@ -442,22 +471,15 @@ def findings(tables: Iterable[Table]) -> Findings:
             if one.wins_in in (None, 0) or one.after_cut is None:
                 continue
             out.decisions += 1
-            if table.positions[one.after_cut].passes:
-                out.files_say_stop += 1
-                continue
-            believed, good = table.believed(one.id), table.good(one.id)
-            if not believed:
-                out.files_silent += 1
-                continue
-            keeps = [move for move in believed if move in good]
-            if not keeps:
-                out.files_wrong += 1
-            elif len(keeps) < len(believed):
-                out.files_split += 1
-            else:
-                # Judge them by the worst of the commands they call equally good.
-                extra = max(good[move] for move in keeps) + 1 - one.wins_in
-                out.files_right += extra == 0
-                out.files_detour += extra > 0
-                out.extra_commands += extra
+            worth = table.worth(one.id)
+            out.files_right += worth == "right"
+            out.files_detour += worth == "detour"
+            out.files_split += worth == "some lose"
+            out.files_wrong += worth == "loses"
+            out.files_unknown += worth == "unknown"
+            out.files_silent += worth == "silent"
+            out.files_say_stop += worth == "too early"
+            if worth == "detour":
+                good = table.good(one.id)
+                out.extra_commands += max(good[move] for move in table.believed(one.id)) + 1 - one.wins_in
     return out

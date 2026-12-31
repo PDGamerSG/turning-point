@@ -158,6 +158,16 @@ def test_a_trap_is_told_as_a_trap():
     assert "A trap: after it, these commands cannot undo end console any more." in text
 
 
+def test_advice_that_leads_to_an_open_position_is_told_as_unknown():
+    places = [Position(n, {"at": n}, 0) for n in range(4)]
+    start, solved, far, cut = places
+    solved.passes, far.open_because = True, "not followed"
+    start.after, start.after_cut, cut.after = {"a": 1, "b": 2}, 3, {"b": 1}
+    work_backwards(places)
+    text = report(Table("open", ["a", "b"], places))
+    assert "would recommend: b. Here it was not followed to the end, so we do not know." in text
+
+
 def test_the_workflow_of_the_incidents_shows_a_run_without_an_answer():
     """It once ignored the exit code, and a run with ten undecided positions was green."""
     text = (Path(__file__).parent.parent / ".github" / "workflows" / "incidents.yml").read_text()

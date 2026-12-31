@@ -226,7 +226,9 @@ def rehearsal(table: Table, names: Mapping[str, str]) -> list[str]:
         there = table.positions[start.after[move]]
         if there.proven_lost:
             lines.append(f"{said} DANGER.")
-        elif there.wins_in is not None:
+        elif there.wins_in is None:
+            lines.append(f"{said} Here it was not followed to the end, so we do not know.")
+        else:
             lines.append(f"{said} Here it solves nothing: {there.wins_in} more needed after it.")
             traps = [one for one in best if table.positions[there.after.get(one, 0)].proven_lost]
             lines += [

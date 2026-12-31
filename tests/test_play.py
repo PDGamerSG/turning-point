@@ -132,8 +132,19 @@ def test_what_files_only_copies_say_and_what_it_is_worth():
 def test_advice_that_does_nothing_is_not_praised():
     table = small()
     table.positions[0].after["again"] = 0
-    assert play.advice(table, 0).worth == "right"
+    assert play.advice(table, 0).worth == "detour"
     assert "changes nothing" in play.advised(table, 0)
+
+
+def test_advice_that_leads_to_an_open_position_is_not_called_losing():
+    table = small()
+    twice = table.positions[2]
+    twice.lost_because, twice.open_because = None, "more than 2 runs wait in one line"
+    work_backwards(table.positions)
+    assert play.advice(table, 0) == Advice("unknown", ("again",))
+    assert "NOT KNOWN" in play.advised(table, 0) and "LOSE" not in play.chart(table)
+    assert "is not known in 1" in play.tried(table) and "loses in 0" in play.tried(table)
+    assert "| ... what files-only advice does is not known | 1 |" in play.solved_page(table)
 
 
 def test_the_map_marks_where_files_only_advice_loses():

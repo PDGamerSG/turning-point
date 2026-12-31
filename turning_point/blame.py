@@ -43,23 +43,26 @@ class Blame:
     lost: dict[Names, list[int]]
     """The position without the memory of these services. More than one: it did not always end alike."""
 
-    def plans(self, at: int) -> Advice:
-        """Every shortest way to win from here: the advice of who takes this position for the real one."""
+    def plans(self, at: int) -> Advice | None:
+        """Every shortest way to win from here: the advice of who takes this position for the real one.
+
+        None: the position is open, so nobody knows whether there is one.
+        """
         here = self.table.positions[at]
         if here.wins_in is None:
-            return ()
+            return () if here.proven_lost else None
         if here.wins_in == 0:
             return ((),)
         ways = [(move, *rest) for move in self.table.best(at) for rest in self.plans(here.after[move])]
         return tuple(sorted(ways))
 
     @property
-    def truth(self) -> Advice:
+    def truth(self) -> Advice | None:
         return self.plans(0)
 
     @property
     def files(self) -> Advice | None:
-        """The advice of files-only copies. None: that copy could not be measured."""
+        """The advice of files-only copies. None: that copy could not be measured, or was left open."""
         cut = self.table.positions[0].after_cut
         return None if cut is None else self.plans(cut)
 
@@ -94,7 +97,9 @@ class Blame:
         if not advice:
             return "sees no way"
         ends = {self.follow(plan) for plan in advice}
-        return ends.pop() if len(ends) == 1 else "may solve or not" if "solves" in ends else "never solves"
+        if len(ends) == 1:
+            return ends.pop()
+        return "may solve or not" if "solves" in ends else "unclear" if "unclear" in ends else "never solves"
 
     def _smallest(self, true: Callable[[Names], bool]) -> list[Names]:
         """The sets for which it holds, without those that contain a smaller one."""

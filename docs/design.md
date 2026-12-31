@@ -14,7 +14,7 @@ We answer it in three stages:
 
 1. **Labels.** The same instant, the same rival commands, the same grader, in both kinds of copy and on machines that were never copied. Done, see [results](../results/README.md).
 2. **Tables.** Not two commands but all of them, from every state they can lead to. This is the core of the project.
-3. **The lesson.** Teach the same small model from each kind of copy, and give every version the same exam. The exam is fixed in [exam-plan.md](exam-plan.md). The trained students have not sat it yet.
+3. **The lesson.** Teach the same small model from each kind of copy, and give every version the same exam. The exam was fixed in [exam-plan.md](exam-plan.md). Done on 31 December 2026, see [the scores](evidence.md#the-exam).
 
 ## The solver
 
@@ -63,12 +63,13 @@ A files-only copy uses the same frozen disk as the whole copies, with the same s
 |---|---|
 | as good as the best | all commands it calls best are among the best |
 | detour | the win stays possible, but takes more commands than it had to |
-| loses | all of them throw the win away |
-| part right | some do |
+| loses | all of them are proven to throw the win away |
+| loses in part | some are proven to |
+| not known | none is proven to, but one leads to an open position or could not be tried |
 | too early | the copy looks solved, the real machine is not |
 | silent | the copy shows no way to win, although there is one |
 
-We count only positions that can be reached without a power cut and where a win still needs a command. "Too early" is mostly harmless: a reboot starts services that somebody had stopped. We report it apart from "loses".
+We count only positions that can be reached without a power cut and where a win still needs a command. "Too early" is mostly harmless: a reboot starts services that somebody had stopped. We report it apart from "loses", and "not known" too.
 
 ## Reading and replaying a table
 

@@ -29,8 +29,11 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
     rule = numbers.by_rule(OURS + PUBLIC)
     total = sum(sum(count.values()) for count in rule.values())
     losing = {case: count.get("loses", 0) + count.get("partly loses", 0) for case, count in rule.items()}
+    unknown = {case: count.get("not known", 0) for case, count in rule.items()}
     memory, neither = "something only in memory", "neither"
-    assert set(losing.values()) == {0, losing[memory]}
+    assert set(losing.values()) == {0, losing[memory]} and set(unknown.values()) == {0, unknown[memory]}
+    told = ("right", "wins later", "says it is solved", "has none")
+    decided = numbers.findings(OURS)
     assert set(rule[neither]) == {"right"}
     costs = [json.loads(line) for line in (numbers.RESULTS / "cost.jsonl").read_text().splitlines()]
     rules = [json.loads(line) for line in (numbers.RESULTS / "rules.jsonl").read_text().splitlines()]
@@ -58,6 +61,25 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         "how many positions": (r"\b(\d{3}) positions (?:of|where a command)", (total,)),
         "how many incidents": (r"\b(\d+) published incidents", (every,)),
         "the losses": (r"In (\d+) of them the disk copy's advice loses", (losing[memory],)),
+        "what is not known": (r"In (\d+) more we do not know", (unknown[memory],)),
+        "the losses and what is not known": (
+            r"All (\d+) had something that existed only in memory",
+            (losing[memory] + unknown[memory],),
+        ),
+        "the rule's table, memory": (
+            r"\| something that matters only in memory " + r"\| (\d+) " * 7,
+            (
+                sum(rule[memory].values()),
+                *(rule[memory][one] for one in told),
+                losing[memory],
+                unknown[memory],
+            ),
+        ),
+        "our own incidents": (
+            r"In (\d+) it lost the incident, in (\d+) part of its advice did, and in (\d+) it had none\. "
+            r"In (\d+) we do not know",
+            (decided.files_wrong, decided.files_split, decided.files_silent, decided.files_unknown),
+        ),
         "right without memory": (r"advice was right in (\d+) of (\d+)", (right, right)),
         "the rule's table, neither": (r"\| neither \| (\d+) \| (\d+) \|", (right, right)),
         "our positions": (r"(\d{3}): (\d{3}) can be won, (\d{3}) proven lost", (len(positions), won, lost)),

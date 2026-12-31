@@ -110,6 +110,52 @@ async def test_advice_that_only_costs_time_is_a_detour_not_right():
     assert (seen.files_right, seen.files_detour, seen.extra_commands) == (0, 1, 2)
 
 
+def fork(*ends: str) -> Table:
+    """The disk copy calls every command in `ends` best. On the real machine each one ends as it says."""
+    start, solved, lost, open_, longer, cut = places = [Position(n, {"at": n}, 0) for n in range(6)]
+    solved.passes, lost.lost_because, open_.open_because = True, "gone", "not followed"
+    places_of = {"wins": solved, "loses": lost, "open": open_, "detour": longer}
+    moves = [f"{number} {end}" for number, end in enumerate(ends)]
+    start.after = {"best": 1} | {
+        m: places_of[e].id for m, e in zip(moves, ends, strict=True) if e != "untried"
+    }
+    longer.after, cut.after, start.after_cut = {"best": 1}, dict.fromkeys(moves, 1), 5
+    work_backwards(places)
+    return Table("toy", ["best", *moves], places)
+
+
+@pytest.mark.parametrize(
+    ("ends", "worth"),
+    [
+        (["wins"], "right"),
+        (["wins", "detour"], "detour"),
+        (["loses", "loses"], "loses"),
+        (["loses", "wins"], "some lose"),
+        (["loses", "open"], "some lose"),
+        (["open"], "unknown"),
+        (["open", "wins"], "unknown"),
+        (["untried"], "unknown"),
+    ],
+)
+def test_advice_is_called_losing_only_where_the_loss_is_proven(ends, worth):
+    table = fork(*ends)
+    assert table.worth(0) == worth
+    seen = findings([table])
+    assert seen.files_unknown == (worth == "unknown")
+    assert seen.files_wrong == (worth == "loses") and seen.files_split == (worth == "some lose")
+
+
+def test_a_disk_copy_that_was_not_followed_to_the_end_is_not_called_silent():
+    table = fork("wins")
+    cut = table.positions[5]
+    cut.after, cut.open_because = {}, "the table is full"
+    work_backwards(table.positions)
+    assert table.worth(0) == "unknown"
+    cut.open_because = None
+    work_backwards(table.positions)
+    assert table.worth(0) == "silent"
+
+
 async def test_a_rule_that_gives_up_too_early_is_caught():
     table = await Solver(
         FakeEngine(boot, shell),
