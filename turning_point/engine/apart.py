@@ -13,12 +13,12 @@ import ipaddress
 import logging
 import random
 import shlex
-from collections.abc import Coroutine, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import virtax
 
-from .base import EngineError, Moment
+from .base import EngineError, Moment, to_the_end
 from .group import GroupEngine, GroupRoom, together
 from .virtax import Shape, VirtaxRoom, arrived, limited
 
@@ -59,23 +59,6 @@ TCP
     n=$((n + 1)); sleep 0.1
 done
 exit 1"""
-
-
-async def to_the_end[T](work: Coroutine[Any, Any, T]) -> T:
-    """Do this however often somebody cancels us meanwhile, and only then be cancelled."""
-    task, cancelled = asyncio.ensure_future(work), None
-    while not task.done():
-        try:
-            await asyncio.shield(task)
-        except asyncio.CancelledError as error:
-            if task.cancelled():
-                raise
-            cancelled = error
-        except Exception:
-            break
-    if cancelled and not task.exception():
-        raise cancelled
-    return task.result()
 
 
 def nets(devices: Iterable[Any]) -> list[virtax.NetDevice]:

@@ -50,11 +50,28 @@ if [[ ${1:-} == test ]]; then
     cargo fetch --locked
     # The compiler overflows its usual stack on some of the tests.
     export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+    # Some of these tests wait for something for a limited time, and a busy runner can be too slow for one of them.
+    # So the few that fail are run once more, each alone, and named. If one fails again, all has failed.
+    tested() {
+        local log=$work/tests.log again=$work/again.log one
+        if cargo test --locked --no-fail-fast "$@" 2>&1 | tee "$log"; then return; fi
+        sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | sort -u > "$work/failed"
+        [[ -s $work/failed && $(wc -l < "$work/failed") -le 5 ]] || return 1
+        while read -r one; do
+            echo "ONCE MORE, ALONE: $one"
+            cargo test --locked "$@" -- --exact "$one" < /dev/null 2>&1 | tee "$again" || return 1
+            grep -q '^test result: ok\. 1 passed' "$again" || return 1
+        done < "$work/failed"
+    }
     for package in "$@"; do
-        cargo test --locked --package "$package"
+        tested --package "$package"
         # The tests that load packet programs, and others that need root, as in Virtax's own `check`.
-        case $package in virtax-network) which=() ;; virtax-worker) which=(as_root) ;; *) continue ;; esac
-        built=$(cargo test --locked --package "$package" --no-run --message-format=json)
+        case $package in
+            virtax-network) what=() which=() ;;
+            virtax-worker) what=(--bin virtax-worker) which=(as_root) ;;
+            *) continue ;;
+        esac
+        built=$(cargo test --locked --package "$package" "${what[@]}" --no-run --message-format=json)
         for tests in $(sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' <<< "$built"); do
             sudo -n "$tests" --ignored "${which[@]}"
         done

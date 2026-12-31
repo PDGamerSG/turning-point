@@ -137,9 +137,12 @@ async def main() -> int:
                 await asyncio.sleep(0.05)
                 ended.send_signal(by)
                 said_last = ended.communicate(timeout=120)[0]
-                now = (reached, await both("phase"), await both("wanted"), ended.returncode)
-                right = (True, {"running"}, {"running"}, 128 + signal.SIGTERM)
+                # The second can also come when the check has just ended. Then its number comes as minus.
+                no_answer = ended.returncode == 128 + signal.SIGTERM or ended.returncode < 0
+                now = (reached, await both("phase"), await both("wanted"), no_answer)
+                right = (True, {"running"}, {"running"}, True)
                 check(f"ended twice while both are {when}, they go on", now == right, (now, said_last[-600:]))
+                check("and nothing was left behind", await things(client) == all_before)
             done = subprocess.run(words, capture_output=True, text=True, timeout=900, check=False)
         print(done.stdout, done.stderr, sep="\n")
 

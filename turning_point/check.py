@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from .engine import Engine, EngineError, Moment, Room
+from .engine.base import to_the_end
 from .solve import Incident, Solver, State, Table
 
 NEEDED = {"name": str, "moves": list, "state": str, "passes": str}
@@ -357,11 +358,11 @@ async def in_docker(said: Mapping[str, Any], memory: int) -> int:
 
 
 def _end_politely() -> None:
-    """However we are ended, and however often, somebody's machines must not be left standing still."""
+    """However we are ended, and however often: no machine of yours stays paused, and no copy stays behind."""
     task = asyncio.current_task()
 
     def end() -> None:
-        print("ended from outside; whatever is paused is resumed first", file=sys.stderr)
+        print("ended from outside; what is paused is resumed, and the copies are removed", file=sys.stderr)
         task.cancel()
 
     for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
@@ -481,7 +482,8 @@ async def main() -> int:
         print(f"no answer: {error}", file=sys.stderr)
         return 2
     finally:
-        await engine.close()
+        # Or the copies made so far would stay in your cluster.
+        await to_the_end(engine.close())
     if given.table:
         given.table.write_text(json.dumps(table.to_dict()))
     print(report(table, said["names"]))
