@@ -1,0 +1,134 @@
+20 captures of three machines, 40 copies, 120 connections
+3,602,739 messages compared at both ends
+a copy was ready after 1.0 s (median)
+faults: 130
+capture 0 copy 1, c to a: it does not go on
+capture 0 copy 1, a to b: 47 messages that its sender never sent
+capture 0 copy 1, a to b: it does not go on
+capture 0 copy 1, b to c: 99 messages that its sender never sent
+capture 0 copy 1, b to c: it does not go on
+capture 0 copy 2, c to a: it does not go on
+capture 0 copy 2, a to b: 47 messages that its sender never sent
+capture 0 copy 2, a to b: it does not go on
+capture 0 copy 2, b to c: 99 messages that its sender never sent
+capture 0 copy 2, b to c: it does not go on
+capture 1 copy 2, c to a: it does not go on
+capture 1 copy 2, a to b: 14 messages that its sender never sent
+capture 1 copy 2, b to c: 10 messages that its sender never sent
+capture 1 copy 1, c to a: it does not go on
+capture 1 copy 1, a to b: 14 messages that its sender never sent
+capture 1 copy 1, b to c: 9 messages that its sender never sent
+capture 2 copy 1, c to a: it does not go on
+capture 2 copy 1, a to b: 13 messages that its sender never sent
+capture 2 copy 1, b to c: 7 messages that its sender never sent
+capture 2 copy 2, c to a: it does not go on
+capture 2 copy 2, a to b: 14 messages that its sender never sent
+capture 2 copy 2, b to c: 7 messages that its sender never sent
+capture 3 copy 1, c to a: it does not go on
+capture 3 copy 1, a to b: 12 messages that its sender never sent
+capture 3 copy 1, b to c: 4 messages that its sender never sent
+capture 3 copy 2, c to a: it does not go on
+capture 3 copy 2, a to b: 12 messages that its sender never sent
+capture 3 copy 2, b to c: 4 messages that its sender never sent
+capture 4 copy 1, c to a: it does not go on
+capture 4 copy 1, a to b: 6 messages that its sender never sent
+capture 4 copy 1, b to c: 4 messages that its sender never sent
+capture 4 copy 2, c to a: it does not go on
+capture 4 copy 2, a to b: 6 messages that its sender never sent
+capture 4 copy 2, b to c: 4 messages that its sender never sent
+capture 5 copy 1, c to a: it does not go on
+capture 5 copy 1, a to b: 11 messages that its sender never sent
+capture 5 copy 1, b to c: 5 messages that its sender never sent
+capture 5 copy 2, c to a: it does not go on
+capture 5 copy 2, a to b: 12 messages that its sender never sent
+capture 5 copy 2, b to c: 6 messages that its sender never sent
+capture 6 copy 1, c to a: it does not go on
+capture 6 copy 1, a to b: 17 messages that its sender never sent
+capture 6 copy 1, b to c: 9 messages that its sender never sent
+capture 6 copy 1, b to c: it does not go on
+capture 6 copy 2, c to a: it does not go on
+capture 6 copy 2, a to b: 17 messages that its sender never sent
+capture 6 copy 2, b to c: 9 messages that its sender never sent
+capture 7 copy 2, c to a: it does not go on
+capture 7 copy 2, a to b: 12 messages that its sender never sent
+capture 7 copy 2, b to c: 2 messages that its sender never sent
+capture 7 copy 1, c to a: it does not go on
+capture 7 copy 1, a to b: 11 messages that its sender never sent
+capture 7 copy 1, b to c: 2 messages that its sender never sent
+capture 8 copy 2, c to a: it does not go on
+capture 8 copy 2, a to b: 12 messages that its sender never sent
+capture 8 copy 2, b to c: 2 messages that its sender never sent
+capture 8 copy 1, c to a: it does not go on
+capture 8 copy 1, a to b: 12 messages that its sender never sent
+capture 8 copy 1, b to c: 1 messages that its sender never sent
+capture 9 copy 1, c to a: it does not go on
+capture 9 copy 1, a to b: 18 messages that its sender never sent
+capture 9 copy 1, b to c: 5 messages that its sender never sent
+capture 9 copy 2, c to a: it does not go on
+capture 9 copy 2, a to b: 19 messages that its sender never sent
+capture 9 copy 2, b to c: 5 messages that its sender never sent
+capture 10 copy 1, c to a: it does not go on
+capture 10 copy 1, a to b: 19 messages that its sender never sent
+capture 10 copy 1, a to b: it does not go on
+capture 10 copy 1, b to c: 6 messages that its sender never sent
+capture 10 copy 2, c to a: it does not go on
+capture 10 copy 2, a to b: 19 messages that its sender never sent
+capture 10 copy 2, a to b: it does not go on
+capture 10 copy 2, b to c: 7 messages that its sender never sent
+capture 11 copy 2, c to a: it does not go on
+capture 11 copy 2, a to b: 10 messages that its sender never sent
+capture 11 copy 2, b to c: 9 messages that its sender never sent
+capture 11 copy 1, c to a: it does not go on
+capture 11 copy 1, a to b: 11 messages that its sender never sent
+capture 11 copy 1, b to c: 8 messages that its sender never sent
+capture 12 copy 2, c to a: it does not go on
+capture 12 copy 2, a to b: 13 messages that its sender never sent
+capture 12 copy 2, b to c: 9 messages that its sender never sent
+capture 12 copy 1, c to a: it does not go on
+capture 12 copy 1, a to b: 14 messages that its sender never sent
+capture 12 copy 1, b to c: 9 messages that its sender never sent
+capture 13 copy 1, c to a: it does not go on
+capture 13 copy 1, a to b: 7 messages that its sender never sent
+capture 13 copy 1, b to c: 4 messages that its sender never sent
+capture 13 copy 2, c to a: it does not go on
+capture 13 copy 2, a to b: 7 messages that its sender never sent
+capture 13 copy 2, b to c: 3 messages that its sender never sent
+capture 14 copy 1, c to a: it does not go on
+capture 14 copy 1, a to b: 17 messages that its sender never sent
+capture 14 copy 1, b to c: 8 messages that its sender never sent
+capture 14 copy 1, b to c: it does not go on
+capture 14 copy 2, c to a: it does not go on
+capture 14 copy 2, a to b: 17 messages that its sender never sent
+capture 14 copy 2, b to c: 7 messages that its sender never sent
+capture 14 copy 2, b to c: it does not go on
+capture 15 copy 1, c to a: it does not go on
+capture 15 copy 1, a to b: 17 messages that its sender never sent
+capture 15 copy 1, a to b: it does not go on
+capture 15 copy 1, b to c: 6 messages that its sender never sent
+capture 15 copy 2, c to a: it does not go on
+capture 15 copy 2, a to b: 17 messages that its sender never sent
+capture 15 copy 2, b to c: 6 messages that its sender never sent
+capture 16 copy 1, c to a: it does not go on
+capture 16 copy 1, a to b: 14 messages that its sender never sent
+capture 16 copy 1, b to c: 2 messages that its sender never sent
+capture 16 copy 2, c to a: it does not go on
+capture 16 copy 2, a to b: 14 messages that its sender never sent
+capture 16 copy 2, b to c: 2 messages that its sender never sent
+capture 17 copy 2, c to a: it does not go on
+capture 17 copy 2, a to b: 9 messages that its sender never sent
+capture 17 copy 2, b to c: 12 messages that its sender never sent
+capture 17 copy 1, c to a: it does not go on
+capture 17 copy 1, a to b: 8 messages that its sender never sent
+capture 17 copy 1, b to c: 11 messages that its sender never sent
+capture 18 copy 2, c to a: it does not go on
+capture 18 copy 2, a to b: 15 messages that its sender never sent
+capture 18 copy 2, b to c: 4 messages that its sender never sent
+capture 18 copy 1, c to a: it does not go on
+capture 18 copy 1, a to b: 15 messages that its sender never sent
+capture 18 copy 1, b to c: 4 messages that its sender never sent
+capture 19 copy 2, c to a: it does not go on
+capture 19 copy 2, a to b: 17 messages that its sender never sent
+capture 19 copy 2, b to c: 6 messages that its sender never sent
+capture 19 copy 1, c to a: it does not go on
+capture 19 copy 1, a to b: 17 messages that its sender never sent
+capture 19 copy 1, b to c: 5 messages that its sender never sent

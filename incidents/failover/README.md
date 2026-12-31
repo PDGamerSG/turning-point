@@ -48,7 +48,14 @@ Nothing had been silent. [restic](../restic/README.md) was misled by the same ju
 
 [`engine/group.py`](../../turning_point/engine/group.py). The solver is the same as for one machine.
 
-1. **One instant.** All machines are paused, and only then is any of them captured. So whatever one has received, the other has sent.
+1. **One instant.** All machines are paused, and only then is any of them captured. So whatever one has received, the other has sent. We tested it with three machines that send each other hundreds of numbered messages a second, each with a random token ([`prove_group.py`](../../scripts/prove_group.py)):
+
+    | [On a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52967643335) | Copies | Connections | Messages compared | Faults |
+    |---|---|---|---|---|
+    | paused first | 40 | 120 | 2,947,516 | **0** |
+    | control: captured one by one while they run | 40 | 120 | 3,602,739 | 130 |
+
+    In the control, receivers held messages that their sender, in the same copy, had never sent. The originals stood still for 0.13 seconds (median, at most 0.71), and a copy of the group was ready after 0.6 seconds.
 2. **Open connections survive the copy.** Virtax gives a copy a new address, and a TCP connection dies with its address. So the machines talk over a VXLAN network inside the guests, whose addresses never change. The device and its connections are part of the memory. In a copy only the way to the others is set anew.
 3. **Every copy of the group is alone.** It gets a Virtax network of its own with no way out. No copy can reach the original or another copy.
 4. **Each machine can keep or lose its memory.** One instant can be opened with any mixture.
