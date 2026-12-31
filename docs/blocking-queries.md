@@ -13,7 +13,7 @@ An agent chose the pages by a fixed rule, without knowing what is broken ([the r
 
 **Why.** The blocker is a prepared transaction. It has no process. The manual says so in two places: [`pg_locks.pid`](https://www.postgresql.org/docs/17/view-pg-locks.html) is null for it, and [`pg_blocking_pids()`](https://www.postgresql.org/docs/17/functions-info.html) gives 0. Both queries join the two sides on the process number, and a join on null drops the row. This is not a fault of PostgreSQL. It needs prepared transactions, which are off by default. All of this is known, see the post below.
 
-**What a careful operator finds next.** One more step is enough, if it is the right one: the full session list. `pg_prepared_xacts` shows only the batch, and here everybody knows about the batch. In a short search we found no public runbook that names it for a session that is blocked.
+**What a careful operator finds next.** One more step is enough, if it is the right one: the full session list. `pg_prepared_xacts` shows only the batch, and here everybody knows about the batch. Apart from the post by dbi services below, we found no public page in a short search that names it for a session that is blocked.
 
 ## Queries that do not lose it
 

@@ -16,13 +16,13 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes. It earns its cost where a rehearsal happens anyway.
+**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)); the [first three commands](docs/first-three-commands.md) show it in three. So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes. It earns its cost where a rehearsal happens anyway.
 
 ## Try it
 
 - **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html) in a browser, and give both copies the same command. [More for judges](JUDGES.md).
-- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes and 100 lines; a person needs longer. The first check needs only uv and Docker.
-- **On real Virtax, without a server:** fork, open Actions, allow workflows, choose **try**, press **Run workflow**. About five minutes, no keys. [All ways to run it](docs/running-it.md).
+- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes; a person needs longer. The first check needs only uv and Docker.
+- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. About five minutes, no keys. [All ways to run it](docs/running-it.md).
 
 ## What we found
 
@@ -36,9 +36,9 @@ In software that is not ours, on incidents that we arranged, or test users. **Th
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**One more follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on 5 of 5 live machines it ruined the running backup. The loss is final only by our rule that the source is then deleted. We do not trust its full map.
+**One more follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on 5 of 5 live machines it ruined the running backup. The loss is final only by our rule that the source is then deleted. Its full map failed our audit three times, so we do not trust it.
 
-Over all 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. That gives [a rule for operators](docs/when-is-a-disk-copy-enough.md).
+Over all 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
 The solver checks itself: 84 merged positions were entered another way and 1,260 moves compared, 0 different. [The evidence, a wrongly green run included](docs/evidence.md).
 
@@ -69,6 +69,6 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 
 ## Made for this hackathon
 
-Everything here was written for it, from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Redis, Mosquitto, restic, rest-server, Qwen3-4B and llama.cpp are the work of others and are used unchanged.
+All written for it, from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Redis, Mosquitto, restic, rest-server, Qwen3-4B and llama.cpp are others' work, used unchanged.
 
 License: [Apache-2.0](LICENSE).
