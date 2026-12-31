@@ -16,13 +16,13 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)); the [first three commands](docs/first-three-commands.md) show it in three. So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes.
+**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)); the [first three commands](docs/first-three-commands.md) show it in three. So look first. The tool shows what a command causes.
 
 ## Try it
 
 - **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html), and give both copies the same command. [More for judges](JUDGES.md). [Website](https://turning-point.pallabdas.me).
-- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes. The first check needs only uv and Docker.
-- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. No keys needed. [All ways to run it](docs/running-it.md).
+- **Your own runbook:** [a guide](docs/your-own-incident.md). The first check needs only Docker.
+- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. [All ways to run it](docs/running-it.md).
 
 ## What we found
 
@@ -31,6 +31,7 @@ In software that is not ours, on incidents that we or test users arranged. **The
 | | A copy of the disk recommends | On the live machine |
 |---|---|---|
 | [PostgreSQL, a forgotten delete](incidents/postgres-queue/README.md) | commit the batch | **every order is lost** |
+| [PostgreSQL on two servers and a shop, a failover](incidents/failover/README.md) | promote the standby | **three confirmed orders are on the wrong server** |
 | [Graphile Worker, a locked job](incidents/graphile-worker/README.md) | force-unlock the worker | **the partner gets the order twice** |
 | [Mosquitto, a new password](incidents/mosquitto/README.md), by a test user | send the orders again | **every order is booked twice** |
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
@@ -44,7 +45,7 @@ The solver checks itself: it repeated 1,260 of its steps on another path, and al
 
 **It matters for an AI agent too.** We let a small model repair two of these machines, 40 attempts each way. When its commands were first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. When they were tried in disk copies, or not at all, about half or more did. [All attempts](docs/agents-with-a-gate.md).
 
-**And for training.** We taught the same small model twice from the same conversations. The only difference: whether the teacher's copies had kept the memory. Then both sat an exam of 168 problems by us: **152 against 102** passed (p < 0.001); untrained, 52. [Trained again](docs/follow-up.md#3-does-the-result-repeat): 144 against 91. Taught by disk copies, the model restarted work that was still running in 43 of 60 problems, against 5. **The gain is on the kinds of problem it had practised.** On new kinds: no clear difference, and a rule that never looks passes 144 too. [Telling it the lesson](docs/tell-more.md) did not help. [All scores](docs/evidence.md#the-exam).
+**And for training.** We taught the same small model twice from the same conversations. The only difference: whether the teacher's copies had kept the memory. Then both sat an exam of 168 problems by us: **152 against 102** passed (p < 0.001); untrained, 52. [Trained again](docs/follow-up.md#3-does-the-result-repeat): 144 against 91. Taught by disk copies, the model restarted work that was still running in 43 of 60 problems, against 5. **The gain is on the kinds of problem it had practised.** On new kinds: no clear difference, and a rule that never looks passes 144 too. [All scores](docs/evidence.md#the-exam).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/exam-dark.svg"><img src="docs/exam-light.svg" alt="Lessons' kinds: 95, 48, 19 of 96. New kinds: 57, 54, 33 of 72."></picture>
 

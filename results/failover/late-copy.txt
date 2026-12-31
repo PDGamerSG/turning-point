@@ -1,0 +1,5 @@
+opened 3 s after the point: followed_by 1, follows 1
+
+opened 78 s after the point: followed_by 0, follows 0
+2026-12-31 12:48:42.232 UTC [201] LOG:  terminating walsender process due to replication timeout
+

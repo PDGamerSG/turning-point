@@ -39,6 +39,7 @@ In `state`, the key `beyond_repair` with a text means: lost for this reason, do 
 | `moves` | the commands of the runbook, each a text or `{ say = "a name", run = "the command" }`. A command must not return before its work is done | needed |
 | `state`, `passes` | see above | needed |
 | `same_name` | `true`: a whole copy is called as its original was. Virtax gives every copy a new name. Set it if your software writes the machine's name down and compares it, as restic does ([why](what-a-copy-changes.md)) | `false` |
+| `machines` | the incident spans several machines: `{ primary = { ROLE = "primary" }, app = { ROLE = "app" } }` starts one of each from the same image, with that environment, and they reach each other by these names. A command then says where it runs, as in `app: /opt/restart.sh`; without a name it runs on all of them, and so does `state`. Not yet with `--machine` or `--docker`. [An example](../incidents/failover/README.md) | one machine |
 | `arm` | list of commands that break the machine, run in order, each must succeed | nothing is broken |
 | `ready` | succeeds when the machine is up; asked again and again for 60 seconds. Ask the service itself, not whether a start script ran | it counts as up at once |
 | `user` | who gives the `moves`. `ready`, `arm`, `state` and `passes` always run as root | `root` |
@@ -47,7 +48,7 @@ In `state`, the key `beyond_repair` with a text means: lost for this reason, do 
 | `settle_seconds` | how long we wait for the state to stop changing; then it is an error | 20 |
 | `wait_seconds` | also try doing nothing for so long, as one more command | not tried |
 
-Every command runs with `sh -c`. Copies have no network, so everything that belongs to the incident must be inside the machine.
+Every command runs with `sh -c`. Copies have no way out, so everything that belongs to the incident must be inside the machine, or in the machines of its group.
 
 ## 3. Get the verdicts
 
@@ -67,7 +68,7 @@ What the verdicts mean, and what is done to a running machine of yours: [running
 
 - **The fault is in a file or in the code.** A plain copy is cheaper and enough: [when is a copy of the disk enough?](when-is-a-disk-copy-enough.md)
 - **The effect is outside the machine**, at a bank or a mail provider. Copies cannot reach it, so you would have to put a stand-in inside.
-- **Several machines take part.** We solve one at a time.
+- **Many machines take part.** Every try needs a copy of each. We have done three.
 - **You cannot say what matters.** Then the verdicts are guesses.
 
 **How it fits with what teams do today.** [AWS](https://docs.aws.amazon.com/wellarchitected/latest/framework/ops05-bp01.html) asks for tested runbooks with an owner, and warns that they drift from the systems they describe. [Game days](https://oneuptime.com/blog/post/2026-08-06-on-call-runbook-game-day-validation/view) (August 2026) show whether a tired person can follow one: realistic alerts, bounded failures, somebody who watches. Tools such as [Gruntwork Runbooks](https://runbooks.gruntwork.io/authoring/testing/) run the steps and check their results, from a dry run to a real environment. None of these pages asks what a correct command does when it is given at the wrong moment, or whether the place of the rehearsal hides that moment. That question is all this tool adds. It needs somebody who can say what matters, and it replaces neither the practice nor the owner.

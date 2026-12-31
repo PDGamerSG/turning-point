@@ -241,7 +241,7 @@ class VirtaxEngine:
         self._sign_ins: dict[str, str] = {}
         self._image_lock = asyncio.Lock()
 
-    async def _image(self, image: str) -> str:
+    async def image(self, image: str) -> str:
         """Fetch an image once; every room then starts from its own copy of that disk."""
         async with self._image_lock:
             if image not in self._images:
@@ -262,7 +262,7 @@ class VirtaxEngine:
         return self._sign_ins[registry]
 
     async def start(self, image: str) -> VirtaxRoom:
-        disk = await self._image(image)
+        disk = await self.image(image)
         return await self._new(disk, None, self.shape)
 
     async def open(self, moment: Moment, *, keep: Keep = "whole") -> VirtaxRoom:
@@ -321,13 +321,20 @@ class VirtaxEngine:
         """A machine that is not ours, to run a command in it. It holds no place, and must never be closed."""
         return Visit(self, machine, Shape())
 
-    async def _new(self, disk: str, point: str | None, shape: Shape, frozen: Any = ()) -> VirtaxRoom:
+    async def new(self, disk: str, point: str | None, shape: Shape, *, network: str) -> VirtaxRoom:
+        """A machine on a network that is already there, and that whoever made it removes."""
+        nets = [virtax.NetDevice(network=network, egress=False)]
+        return await self._new(disk, point, shape, given=nets)
+
+    async def _new(
+        self, disk: str, point: str | None, shape: Shape, frozen: Any = (), given: list[Any] | None = None
+    ) -> VirtaxRoom:
         await self.places.acquire()
         try:
             if self.closing:
                 raise EngineError("the engine is closing")
             copied = await self._copied(disk)
-            network, devices = await self._devices(shape, frozen)
+            network, devices = (None, given) if given else await self._devices(shape, frozen)
             if point is not None:
                 start = partial(
                     self.client.machine.create,

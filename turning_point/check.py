@@ -22,6 +22,10 @@ The file says what we cannot know:
 Waiting is a command too: with `wait_seconds = 60`, doing nothing for a minute is tried from every position,
 so an incident that heals by itself is not called lost.
 
+An incident can span several machines: `machines = { primary = { ROLE = "primary" }, app = { ROLE = "app" } }`
+starts one of each from the same image, with that environment. A command then names its machine, as in
+"primary: systemctl stop postgresql". Without a name it is run on all of them, and so is `state`.
+
 A long command can be given a name to be shown by: { say = "end the import", run = "psql -c ..." }.
 
 `state` decides which copies count as equal. Leave out clocks and process numbers. If it prints a key
@@ -35,6 +39,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 import time
 import tomllib
@@ -56,6 +61,7 @@ OPTIONAL = {
     "command_seconds": (int, float),
     "wait_seconds": int,
     "same_name": bool,
+    "machines": dict,
 }
 NO_ANSWER = {
     124: "it ran out of time",
@@ -86,15 +92,33 @@ def read(text: str) -> dict[str, Any]:
     for name in ("moves", "arm"):
         if not all(isinstance(one, str) and one.strip() for one in given.get(name, [])):
             raise ValueError(f"{name} must be a list of commands")
+    if "machines" in given:
+        _check_machines(given)
     if len(set(given["moves"])) < len(given["moves"]) or not given["moves"]:
         raise ValueError("moves must hold at least one command, and none twice")
     return given | {"names": names}
+
+
+def _check_machines(given: Mapping[str, Any]) -> None:
+    """A mistyped name must not be taken for a command of all machines."""
+    machines = given["machines"]
+    whole = machines and all(isinstance(env, dict) for env in machines.values())
+    if not whole or not all(isinstance(value, str) for env in machines.values() for value in env.values()):
+        raise ValueError('machines must give each its environment, in texts: { app = { ROLE = "app" }, ... }')
+    if odd := [name for name in machines if not re.fullmatch(r"[a-z][a-z0-9-]*", name)]:
+        raise ValueError(f"a machine's name has small letters, digits and '-' only: {', '.join(odd)}")
+    commands = [*given["moves"], *given.get("arm", []), given["passes"], given.get("ready", "")]
+    for command in commands:
+        named = re.match(r"\s*([\w.-]+)\s*:(\s|$)", command)
+        if named and not any(command.startswith(f"{name}:") for name in machines):
+            raise ValueError(f"no machine is called {named[1]!r}, in {command!r}")
 
 
 def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident:
     user = given.get("user", "root")
     patience, quiet = given.get("settle_seconds", 20), given.get("quiet_seconds", 0.5)
     limit, wait = given.get("command_seconds", 20), given.get("wait_seconds", 0)
+    machines = given.get("machines", {})
 
     async def must(room: Room, command: str) -> str:
         done = await room.run(command, user="root", timeout=limit)
@@ -103,7 +127,14 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         return done.output
 
     async def look(room: Room) -> State:
-        text = await must(room, given["state"])
+        if not machines:
+            return await part(room, given["state"])
+        # Every machine tells its own part.
+        told = await asyncio.gather(*(part(room, f"{name}: {given['state']}") for name in machines))
+        return dict(zip(machines, told, strict=True))
+
+    async def part(room: Room, command: str) -> State:
+        text = await must(room, command)
         try:
             state = json.loads(text)
         except ValueError as error:
@@ -143,7 +174,8 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
 
     def given_up(state: State) -> str | None:
         """`false`, `null` and an empty text all say that it is not beyond repair."""
-        why = state.get("beyond_repair")
+        parts = state.values() if machines else [state]
+        why = next((one["beyond_repair"] for one in parts if one.get("beyond_repair")), None)
         return "the state command says so" if why is True else str(why) if why else None
 
     async def passes(room: Room) -> bool:
@@ -341,6 +373,11 @@ async def main() -> int:
         print(f"{given.file}: {error}", file=sys.stderr)
         return 2
 
+    if said.get("machines") and (given.machine or given.docker):
+        print(
+            "a file with several machines works neither with --machine nor with --docker yet", file=sys.stderr
+        )
+        return 2
     if given.docker:
         return await in_docker(said, given.memory)
     try:
@@ -365,6 +402,10 @@ async def main() -> int:
             same_name=said.get("same_name", False),
         )
         await engine.reach()
+        if said.get("machines"):
+            from .engine.group import GroupEngine
+
+            engine = GroupEngine(engine, said["machines"], at_once=given.rooms)
     except EngineError as error:
         print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
         return 2
