@@ -1,9 +1,9 @@
 """Several machines as one room: captured at one instant, and copied with the connections between them open.
 
 A copy of a machine gets a new address, and two Virtax networks cannot have the same one. So the machines of
-a group talk over a network of their own inside the guests (VXLAN), with addresses that never change. The device,
-its addresses and every connection over it are part of the memory of a point. In a copy only one thing is set
-anew: at which outer address each of the others is now.
+a group talk over a network of their own inside the guests (VXLAN), with addresses that never change. The
+device, its addresses and every connection over it are part of the memory of a point. In a copy only one thing
+is set anew: at which outer address each of the others is now.
 
 A command names its machine, as in "standby: pg_ctl promote". Without a name it is run on all of them.
 """

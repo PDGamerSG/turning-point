@@ -2,10 +2,10 @@
 
     whose_memory.py incidents/failover/incident.toml "standby: /incident/standby.sh promote" [--out FILE]
 
-Breaks the group, captures all its machines at one instant, and opens that instant once for every set of machines:
-those in the set keep their memory, the others start again from their disks. Then it gives the command, and says
-what became of the group. Needs Virtax, and ROOM_IMAGE, ROOM_USER and ROOM_TOKEN as scripts/room-image.sh sets
-them.
+Breaks the group, captures all its machines at one instant, and opens that instant once for every set of
+machines: those in the set keep their memory, the others start again from their disks. Then it gives the
+command, and says what became of the group. Needs Virtax, and ROOM_IMAGE, ROOM_USER and ROOM_TOKEN as
+scripts/room-image.sh sets them.
 """
 
 from __future__ import annotations

@@ -36,7 +36,7 @@ jobs:
       matrix:
         file: ${{ fromJSON(needs.find.outputs.files) }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       # A pull request can choose this name, so it must never be pasted into a script.
       FILE: ${{ matrix.file }}

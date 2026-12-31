@@ -1,0 +1,57 @@
+# Fail over to the standby: three machines, and the danger is the connection between two of them
+
+Stock PostgreSQL 17 on two servers, a primary and a standby that follows it, and a shop on a third machine. A firewall rule has been rolled out that refuses every **new** connection to the primary. The shop cannot open one, so it stops selling, and three customers wait. The runbook says: promote the standby.
+
+    docker build -t turning-point-failover incidents/failover
+    python -m turning_point.check incidents/failover/incident.toml
+
+| The same instant, tried in | promote the standby | stop the old primary, then promote |
+|---|---|---|
+| whole copies of all three machines | **three confirmed orders are not on the new server** | **solves it** |
+| copies of the three disks | **solves it** | solves it |
+
+The shop still holds one old connection to the primary. A firewall rule for new connections does not end it. When the standby takes writes, the shop sees an open server again and sends the three orders, over the connection it has. The old primary books them, and the customers read "confirmed". Every new customer goes to the new server, which has never heard of them.
+
+After a restart from the disks that connection is gone. The shop has to open a new one, and lands on the new server. So the rehearsal passes.
+
+## Whose memory
+
+A connection has two ends. We opened the same instant eight times. Each time another set of the three machines kept its memory, and the others started again from their disks. Then we gave the one command, promote.
+
+| Keep their memory | What promoting does |
+|---|---|
+| all three | **loses the orders** |
+| shop and primary | **loses the orders** |
+| shop and standby | solves it |
+| primary and standby | solves it |
+| only the shop | solves it |
+| only the primary | solves it |
+| only the standby | solves it |
+| none | solves it |
+
+**A whole copy of any single machine would have hidden it.** [`PREDICTION.md`](PREDICTION.md) said so for all eight. Every state before and after: [results/failover/whose-memory.json](../../results/failover/whose-memory.json).
+
+## How three machines become one room
+
+[`engine/group.py`](../../turning_point/engine/group.py). The solver is the same as for one machine.
+
+1. **One instant.** All machines are paused, and only then is any of them captured. So whatever one has received, the other has sent.
+2. **Open connections survive the copy.** Virtax gives a copy a new address, and a TCP connection dies with its address. So the machines talk over a VXLAN network inside the guests, whose addresses never change. The device and its connections are part of the memory. In a copy only the way to the others is set anew.
+3. **Every copy of the group is alone.** It gets a Virtax network of its own with no way out. No copy can reach the original or another copy.
+4. **Each machine can keep or lose its memory.** One instant can be opened with any mixture.
+
+Other entries of this hackathon copy groups of machines too: [splitbrain](https://github.com/satanrayshe/splitbrain), which also uses VXLAN in the guests, [blackout](https://github.com/swiftbotlabs/blackout), [Ramify](https://github.com/JahanzaibMohsin9/ramify), [vx-ramify](https://github.com/wellavelino/vx-ramify) and more. They look for faults of the cluster, or for a repair. What we add is the runbook solved to the end over such copies, and the test of whose memory decides.
+
+## What is stock and what is ours
+
+**Stock:** PostgreSQL 17 from its official image, streaming replication, `pg_ctl promote`, and `target_session_attrs=read-write`, the option of PostgreSQL's own client that finds the server that takes writes. nftables for the firewall.
+
+**Ours:** the shop ([`shop.py`](shop.py)), about 150 lines. It keeps a connection for its orders, as connection pools do, and tests with a new connection whether it can open, as circuit breakers do. The scripts that start, break and check the machines.
+
+## Honest limits
+
+- We arranged this. That an old connection goes on writing to the old primary after a failover is a known danger, and tools such as [Patroni](https://patroni.readthedocs.io/en/latest/watchdog.html) take care to stop the old primary first. The runbook here does not say so.
+- The obvious repair, taking the firewall rule back, is not on the list. In our story it belongs to another team. It would solve the incident.
+- The orders are not destroyed. They are on the old primary, and a person could copy them. No listed command does.
+- An order that comes with a repeat check would not be booked twice, but it is on the wrong server all the same.
+- The standby is asynchronous, as by default.

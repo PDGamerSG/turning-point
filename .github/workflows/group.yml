@@ -1,0 +1,35 @@
+# Three machines captured at one instant: which of them must keep their memory, so that a rehearsal tells the truth?
+name: group
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["turning_point/engine/group.py", "incidents/failover/**", "scripts/whose_memory.py", ".github/workflows/group.yml"]
+concurrency:
+  group: group-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  whose-memory:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh incidents/failover
+      - run: ./scripts/install-virtax.sh
+      - name: Open one instant eight times
+        run: |
+          mkdir -p runs/group
+          uv run python scripts/whose_memory.py incidents/failover/incident.toml \
+            "standby: /incident/standby.sh promote" --out runs/group/whose-memory.json | tee runs/group/log.txt
+          { echo '```'; cat runs/group/log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: group
+          path: runs/group
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 200 --no-pager
