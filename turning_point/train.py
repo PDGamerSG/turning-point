@@ -97,7 +97,7 @@ def train(
     Work already saved in `out` is used only if it came from the same examples, model and settings.
     """
     settings = settings or Settings()
-    device = device or ("mps" if torch.backends.mps.is_available() else "cpu")
+    device = device or best_device()
     out = Path(out)
     tokenizer = AutoTokenizer.from_pretrained(base)
     encoded = [encode(tokenizer, example) for example in examples]
@@ -205,8 +205,14 @@ def _resume(
     return state["progress"]
 
 
+def best_device() -> str:
+    if torch.cuda.is_available():
+        return "cuda"
+    return "mps" if torch.backends.mps.is_available() else "cpu"
+
+
 def _with_lora(base: str, settings: Settings, device: str, save_memory: bool) -> PeftModel:
-    dtype = torch.bfloat16 if device == "mps" else torch.float32
+    dtype = torch.float32 if device == "cpu" else torch.bfloat16
     model = AutoModelForCausalLM.from_pretrained(base, dtype=dtype)
     if model.config.model_type not in LLAMA_CPP_NAMES:
         raise ValueError(f"cannot export a {model.config.model_type} adapter to llama.cpp")
@@ -303,7 +309,7 @@ def main() -> None:
     )
     parser.add_argument("--seed", type=int, default=0, help="another start and order, for repeats")
     parser.add_argument("--epochs", type=int, default=Settings.epochs)
-    parser.add_argument("--device", choices=["mps", "cpu"], help="default: the Apple GPU if there is one")
+    parser.add_argument("--device", choices=["cuda", "mps", "cpu"], help="default: a GPU if there is one")
     parser.add_argument("--max-updates", type=int, help="stop early, to measure speed")
     parser.add_argument("--save-memory", action="store_true", help="slower, needs much less memory")
     parser.add_argument("--save-every", type=int, default=10, help="updates between two saves")
@@ -333,7 +339,9 @@ def main() -> None:
         )
         print(arm, json.dumps({key: value for key, value in report.items() if key != "losses"}), flush=True)
         gc.collect()
-        if torch.backends.mps.is_available():
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        elif torch.backends.mps.is_available():
             torch.mps.empty_cache()
 
 
