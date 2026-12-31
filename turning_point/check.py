@@ -356,6 +356,19 @@ async def in_docker(said: Mapping[str, Any], memory: int) -> int:
     return 2 if found.faults else 0
 
 
+def _end_politely() -> None:
+    """However we are ended, and however often, somebody's machines must not be left standing still."""
+    task = asyncio.current_task()
+
+    def end() -> None:
+        print("ended from outside; whatever is paused is resumed first", file=sys.stderr)
+        task.cancel()
+
+    for one in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        if signal.getsignal(one) is not signal.SIG_IGN:
+            asyncio.get_running_loop().add_signal_handler(one, end)
+
+
 async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
@@ -454,8 +467,7 @@ async def main() -> int:
         print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
         return 2
     try:
-        # A polite end from outside must not leave somebody's machines standing still.
-        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
+        _end_politely()
         moment = await engine.moment_of(yours) if yours else None
         if moment and given.compare:
             await same_state(engine, yours, moment, incident(said, moment))

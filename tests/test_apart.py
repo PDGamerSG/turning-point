@@ -1,6 +1,7 @@
 """Copies of a group that keep its addresses. The engine for one machine is replaced by a toy."""
 
 import asyncio
+import contextlib
 import subprocess
 from types import SimpleNamespace as Some
 
@@ -23,7 +24,8 @@ class Client(One):
     def __init__(self):
         super().__init__()
         self.asked, self.devices, self.done, self.refuse = [], {}, [], None
-        self.phases, self.called_off, self.stuck = {}, None, 0
+        self.phases, self.wanted, self.stuck = {}, {}, 0
+        self.called_off = self.meddler = None
         self.client.machine = Some(get=self._machine, pause=self._pause, resume=self._resume)
         self.client.cluster, self.rules = Some(version=self._version), 16
 
@@ -38,24 +40,42 @@ class Client(One):
         return Some(rules=self.rules)
 
     async def _machine(self, id):
-        return Some(id=id, phase=self.phases.get(id, "running"))
+        phase = self.phases.get(id, "running")
+        return Some(id=id, phase=phase, wanted=self.wanted.get(id, phase))
+
+    async def _to(self, id, before, after):
+        """As Virtax does it: refused while it is on its way, and once asked for it comes about anyway."""
+        now = await self._machine(id)
+        if now.phase != now.wanted or now.phase != before:
+            raise virtax.Conflict(None, "the machine cannot do this in the phase it is in")
+        self.wanted[id] = after
+
+        async def land():
+            for _ in range(20):
+                await asyncio.sleep(0)
+            self.phases[id] = after
+
+        await asyncio.shield(asyncio.ensure_future(land()))
 
     async def _pause(self, id, wait):
         self.done.append(f"pause {id}")
-        self.phases[id] = "running" if id == self.called_off else "paused"
-        return "called off" if id == self.called_off else virtax.Arrived(machine=Some(id=id))
+        if id == self.called_off:
+            return "called off"
+        await self._to(id, "running", "paused")
+        return virtax.Arrived(machine=Some(id=id))
 
     async def _resume(self, id, wait):
-        await asyncio.sleep(0)
         if self.stuck > 0:
             self.stuck -= 1
-            raise EngineError("the worker does not answer")
+            raise virtax.Unavailable(None, "the worker does not answer")
+        await self._to(id, "paused", "running")
         self.done.append(f"resume {id}")
-        self.phases[id] = "running"
         return virtax.Arrived(machine=Some(id=id))
 
     async def moment_of(self, id):
         self.done.append(f"capture {id}")
+        if id == self.meddler:
+            self.phases[id] = self.wanted[id] = "running"
         if id == self.broken_save:
             raise EngineError("no point")
         return Moment(f"point-{id}", id, handle=(None, Shape()))
@@ -142,10 +162,14 @@ async def test_running_machines_stand_still_together_and_go_on_whatever_happens(
         await engine.moment_of(yours)
     assert one.done[-2:] == ["resume m1", "resume m2"]
     assert set(one.phases.values()) == {"running"}
-    one.done, one.phases = [], {"m2": "paused"}
-    with pytest.raises(EngineError, match="app is paused"):
+    one.done, one.phases, one.wanted = [], {"m2": "paused"}, {}
+    with pytest.raises(EngineError, match="app is not simply running"):
         await engine.moment_of(yours)
     assert not one.done, "a machine that somebody holds is left as it is"
+    one.phases, one.wanted = {}, {"m2": "paused"}
+    with pytest.raises(EngineError, match="app is not simply running"):
+        await engine.moment_of(yours)
+    assert not one.done, "nor one that somebody is about to hold"
 
 
 YOURS = {"primary": "m1", "app": "m2"}
@@ -187,18 +211,47 @@ async def test_a_machine_is_asked_to_go_on_until_it_does_and_named_if_it_does_no
         await ApartEngine(one, NAMES, at_once=2).moment_of(YOURS)
 
 
-async def test_nobody_s_machines_stay_paused_however_often_we_are_cancelled(no_wait):
+@pytest.mark.parametrize("ticks", range(0, 90, 3))
+async def test_nobody_s_machines_stay_paused_whenever_and_however_often_we_are_cancelled(ticks):
+    """While the pauses are on their way, while they are captured, and while they are resumed."""
     one = Client()
-    one.stuck = 4
     work = asyncio.ensure_future(ApartEngine(one, NAMES, at_once=2).moment_of(YOURS))
-    while "capture m1" not in one.done:
+    for _ in range(ticks):
         await asyncio.sleep(0)
     for _ in range(5):
         work.cancel()
         await asyncio.sleep(0)
-    with pytest.raises(asyncio.CancelledError):
+    with contextlib.suppress(asyncio.CancelledError):
         await work
-    assert set(one.phases.values()) == {"running"}
+    assert await rests(one) == {("running", "running")}
+
+
+async def rests(one):
+    return {(now.phase, now.wanted) for now in [await one._machine(id) for id in YOURS.values()]}
+
+
+async def test_a_machine_that_somebody_resumed_meanwhile_gives_no_instant():
+    one = Client()
+    one.meddler = "m1"
+    with pytest.raises(EngineError, match="primary was resumed by somebody else"):
+        await ApartEngine(one, NAMES, at_once=2).moment_of(YOURS)
+    assert await rests(one) == {("running", "running")}
+
+
+async def test_a_machine_whose_pause_was_refused_is_not_ours_to_resume():
+    one = Client()
+    pause = one.client.machine.pause
+
+    async def second(id, wait):
+        if id == "m2":  # somebody else was quicker
+            one.phases[id] = one.wanted[id] = "paused"
+        return await pause(id, wait)
+
+    one.client.machine.pause = second
+    with pytest.raises(EngineError, match="cannot do this"):
+        await ApartEngine(one, NAMES, at_once=2).moment_of(YOURS)
+    assert "resume m1" in one.done and "resume m2" not in one.done
+    assert one.phases == {"m1": "running", "m2": "paused"}
 
 
 def test_the_wait_for_quiet_connections_runs_in_any_shell(tmp_path):

@@ -97,6 +97,9 @@ class ApartRoom(GroupRoom):
             self.networks = []
 
 
+REFUSED = (virtax.Conflict, virtax.Invalid, virtax.Forbidden, virtax.Missing)
+
+
 class ApartEngine(GroupEngine):
     patched = False
 
@@ -126,43 +129,58 @@ class ApartEngine(GroupEngine):
         if machines.keys() != self.members.keys():
             raise EngineError(f"the group has {', '.join(self.members)}, and got {', '.join(machines)}")
         await self.rules_known()  # before anything stands still
-        client = self.one.client
         for name, id in machines.items():
-            phase = str((await limited("machine", client.machine.get(id))).phase)
-            if phase != "running":
-                raise EngineError(f"{name} is {phase}, not running")
+            if not await self._rests(id, "running"):
+                raise EngineError(f"{name} is not simply running, or somebody is about to change that")
+        ours: list[str] = []
         try:
-            await together(self._held(one) for one in machines.values())
+            # A pause that is under way cannot be taken back. So it is waited for, even if we are cancelled.
+            await to_the_end(together(self._held(one, ours) for one in machines.values()))
             taken = await together(self.one.moment_of(one) for one in machines.values())
+            for name, id in machines.items():
+                if not await self._rests(id, "paused"):
+                    raise EngineError(f"{name} was resumed by somebody else before all of them were captured")
         finally:
             # Whatever happened to us, nobody's machine is left standing.
-            await to_the_end(self._all_on(machines))
+            await to_the_end(self._all_on(ours))
         parts = dict(zip(machines, taken, strict=True))
         return Moment("+".join(one.id for one in taken), "yours", handle=parts)
 
-    async def _held(self, machine: str) -> None:
-        # Virtax may answer that the pause was called off. Then it runs on, and there is no one instant.
-        arrived("pause", await limited("pause", self.one.client.machine.pause(machine, wait=True)))
+    async def _rests(self, machine: str, phase: str) -> bool:
+        """Is it in this phase, and meant to stay there?"""
+        now = await limited("machine", self.one.client.machine.get(machine), 20)
+        return str(now.phase) == str(now.wanted) == phase
 
-    async def _all_on(self, machines: Mapping[str, str]) -> None:
-        still = [one for one in await asyncio.gather(*map(self._on, machines.values())) if one]
+    async def _held(self, machine: str, ours: list[str]) -> None:
+        try:
+            arrival = await limited("pause", self.one.client.machine.pause(machine, wait=True))
+        except EngineError as error:
+            # If Virtax refused, somebody else may be holding it, and it is not ours to resume.
+            if not isinstance(error.__cause__, REFUSED):
+                ours.append(machine)
+            raise
+        ours.append(machine)
+        # Virtax may answer that the pause was called off. Then it runs on, and there is no one instant.
+        arrived("pause", arrival)
+
+    async def _all_on(self, machines: Iterable[str]) -> None:
+        still = [one for one in await asyncio.gather(*map(self._on, machines)) if one]
         if still:
-            raise EngineError(
-                f"STILL PAUSED, resume by hand: {', '.join(still)} (vx machine resume ID)",
-            )
+            raise EngineError(f"STILL PAUSED, resume by hand: {', '.join(still)} (vx machine resume ID)")
 
     async def _on(self, machine: str) -> str | None:
         """Answers the machine if it could not be made to go on."""
-        client = self.one.client
-        for attempt in range(6):
-            await asyncio.sleep(0.5 * attempt)
+        for attempt in range(12):
+            await asyncio.sleep(min(0.5 * attempt, 3))
             try:
-                arrived("resume", await limited("resume", client.machine.resume(machine, wait=True), 20))
+                arrived(
+                    "resume", await limited("resume", self.one.client.machine.resume(machine, wait=True), 20)
+                )
                 return None
             except EngineError as error:
                 log.warning("%s does not go on yet: %s", machine, error)
             try:
-                if str((await limited("machine", client.machine.get(machine), 20)).phase) == "running":
+                if await self._rests(machine, "running"):
                     return None
             except EngineError as error:
                 log.warning("%s: %s", machine, error)

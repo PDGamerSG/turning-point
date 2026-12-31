@@ -126,13 +126,15 @@ for a real fabric. So the patch is small: about 200 lines without its tests.
   keeps scopes. No session with a fabric is needed.
 - No speaker is told of it. Nothing that comes from a fabric is looked for in it,
   and what its machines send elsewhere is dropped.
+- The host's own services ask which machine is at an address. They get the machine of
+  the cluster's own network, never a copy with the same address.
 - The gateway's address is never given to a machine of such a network.
 - It is a new version of the cluster's rules, number 16. Virtax raises these by
   itself once every node has known them for an hour. Our installer shortens that to
   five seconds. Until then every number is a fabric's, as before. The raise waits as long as a connected network has a number
   from `0xF00000` up, because it would be cut off. We saw both on real Virtax: with
   the released ingress program, and with such a network left over, the rules stayed
-  at 15.
+  at 15. Virtax does not say yet that such a network is the reason.
 - Names are answered inside each copy, by Virtax's own name server. That took two
   changes. The server listened on every device of a host without a fabric, so it
   could not listen in a second scope. And the device for names had no address, so
@@ -152,9 +154,11 @@ python -m turning_point.check incident.toml --own-network --machine db=ID --mach
 Running machines that work together are paused together, captured, and resumed
 when all their points are ready. For the small machines of our proofs that is
 about a second. Big ones that write much stand still for longer. Virtax tells only
-when a point is ready, not when its instant is over. If the check is stopped or
-cannot reach Virtax, it still tries to resume them, and names any that it could
-not. Kill it with `SIGKILL` in that second and they stay paused. Then every command is tried on copies of all of them, with their
+when a point is ready, not when its instant is over. However the check ends,
+Ctrl-C and a closed terminal included, it resumes them first, and names any that it
+could not. Only `SIGKILL`, or a crash of the host it runs on, in that second leaves
+them paused. If somebody else resumes one of them meanwhile, there is no result. Then
+every command is tried on copies of all of them, with their
 addresses, names and open connections.
 [`prove_check_group.py`](../scripts/prove_check_group.py) does that to two
 machines from two official images, with nothing of ours in them.
@@ -170,7 +174,9 @@ the shorter way: the scopes that Virtax has already.
 ### What it does not do
 
 - **There is no way back.** No released Virtax knows rules 16, so none can take
-  over such a cluster. Use a cluster that you can throw away.
+  over such a cluster. Use a cluster that you can throw away. A later Virtax may use
+  the number 16 for something else. The patch and [`apart.py`](../turning_point/engine/apart.py)
+  are for 0.1.28 only.
 - **It takes numbers away from fabrics.** Somebody whose fabric uses a number from
   `0xF00000` up cannot connect that network once the rules are raised. A cluster
   that has one already stays at rules 15. For Virtax itself a kind of
@@ -209,7 +215,7 @@ Use an empty single-node cluster that you throw away afterwards. There is no
 restore: the new programs raise the cluster's rules, see above. Keep other jobs
 off the worker. The installer stops it, ends its spare VMMs and starts the new
 programs. It compares the running programs with the build, a new guest must
-answer, and it must be possible to make a network apart.
+answer, and the cluster must have raised its rules to 16.
 
 `./virtax-patch/build.sh test virtax-cluster` runs Virtax's own tests of a
 package with both patches in place. The workflow does it for the three packages

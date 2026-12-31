@@ -7,7 +7,7 @@ connection between them know about it. Then we check the running machines, each 
   1. the verdicts: ending the session is safe, committing it is danger;
   2. the machines: the same processes, the same open transaction, still running;
   3. nothing of ours is left in the cluster, and nothing of the owner's is gone.
-And if somebody ends the check with SIGTERM while both machines are paused, they still go on.
+And if somebody ends the check while both machines are being paused, or are paused, they still go on.
 
 Needs a Virtax with the patches in virtax-patch/.
 """
@@ -115,18 +115,25 @@ async def main() -> int:
             words = [sys.executable, "-m", "turning_point.check", str(file), "--own-network", "--compare"]
             words += [word for name, id in mine.items() for word in ("--machine", f"{name}={id}")]
 
-            async def phases() -> set[str]:
-                return {str((await client.machine.get(one)).phase) for one in mine.values()}
+            async def both(what: str) -> set[str]:
+                return {str(getattr(await client.machine.get(one), what)) for one in mine.values()}
 
-            ended = subprocess.Popen(words, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-            while ended.poll() is None and await phases() != {"paused"}:
-                await asyncio.sleep(0.01)
-            check("both machines are paused together", ended.poll() is None)
-            ended.terminate()
-            said_last = ended.communicate(timeout=120)[0]
-            now = await phases()
-            check("they go on when the check is ended then", now == {"running"}, (now, said_last[-600:]))
-            check("ended is not an answer", ended.returncode == 128 + signal.SIGTERM, ended.returncode)
+            for when, by in (("asked to pause", signal.SIGINT), ("paused", signal.SIGTERM)):
+                ended = subprocess.Popen(words, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                while ended.poll() is None and (
+                    "paused" not in await both("wanted")
+                    if by == signal.SIGINT
+                    else await both("phase") != {"paused"}
+                ):
+                    await asyncio.sleep(0.005)
+                reached = ended.poll() is None
+                ended.send_signal(by)
+                await asyncio.sleep(0.05)
+                ended.send_signal(by)
+                said_last = ended.communicate(timeout=120)[0]
+                now = (reached, await both("phase"), await both("wanted"), ended.returncode)
+                right = (True, {"running"}, {"running"}, 128 + signal.SIGTERM)
+                check(f"ended twice while both are {when}, they go on", now == right, (now, said_last[-600:]))
             done = subprocess.run(words, capture_output=True, text=True, timeout=900, check=False)
         print(done.stdout, done.stderr, sep="\n")
 
