@@ -60,7 +60,7 @@ uv run python -m turning_point.check incidents/my-incident/incident.toml        
 uv run python -m turning_point.check incidents/my-incident/incident.toml --machine ID  # a running one of yours
 ```
 
-What the verdicts mean, and what is done to a running machine of yours: [README](../README.md#check-your-own-runbook).
+What the verdicts mean, and what is done to a running machine of yours: [running-it.md](running-it.md#checking-a-runbook-of-yours).
 
 ## When not to use it
 
