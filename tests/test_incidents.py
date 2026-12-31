@@ -19,7 +19,8 @@ from turning_point.check import incident, read
 from turning_point.engine.docker import DockerEngine, must
 
 HERE = Path(__file__).parents[1] / "incidents"
-FILES = sorted(HERE.glob("*/*.toml"))
+TEMPLATE = Path(__file__).parents[1] / "docs" / "template" / "incident.toml"
+FILES = [*sorted(HERE.glob("*/*.toml")), TEMPLATE]
 
 
 @pytest.mark.parametrize("file", FILES, ids=lambda file: f"{file.parent.name}/{file.stem}")
@@ -317,3 +318,12 @@ async def test_the_right_command_sets_the_forgotten_one_free(request: pytest.Fix
     assert live[0]["orders"] == 436 and live[0]["sessions"][0]["waits_for_a_lock"]
     assert live[3] == {"sessions": [], "prepared": [], "orders": 0, "paid": 0}
     assert all(one == cut[1] for one in dead), dead
+
+
+def test_the_guide_explains_every_entry_of_the_file():
+    from turning_point.check import NEEDED, OPTIONAL
+
+    text = (HERE.parent / "docs" / "your-own-incident.md").read_text()
+    assert not [name for name in NEEDED | OPTIONAL if f"`{name}`" not in text]
+    for file in TEMPLATE.parent.iterdir():
+        assert f"`{file.name}`" in text or file.name == "worker.sh"

@@ -20,6 +20,9 @@ PAGE = ROOT / "docs" / "view.html"
 ON_DISK = ("(settings)", "(written_down)")
 """What a service keeps in a file, although it belongs to the service."""
 
+IN_MEMORY = {"sessions", "waiting_in_memory", "changes_not_saved"}
+"""Of the incidents in public software: entries that are never anywhere else."""
+
 STORIES = {
     "export_job": (
         "A file sent halfway",
@@ -45,6 +48,14 @@ STORIES = {
     ),
 }
 WHY = {
+    "mosquitto-new-password": (
+        "Why the disk copy was wrong: the orders that wait in the broker were only in memory. Without them, "
+        "sending the orders again looks like the first time. Here each order now waits twice."
+    ),
+    "redis-misconf": (
+        "Why the disk copy has no advice: 36 of the orders were only in memory, so it has already lost them. "
+        "It looks healthy all the same."
+    ),
     "postgres-queue-live": (
         "Why the disk copy was wrong: the delete that waits for the batch was only in memory. Without it, "
         "committing is harmless. Here the commit gives it the lock it waits for, and it runs."
@@ -106,6 +117,14 @@ INCIDENTS = {
         "Graphile Worker: a locked job, worker dead",
         "The job has been locked for a while, and nobody has been paid. It must be paid exactly once.",
     ),
+    "mosquitto-new-password": (
+        "Mosquitto: the warehouse is not let in",
+        "It has a new password, and the broker still knows the old one. Tonight's orders have not arrived.",
+    ),
+    "redis-misconf": (
+        "Redis: every write is refused",
+        "It cannot save, because a script took its folder away. No order may be lost.",
+    ),
     "etcd-space-exceeded": (
         "etcd: out of space",
         "It refuses every write. All that matters is on the disk, so here a copy of the disk is enough.",
@@ -135,8 +154,8 @@ def lines(state: dict) -> dict[str, list[str]]:
     for (kind, name), value in play.facts(state).items():
         if kind == "memory of":
             place = "disk" if name.endswith(ON_DISK) else "memory"
-        elif (kind, name) == ("", "sessions"):
-            place = "memory"  # of a database, sessions are never anywhere else
+        elif kind == "" and name in IN_MEMORY:
+            place = "memory"
         else:
             place = {"service": "services", "partner received": "outside", "": "state"}.get(kind, "disk")
         found[place]["" if kind in ("service", "memory of") else kind, name] = value

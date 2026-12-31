@@ -51,7 +51,7 @@ def test_every_loss_has_unfinished_work_in_memory():
     found = numbers.tables(ROOT / "results" / "tables") + numbers.tables(ROOT / "results" / "incidents")
     cases = numbers.by_rule(found)
     losing = {case for case, count in cases.items() if count.get("loses") or count.get("partly loses")}
-    assert losing == {"unfinished work in memory"}
+    assert losing == {"something only in memory"}
     assert set(cases["neither"]) == {"right"}
 
 

@@ -2,6 +2,8 @@
 name: incidents
 on:
   workflow_dispatch:
+    inputs:
+      files: { description: "which ones, for example incidents/redis/*.toml", default: "incidents/*/*.toml" }
   pull_request:
     paths: ["incidents/**", ".github/workflows/incidents.yml"]
 concurrency:
@@ -17,7 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: list
-        run: echo "files=$(ls incidents/*/*.toml | jq -Rcn '[inputs]')" >> "$GITHUB_OUTPUT"
+        env:
+          FILES: ${{ inputs.files || 'incidents/*/*.toml' }}
+        run: |
+          found=$(find incidents docs/template -path "$FILES" -name '*.toml' | sort | jq -Rcn '[inputs]')
+          [ "$found" != "[]" ] || { echo "::error::no incident file matches $FILES"; exit 1; }
+          echo "files=$found" >> "$GITHUB_OUTPUT"
   solve:
     needs: find
     name: ${{ matrix.file }}

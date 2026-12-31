@@ -66,6 +66,10 @@ def advice_by_kind(found: list[Table]) -> dict[str, dict[str, dict[str, int]]]:
     return {name: {part: dict(+count) for part, count in row.items()} for name, row in sorted(out.items())}
 
 
+REDIS_FILE = {"snapshot_rule": "3600 1 300 100 60 10000", "refuse_writes_if_it_fails": "yes"}
+"""What Redis starts with. Anything else was changed at run time and is only in memory."""
+
+
 def by_rule(found: list[Table]) -> dict[str, dict[str, int]]:
     """The advice of files-only copies, by what docs/when-is-a-disk-copy-enough.md asks beforehand."""
     out: dict[str, Counter[str]] = {}
@@ -81,10 +85,17 @@ def by_rule(found: list[Table]) -> dict[str, dict[str, int]]:
                 )
                 stopped = any(not service["runs"] for service in state["services"].values())
             else:
-                # Of the incidents in public software: open sessions, and an order the partner is working on.
-                memory = bool(state.get("sessions") or state.get("partner", {}).get("still_working"))
+                # Of the incidents in public software: open sessions, an order the partner is working on,
+                # messages that wait in a broker, and what Redis has not saved.
+                memory = bool(
+                    state.get("sessions")
+                    or state.get("partner", {}).get("still_working")
+                    or state.get("waiting_in_memory")
+                    or state.get("changes_not_saved")
+                    or any(state.get(name, saved) != saved for name, saved in REDIS_FILE.items())
+                )
                 stopped = state.get("worker_runs") is False
-            case = "unfinished work in memory" if memory else "a service is stopped" if stopped else "neither"
+            case = "something only in memory" if memory else "a service is stopped" if stopped else "neither"
             out.setdefault(case, Counter())[what] += 1
     return {case: dict(count.most_common()) for case, count in sorted(out.items())}
 

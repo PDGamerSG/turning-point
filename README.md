@@ -18,21 +18,25 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and is s
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk recommends exactly the command that sets it free. [Solved on real Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md), and [what we expected, committed before anything was built](incidents/postgres-queue/PREDICTION.md).
 
+**An operator?** [Check your own runbook](docs/your-own-incident.md): a template, and a first check that needs only Docker and takes a minute.
+
 **Try it yourself:** open [`docs/view.html`](docs/view.html) from a clone, one file and no server, and give both copies the same command. Judges: [a two-minute and a ten-minute path](JUDGES.md).
 
-**Software that is not ours.** We arranged these incidents. By the times of our own commits, each prediction in this table was written before its incident was built. Both were pushed together, so nobody else can check the order; what can be checked is that no solve on Virtax had run.
+**Software that is not ours.** We arranged these incidents. By the times of our own commits, each prediction in this table was written before its incident was built, or, for the two by test users, before its first test. Both were pushed together, so nobody else can check the order; what can be checked is that no solve on Virtax had run. Two of them were written by [test users who knew nothing of the project](docs/your-own-incident.md#has-a-stranger-managed-it), automated agents, and solved on Virtax at the first attempt ([Redis](https://github.com/PDGamerSG/turning-point/actions/runs/52873092333), [Mosquitto](https://github.com/PDGamerSG/turning-point/actions/runs/52874733019)).
 
 | | A copy of the disk recommends | On the live machine | As predicted? |
 |---|---|---|---|
 | [PostgreSQL, a forgotten delete](incidents/postgres-queue/README.md) | commit the batch | **every order is lost** | yes |
 | [Graphile Worker, a locked job](incidents/graphile-worker/README.md) | force-unlock the worker. [Its documentation](https://worker.graphile.org/docs/admin-functions) offers this for workers that are gone, and warns: not for live ones | **the partner gets the order twice** | yes |
+| [Mosquitto, a new password](incidents/mosquitto/README.md), by a test user | send the orders again | **every order is booked twice** | yes |
+| [Redis, every write refused](incidents/redis/README.md), by a test user | nothing. It looks healthy, and 36 orders are gone | a restart loses them, two other commands save all | yes |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** | the advice yes, two details no |
 
 The advice itself ends the same way without any copying: we armed fresh machines on Virtax, took no point of them, and gave each once what the table or the copy of the disk recommends. [55 of 55](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078), on 11 routes, ended as the tables predict. This does not test that no other sequence wins; that rests on the solver.
 
 **One run was inconclusive.** Graphile Worker with a live worker was solved three times. Two runs came out as above. [One](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765) left force-unlock open: PostgreSQL would not start in most copies after a power cut, because our image could give its old process number to another program. The workflow showed that run as green, which was wrong. Image and workflow are repaired. In two repeats ([1](https://github.com/PDGamerSG/turning-point/actions/runs/52866656502), [2](https://github.com/PDGamerSG/turning-point/actions/runs/52866659475)) every incident of this page was solved again without a gap, and force-unlock lost both times.
 
-These are mistakes of an operator, not faults of the software. PostgreSQL here has prepared transactions switched on; they are off by default, and few services use them. `client_connection_check_interval` is at its default of 0, so the server does not notice the closed terminal. Set to `1s` it did, in one trial by hand; it depends on the kernel reporting the closed connection. A `lock_timeout` or `statement_timeout`, both also off by default, would have ended the waiting delete as well. In both losing incidents the control with dead work turns out right on both kinds of copy. A look at the list of sessions shows the waiting delete, a backup would restore the orders, and a partner that recognises a repeated order would not pay twice. The scripts and the checks around the software are ours.
+These are mistakes of an operator, not faults of the software. PostgreSQL here has prepared transactions switched on; they are off by default, and few services use them. `client_connection_check_interval` is at its default of 0, so the server does not notice the closed terminal. Set to `1s` it did, in one trial by hand; it depends on the kernel reporting the closed connection. A `lock_timeout` or `statement_timeout`, both also off by default, would have ended the waiting delete as well. In the forgotten delete and in Graphile Worker the control with dead work turns out right on both kinds of copy. A look at the list of sessions shows the waiting delete, a backup would restore the orders, and a partner that recognises a repeated order would not pay twice. The scripts and the checks around the software are ours.
 
 **What "proven lost" means here.** None of the listed commands, in any order and number, leads to a machine that passes. It holds for those commands, for positions that we did not leave open, and for machines at rest: we wait until nothing goes on by itself, and a machine that would heal later is not seen. It also rests on our description of the state and on our rules for what is beyond repair. Both are tested on real machines, not proven.
 
@@ -163,7 +167,7 @@ What does the best command according to a copy of the disk alone do on the real 
 | `poison_job` (the waiting jobs are only in memory) | has no advice (2 of 2) | |
 | `wrong_config` (control: the fault is in a file) | right (2 of 2) | |
 
-So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over all 401 positions of the 23 published incidents, every loss had such work. That gives [a rule for operators: when is a copy of the disk enough?](docs/when-is-a-disk-copy-enough.md) Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. These are the kinds we wrote ourselves; the software of others is at the top of this page. `uv run python scripts/published_numbers.py` prints every number in these tables from the committed files.
+So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over all 414 positions of the 25 published incidents, every loss had such work. That gives [a rule for operators: when is a copy of the disk enough?](docs/when-is-a-disk-copy-enough.md) Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. These are the kinds we wrote ourselves; the software of others is at the top of this page. `uv run python scripts/published_numbers.py` prints every number in these tables from the committed files.
 
 **Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](results/rules.jsonl)). The best fixed list of commands for each kind, the same whether the work is alive or dead, would pass 132 on paper. "Continue, and do it again only if the machine refuses" passes 144 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52856553927)) without ever asking for the state. So a student below that has not shown that it looks. We wrote this down before opening any student's score.
 
@@ -192,7 +196,7 @@ A failed Virtax call is "no result". It is tried again, and if it keeps failing 
 
 **The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](incidents) is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds), and its verdicts are on the run's summary page.
 
-**On your own Virtax.** Set `VIRTAX_API` and `VIRTAX_API_KEY`. The room is an OCI image that your workers must be able to pull. [`scripts/room-image.sh`](scripts/room-image.sh) builds it and serves it from a registry on a Linux machine with Docker:
+**On your own Virtax.** Set `VIRTAX_API` (a bare address such as `10.0.0.5`, without `http://`) and `VIRTAX_API_KEY`. The room is an OCI image that your workers must be able to pull. [`scripts/room-image.sh`](scripts/room-image.sh) builds it and serves it from a registry on a Linux machine with Docker:
 
 ```sh
 uv sync --extra virtax
@@ -225,7 +229,7 @@ Shortest way out: bash /srv/finish
 
 `call-out` opens a connection to the internet. It works in the owner's machine and in none of the copies. Afterwards the machine was as before, nothing was left in the cluster, and the half-done payment still finished in it. That incident is a small one of our own on a stock Debian image.
 
-`turning_point/check.py` solves an incident of yours and says which commands of your runbook are safe right now. You describe the incident in a file:
+**[Step by step, with a template and all entries of the file](docs/your-own-incident.md).** In short: `turning_point/check.py` solves an incident of yours and says which commands of your runbook are safe right now. You describe the incident in a file:
 
 ```toml
 name = "stuck-queue"
@@ -240,6 +244,7 @@ wait_seconds = 60                               # optional: also try doing nothi
 ```
 
 ```sh
+uv run python -m turning_point.check incident.toml --docker        # only: is the file sound? Needs no Virtax
 uv run python -m turning_point.check incident.toml                 # a broken machine made from the file
 uv run python -m turning_point.check incident.toml --machine ID    # a running machine of yours, as it is now
 ```
@@ -303,6 +308,6 @@ Some do, some do not (documentation read on 31 December 2026). [Runloop](https:/
 
 ## Made for this hackathon
 
-Everything in this repository was written for it. The first commit is from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Qwen3-4B and llama.cpp are the work of others and are used unchanged.
+Everything in this repository was written for it. The first commit is from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Redis, Mosquitto, Qwen3-4B and llama.cpp are the work of others and are used unchanged.
 
 License: [Apache-2.0](LICENSE).
