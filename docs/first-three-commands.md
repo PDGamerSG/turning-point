@@ -18,4 +18,22 @@ Written on 31 December 2026, 10:31 Indian time, before the commands below were r
 
 The same run also asks something about our own tool. restic decides by the name of the machine whether a lock is left over, and every copy gets a new name. We expect that `unlock` removes the dead backup's lock on the original and in no copy. Then our verdict on `unlock` is wrong ([script](../scripts/restic_names.py)).
 
-**Not run yet.** The result will stand here, whatever it is.
+## The result
+
+[Run](https://github.com/PDGamerSG/turning-point/actions/runs/52905444648), [every output](../results/first-three). We graded it ourselves and knew the answers.
+
+| Live incident | Every standard command | Only what these pages name first |
+|---|---|---|
+| PostgreSQL, forgotten delete | shown | **hinted:** a process waits for a transaction. The two queries for who blocks whom [return no row](blocking-queries.md) |
+| PostgreSQL, which session to end | shown | shown |
+| PostgreSQL, batch that waits | shown | shown |
+| Redis | shown | shown |
+| restic | shown | **hinted:** `check` refuses and names the process and the age of the lock, 27 seconds. Whether that process lives, it does not say. The third command does not exist in 0.15.2 |
+| Graphile Worker | hinted | **not shown:** the page names no command to look with |
+| Mosquitto | hinted | **not shown:** the same |
+
+With every standard command it was 5 shown and 2 hinted. With the first ones it is **3 shown, 2 hinted, 2 not shown**.
+
+**What we expected wrongly:** at 10:26 that PostgreSQL stays shown everywhere. In our main example it does not. The second PostgreSQL query was run in our own words with the same joins; the [later check](blocking-queries.md) used the wiki's own text, with the same result.
+
+**What it does not say.** These are the first commands of a few pages. A good operator does not stop there, and one more command, the full list of sessions or of processes, shows the danger in both hinted cases. The pages for Graphile Worker and Mosquitto are not written for our symptom.

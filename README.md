@@ -36,7 +36,7 @@ In software that is not ours, on incidents that we arranged, or test users. **Th
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**One more follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on the live machine it ruins the running backup. The loss is final only by our rule that the source is then deleted. Docker only so far.
+**One more follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on 5 of 5 live machines it ruined the running backup. The loss is final only by our rule that the source is then deleted. We do not trust its full map yet.
 
 Over all 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. That gives [a rule for operators](docs/when-is-a-disk-copy-enough.md).
 
@@ -59,13 +59,14 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 
 ## Limits
 
-- We or our test users, AI agents, arranged every incident, and chose the one that follows a real report. We cannot say how often real ones are of the losing kind.
-- "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves out something that matters, a verdict can be wrong.
+- We or our test users, AI agents, arranged every incident. We cannot say how often real ones are of the losing kind.
+- "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves something out, a verdict can be wrong.
 - These are operators' mistakes, not faults of the software. In the example, prepared transactions are switched on (off by default), and a backup would restore the orders.
-- The audits are samples. They can find a mistake, not rule one out.
+- The audits are samples.
+- **A whole copy misled us in one incident:** Virtax gives each copy a new name, and restic decides by that name. The copy of the disk was right there. No other incident here [reads the name](docs/what-a-copy-changes.md).
 - One machine at a time.
 
-[All limits](docs/limits.md), [ten hard questions](docs/hard-questions.md), [what is new](docs/what-is-new.md), [neighbours in this hackathon](docs/neighbours.md).
+[All limits](docs/limits.md), [hard questions](docs/hard-questions.md), [what is new](docs/what-is-new.md), [neighbours](docs/neighbours.md).
 
 ## Made for this hackathon
 

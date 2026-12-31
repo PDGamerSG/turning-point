@@ -87,7 +87,22 @@ Two things differ from the prediction. A backup takes almost four minutes, not t
 - **The documentation is right.** Plain `unlock` never does harm here: it leaves a living lock alone. The restic developers warn against `--remove-all` while anything runs.
 - **A backup of a backup.** What is lost is one day of backups. The older days stay good.
 - **We chose this report** because it fits. How rare such cases are we cannot say.
-- Not solved on Virtax yet. If a machine is so slow that the backup ends while its state is being read, positions will differ.
+- **On Virtax we trust the ways, not the map.** See the next section.
+
+## On Virtax
+
+**Machines that were never copied:** [14 of 14](https://github.com/PDGamerSG/turning-point/actions/runs/52905444648) ended as the prediction says ([output](../../results/restic-names.json)).
+
+| Machine | Commands | Solved |
+|---|---|---|
+| live | remove all locks and clean up, job | **0 of 5**, the fourth day is lost |
+| live | job, forget and prune | 3 of 3 |
+| dead | remove all locks and clean up | 3 of 3 |
+| dead | `unlock` and clean up | 3 of 3 |
+
+**The full map from copies is not trusted.** In two runs ([1](https://github.com/PDGamerSG/turning-point/actions/runs/52900704431), [2](https://github.com/PDGamerSG/turning-point/actions/runs/52903450378)) the live one called the script's command a DANGER, as predicted, and then failed its own audit: 4 commands ended differently when they were repeated. And in the dead twin the whole copies said that `unlock` changes nothing, which is **wrong**: a copy has a new name, and restic decides by the name ([what happened](../../docs/what-a-copy-changes.md)).
+
+RESULT-OF-THE-REPAIR
 
 ## Other reports we read
 
