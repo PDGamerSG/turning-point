@@ -1,7 +1,8 @@
 # Two patches to Virtax 0.1.28
 
-Both exist because of something a rehearsal needs: a copy that goes on exactly as the original would. Both change
-nothing for anybody who does not ask for them. They apply one after the other.
+Both exist because of something a rehearsal needs: a copy that goes on exactly as the original would. The first
+changes nothing for anybody who does not ask for it. The second is a new version of the cluster's rules, and there is
+no way back from it. They apply one after the other.
 
 1. [A copy keeps the clock of its point](#a-copy-keeps-the-clock-of-its-point): [`keep-clock.patch`](keep-clock.patch)
 2. [A copied network keeps its addresses](#a-copied-network-keeps-its-addresses): [`network-apart.patch`](network-apart.patch)
