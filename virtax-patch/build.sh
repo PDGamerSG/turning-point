@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Build the two server programs on Linux x86-64. See v0.1.28 setup and release/build.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+out=$root/runs/clock
+mkdir -p "$out/bin"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+[[ $(uname -sm) == 'Linux x86_64' ]] || { echo "Build on Linux x86-64" >&2; exit 1; }
+git clone --depth 1 --branch v0.1.28 https://github.com/boxd-sh/virtax "$work/virtax"
+cd "$work/virtax"
+commit=$(git rev-parse HEAD)
+[[ $commit == bb0563d86d3d49b924a08c09c78677dde611eddb ]] || { echo "Unexpected tag commit $commit"; exit 1; }
+git apply --check "$root"/virtax-patch/*.patch
+git apply "$root"/virtax-patch/*.patch
+
+# Only the tools these two packages need. Use the versions and checksums in setup.
+fetch() {
+    echo "Fetching $1"
+    curl -fsSL --retry 4 --retry-all-errors "$1" -o "$work/$2"
+    echo "$3  $work/$2" | sha256sum --check
+    tar -xf "$work/$2" -C "$work"
+}
+fetch https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz zig.tar.xz \
+    3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+fetch https://github.com/aya-rs/bpf-linker/releases/download/v0.13.0/bpf-linker-x86_64-unknown-linux-musl.tar.zst bpf.tar.zst \
+    0e9b2b30f68898177f1cb6f0ecbfa909a82479473a49a0ef66529fd088e3e410
+fetch https://go.dev/dl/go1.27.5.linux-amd64.tar.gz go.tar.gz \
+    174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+export PATH="$work/zig-x86_64-linux-0.17.1:$work:$work/go/bin:$PATH"
+unset GOROOT RUSTUP_TOOLCHAIN
+export CARGO_TARGET_DIR="$out/target"
+for folder in . worker/ebpf; do
+    channel=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$folder/rust-toolchain.toml")
+    components=()
+    if [[ $folder == worker/ebpf ]]; then components+=(--component rust-src); fi
+    rustup toolchain install "$channel" --profile minimal "${components[@]}"
+    (cd "$folder" && rustc -V)
+done
+zig version
+go version
+bpf-linker --version
+./setup --go-modules
+VIRTAX_RELEASE=0.1.28 VIRTAX_COMMIT="$commit" cargo build --release --locked \
+    --package virtax-vmm --package virtax-worker
+install -m 755 "$CARGO_TARGET_DIR"/release/virtax-{worker,vmm} "$out/bin/"
+release/license-files "$out/bin"
+cd "$out/bin"
+sha256sum virtax-worker virtax-vmm | tee SHA256SUMS
