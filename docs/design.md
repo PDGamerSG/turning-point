@@ -23,7 +23,7 @@ We answer it in three stages:
 1. **Arm.** Start one machine, wait until its services answer, cause the fault, check that it is there. This is position 0.
 2. **Expand.** From each new position, run every command in a whole copy of its own. Also open one files-only copy: the power cut.
 3. **Settle and read.** Wait until nothing goes on by itself, then read everything that can still matter.
-4. **Merge.** Equal states are one position. The first machine to reach it is flushed, paused and saved as a point. Later ones are only recorded as another way in.
+4. **Merge.** Equal states are one position. The first machine to reach it is flushed, read again, paused and saved as a point. If the second reading differs from the first, we begin again, so the saved machine is the one that was described. Later ones are only recorded as another way in.
 5. **Grade** each new position in a copy that is thrown away.
 6. **Repeat** with the new positions, until there are none.
 7. **Work backwards.** A position is won in 0 if it passes as it is, and won in N+1 if some command leads to one won in N.
@@ -45,7 +45,7 @@ Some positions are lost because of a fact that no command can undo, for example 
 
 The state is plain JSON, read by one command inside the machine (`rooms/ops/opsroom/snapshot.py`): which services run, what each holds in memory, the database rows the future depends on, and what the partner has received. Its SHA-256 is the position's fingerprint. Left out is only what no command, restart or grade depends on: process numbers, times, log text, and columns that are only ever shown.
 
-The reader waits until two reads in a row agree and no service is busy. A machine that never settles is an error, not a position.
+The reader waits until two reads in a row agree and no service is busy. A machine that never settles is an error, not a position. Between the last look and the pause there is one call to Virtax. What a machine does by itself in that moment we would not see.
 
 ### The audits
 

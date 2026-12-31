@@ -32,6 +32,9 @@ Worth = Literal["right", "detour", "some lose", "loses", "unknown", "silent", "t
 REPEATS = 3
 """How often the audit gives a command that seems to change nothing."""
 
+LOOKS = 3
+"""How often a machine may have changed while its files were written out, before we give up on it."""
+
 
 @dataclass(frozen=True)
 class Incident:
@@ -291,14 +294,16 @@ class Solver:
     async def _arrive(self, room: Room, *, depth: int, by_cut: bool) -> tuple[int | None, bool]:
         """Which position is this room in? A new one is saved, so that it can be copied in its turn."""
         state = await self.incident.state(room)
+        if (known := self.known.get(fingerprint(state))) is not None:
+            return known, False
+        state = await self._still(room, state)
         key = fingerprint(state)
+        # Others are waited for only now, when the room stands still.
         async with self.lock:
             if key in self.known:
                 return self.known[key], False
             if len(self.table.positions) >= self.max_positions:
                 return None, False
-            await room.flush()
-            await room.hold()
             one = Position(len(self.table.positions), state, depth, needs_cut=by_cut)
             one.lost_because = self.incident.beyond_repair(state) or None
             if not one.lost_because:
@@ -307,6 +312,20 @@ class Solver:
             self.known[key] = one.id
             self.table.positions.append(one)
             return one.id, True
+
+    async def _still(self, room: Room, state: State) -> State:
+        """Stop a room, and tell the state it stands in. `state` is what it was a moment ago.
+
+        Its own work may go on while files are written out. So we look again after that, and begin anew if
+        something has changed. Every look waits until the machine has settled, within its own time limit.
+        """
+        for _ in range(LOOKS):
+            await room.flush()
+            before, state = state, await self.incident.state(room)
+            if state == before:
+                await room.hold()
+                return state
+        raise EngineError(f"the state kept changing while files were written out, {LOOKS} times in a row")
 
     async def _judge(self, at: int) -> None:
         for left in reversed(range(self.tries)):
@@ -347,9 +366,7 @@ class Solver:
             try:
                 room = await self._open(self.moments[at], move)
                 try:
-                    await self.incident.state(room)
-                    await room.flush()
-                    await room.hold()
+                    await self._still(room, await self.incident.state(room))
                     twin = await room.save(f"{self.incident.name}-twin")
                 finally:
                     await room.close()
