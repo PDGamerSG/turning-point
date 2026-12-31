@@ -67,15 +67,14 @@ def work() -> None:
                 break
             keep(TAKEN / order.name, "confirmed")
             order.unlink()
-        if held is None and opened:
-            held = connect()
-        server = held and held.info.host
-        if held:
-            try:  # a pool looks after its connection, and drops one that has died
+        try:  # a pool looks after its connection, and drops one that has died
+            held = held or (connect() if opened else None)
+            if held:
                 with held, held.cursor() as cursor:
                     cursor.execute("select 1")
-            except psycopg2.Error:
-                held, server = None, None
+        except psycopg2.Error:
+            held = None
+        server = held and held.info.host
         shown = NOW.with_suffix(".new")
         shown.write_text(json.dumps({"open": opened, "connected_to": server}))
         shown.rename(NOW)
@@ -114,7 +113,7 @@ def confirmed_but_gone() -> int:
     """Orders the customer was told are placed, and that the server which takes orders now does not have."""
     told = {int(one.name) for one in TAKEN.iterdir()}
     try:
-        with connect() as database, database.cursor() as cursor:
+        with connect("monitor") as database, database.cursor() as cursor:
             cursor.execute("select id from orders")
             return len(told - {id for (id,) in cursor})
     except psycopg2.Error:

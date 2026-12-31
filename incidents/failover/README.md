@@ -10,7 +10,7 @@ Stock PostgreSQL 17 on two servers, a primary and a standby that follows it, and
 | whole copies of all three machines | **three confirmed orders are not on the new server** | **solves it** |
 | copies of the three disks | **solves it** | solves it |
 
-The shop still holds one old connection to the primary. A firewall rule for new connections does not end it. When the standby takes writes, the shop sees an open server again and sends the three orders, over the connection it has. The old primary books them, and the customers read "confirmed". Every new customer goes to the new server, which has never heard of them.
+The shop still holds one old connection to the primary. A firewall rule for new connections does not end it. When the standby takes writes, the shop sees an open server again and sends the three orders, over the connection it has. The old primary books them, and the customers read "confirmed". Every later order goes the same way until that connection ends. The new server has never heard of any of them.
 
 After a restart from the disks that connection is gone. The shop has to open a new one, and lands on the new server. So the rehearsal passes.
 
@@ -55,7 +55,7 @@ Nothing had been silent. [restic](../restic/README.md) was misled by the same ju
     | paused first | 40 | 120 | 2,947,516 | **0** |
     | control: captured one by one while they run | 40 | 120 | 3,602,739 | 130 |
 
-    In the control, receivers held messages that their sender, in the same copy, had never sent. The originals stood still for 0.13 seconds (median, at most 0.71), and a copy of the group was ready after 0.6 seconds.
+    In the control, 80 times a receiver held messages that its sender, in the same copy, had never sent, and 50 times a connection stood still. The originals stood still for 0.13 seconds (median, at most 0.71), and a copy of the group was ready after 0.6 seconds.
 2. **Open connections survive the copy.** Virtax gives a copy a new address, and a TCP connection dies with its address. So the machines talk over a VXLAN network inside the guests, whose addresses never change. The device and its connections are part of the memory. In a copy only the way to the others is set anew.
 3. **Every copy of the group is alone.** It gets a Virtax network of its own with no way out. No copy can reach the original or another copy.
 4. **Each machine can keep or lose its memory.** One instant can be opened with any mixture.
@@ -71,6 +71,7 @@ Other entries of this hackathon copy groups of machines too: [splitbrain](https:
 ## Honest limits
 
 - We arranged this. That an old connection goes on writing to the old primary after a failover is a known danger, and tools such as [Patroni](https://patroni.readthedocs.io/en/latest/watchdog.html) take care to stop the old primary first. The runbook here does not say so.
+- The shop is careful in a way that makes this worse. It holds a connection that works, and does not sell because a new one fails. A shop without that test would have booked the three orders on the old primary before anybody promoted anything. After a failover it too would go on writing there.
 - The obvious repair, taking the firewall rule back, is not on the list. In our story it belongs to another team. It would solve the incident.
 - The orders are not destroyed. They are on the old primary, and a person could copy them. No listed command does.
 - An order that comes with a repeat check would not be booked twice, but it is on the wrong server all the same.

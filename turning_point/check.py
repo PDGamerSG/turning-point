@@ -39,6 +39,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 import time
 import tomllib
@@ -84,12 +85,26 @@ def read(text: str) -> dict[str, Any]:
     for name in ("moves", "arm"):
         if not all(isinstance(one, str) and one.strip() for one in given.get(name, [])):
             raise ValueError(f"{name} must be a list of commands")
-    machines = given.get("machines", {})
-    if not all(isinstance(one, dict) for one in machines.values()) or ("machines" in given and not machines):
-        raise ValueError('machines must give each machine its environment: { app = { ROLE = "app" }, ... }')
+    if "machines" in given:
+        _check_machines(given)
     if len(set(given["moves"])) < len(given["moves"]) or not given["moves"]:
         raise ValueError("moves must hold at least one command, and none twice")
     return given | {"names": names}
+
+
+def _check_machines(given: Mapping[str, Any]) -> None:
+    """A mistyped name must not be taken for a command of all machines."""
+    machines = given["machines"]
+    whole = machines and all(isinstance(env, dict) for env in machines.values())
+    if not whole or not all(isinstance(value, str) for env in machines.values() for value in env.values()):
+        raise ValueError('machines must give each its environment, in texts: { app = { ROLE = "app" }, ... }')
+    if odd := [name for name in machines if not re.fullmatch(r"[a-z][a-z0-9-]*", name)]:
+        raise ValueError(f"a machine's name has small letters, digits and '-' only: {', '.join(odd)}")
+    commands = [*given["moves"], *given.get("arm", []), given["passes"], given.get("ready", "")]
+    for command in commands:
+        named = re.match(r"\s*([\w.-]+)\s*:(\s|$)", command)
+        if named and not any(command.startswith(f"{name}:") for name in machines):
+            raise ValueError(f"no machine is called {named[1]!r}, in {command!r}")
 
 
 def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident:

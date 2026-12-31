@@ -52,11 +52,10 @@ def joining(me: str, outer: Mapping[str, str]) -> str:
     address, hardware = inner(numbers[me])
     lines = [
         "set -e",
-        f"ip link show {DEVICE} > /dev/null 2>&1 || {{",
-        f"  ip link add {DEVICE} address {hardware} mtu {SPACE} type vxlan id 77 dstport {PORT} nolearning",
-        f"  ip address add {address}/24 dev {DEVICE}",
-        f"  ip link set {DEVICE} up",
-        "}",
+        f"ip link show {DEVICE} > /dev/null 2>&1 ||"
+        f" ip link add {DEVICE} address {hardware} mtu {SPACE} type vxlan id 77 dstport {PORT} nolearning",
+        f"ip address replace {address}/24 dev {DEVICE}",
+        f"ip link set {DEVICE} up",
     ]
     for name, number in numbers.items():
         there, card = inner(number)
@@ -67,6 +66,14 @@ def joining(me: str, outer: Mapping[str, str]) -> str:
             lines.append(f"ip neigh replace {there} lladdr {card} dev {DEVICE} nud permanent")
             lines.append(f"bridge fdb replace {card} dev {DEVICE} dst {outer[name]}")
     return "\n".join(lines)
+
+
+CAUGHT_UP = f"""for _ in $(seq 100); do
+    ss -Htno dst {inner(0)[0]}/24 | grep -Eq 'timer:\\(on,[^,]*,[1-9]' || exit 0
+    sleep 0.1
+done"""
+"""Wait until no connection to the others is sending anything again. What was sent while a copy was not yet
+joined is lost, and TCP waits longer after every try. That silence could be taken for a machine at rest."""
 
 
 def addressed(command: str, names: Collection[str]) -> tuple[str | None, str]:
@@ -137,9 +144,11 @@ class GroupEngine:
 
     def __init__(self, one: VirtaxEngine, members: Mapping[str, Mapping[str, str]], *, at_once: int) -> None:
         """`at_once` counts machines, as in the engine for one."""
+        if at_once < len(members):
+            raise EngineError(f"{len(members)} machines do not fit into {at_once} places")
         self.one, self.members = one, dict(members)
         # A group that waits for its last place while another does the same would wait for ever.
-        self.places = asyncio.Semaphore(max(1, at_once // len(self.members)))
+        self.places = asyncio.Semaphore(at_once // len(self.members))
 
     def shape(self, name: str) -> Shape:
         own = self.one.shape
@@ -173,11 +182,16 @@ class GroupEngine:
             async def one(name: str) -> None:
                 disk, point, shape = plan[name]
                 rooms[name] = await self.one.new(disk, point, shape, network=network)
+                # It waits for the others. Alone, it would take them for dead.
+                await rooms[name].hold()
 
             await together(one(name) for name in plan)
             # In the order of the group, which decides the inner addresses.
             room = GroupRoom(self, {name: rooms[name] for name in self.members}, network)
             await self._join(room)
+            for name, one_room in room.rooms.items():
+                if own := self.one.names.get(plan[name][1]):
+                    await one_room.run(f"hostname {shlex.quote(own)}", user="root")
             return room
         except BaseException:
             try:
@@ -191,10 +205,12 @@ class GroupEngine:
             limited("machine", self.one.client.machine.get(one.id)) for one in room.rooms.values()
         )
         outer = {name: address_of(one) for name, one in zip(room.rooms, placed, strict=True)}
+        await room.go()
         done = await together(one.run(joining(name, outer), user="root") for name, one in room.rooms.items())
         for name, one in zip(room.rooms, done, strict=True):
             if one.code:
                 raise EngineError(f"{name} could not be joined to the others: {one.output}")
+        await together(one.run(CAUGHT_UP, user="root") for one in room.rooms.values())
 
     async def taken_down(self, rooms: Iterable[VirtaxRoom], network: str) -> None:
         await asyncio.gather(*(one.close() for one in rooms))

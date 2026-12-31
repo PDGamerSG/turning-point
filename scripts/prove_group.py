@@ -8,11 +8,11 @@ captured in the middle of that, and each capture is opened twice. Checked in eve
                 its sender, in the copy, has not sent yet. The sender sends them again under the same numbers,
                 and TCP throws them away as old, without a word. But the tokens are new, so for these numbers
                 the two ends remember different ones.
-  goes on       every connection is the one from before (same ports), and its numbers go on without a gap
-  alone         a copy cannot reach the outside
+  goes on       every connection stays open, and its numbers go on without a gap
+  alone         a copy reaches neither the outside nor the machines it was copied from
 
-`--careless` captures the machines one after another while they run. It must find faults, or the check is
-blind.
+`--careless` captures the machines one after another while they run. It must find
+messages that were never sent, or the check is blind.
 
 Needs Virtax, and the image of incidents/failover (it only uses its Python): scripts/room-image.sh.
 """
@@ -28,7 +28,7 @@ import statistics
 import time
 
 from turning_point.engine import EngineError, Moment
-from turning_point.engine.group import GroupEngine, GroupRoom
+from turning_point.engine.group import GroupEngine, GroupRoom, address_of
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
 NAMES = ("a", "b", "c")
@@ -36,7 +36,7 @@ NAMES = ("a", "b", "c")
 COUNTER = r"""
 import json, os, socket, struct, sys, threading, time
 following = sys.argv[1]
-now = {"gaps": 0, "received": 0, "out": None, "broken": None}
+now = {"gaps": 0, "received": 0, "broken": None}
 sent, got = {}, {}
 server = socket.create_server(("", 7000))
 
@@ -62,7 +62,6 @@ def send():
         except OSError:
             time.sleep(0.1)
     link.settimeout(None)
-    now["out"] = link.getsockname()
     number = 0
     while True:
         number += 1
@@ -91,11 +90,11 @@ def ask(name):
 here, before = ask("127.0.0.1"), ask(sys.argv[1])
 both = here["got"].keys() & before["sent"].keys()
 other = sum(here["got"][one] != before["sent"][one] for one in both)
-kept = {one: here[one] for one in ("gaps", "received", "out", "broken")}
+kept = {one: here[one] for one in ("gaps", "received", "broken")}
 print(json.dumps(kept | {"compared": len(both), "other_token": other}))
 """
 
-OUTSIDE = "timeout 3 python3 -c 'import socket; socket.create_connection((\"1.1.1.1\", 53), 2)'"
+REACH = "python3 -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 2)'"
 NEXT = dict(zip(NAMES, (*NAMES[1:], NAMES[0]), strict=True))
 BEFORE = {there: here for here, there in NEXT.items()}
 
@@ -110,6 +109,12 @@ async def looked(room: GroupRoom) -> dict[str, dict]:
     return done
 
 
+async def reached(room: GroupRoom, address: str, port: int) -> list[str]:
+    """Which machines of the group can connect there."""
+    tries = [room.run(f"{name}: {REACH} {address} {port}", user="root") for name in NAMES]
+    return [name for name, done in zip(NAMES, await asyncio.gather(*tries), strict=True) if done.code == 0]
+
+
 async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("--captures", type=int, default=10)
@@ -120,30 +125,35 @@ async def main() -> int:
     one = VirtaxEngine(shape, credentials=login, at_once=9)
     engine = GroupEngine(one, {name: {} for name in NAMES}, at_once=9)
     faults: list[str] = []
-    still, opened, compared = [], [], 0
+    still, opened, compared, never_sent = [], [], 0, 0
 
     async def check(moment: Moment, at: str) -> None:
-        nonlocal compared
+        nonlocal compared, never_sent
         began = time.monotonic()
         copy = await engine.open(moment)
         opened.append(time.monotonic() - began)
         try:
-            first = await looked(copy)
+            first, limit = await looked(copy), time.monotonic() + 30
             await asyncio.sleep(1)
             then = await looked(copy)
+            while time.monotonic() < limit and any(
+                then[name]["received"] <= first[name]["received"] for name in NAMES
+            ):
+                await asyncio.sleep(1)
+                then = await looked(copy)
             for name in NAMES:
                 link, seen = f"{at}, {BEFORE[name]} to {name}", then[name]
                 compared += seen["compared"]
+                never_sent += bool(seen["other_token"])
                 if seen["other_token"]:
                     faults.append(f"{link}: {seen['other_token']} messages that its sender never sent")
                 if seen["gaps"] or seen["broken"]:
                     faults.append(f"{link}: {seen['gaps']} gaps, {seen['broken'] or 'still open'}")
                 if seen["received"] <= first[name]["received"]:
                     faults.append(f"{link}: it does not go on")
-                if seen["out"] != ports[name]["out"]:
-                    faults.append(f"{name} to {NEXT[name]}, {at}: this is another connection")
-            if (await copy.run(f"a: {OUTSIDE}", user="root")).code == 0:
-                faults.append(f"{at}: the outside answers")
+            for where, address, port in (("the outside", "1.1.1.1", 53), ("the original", outer, 7001)):
+                if names := await reached(copy, address, port):
+                    faults.append(f"{at}: {where} answers {', '.join(names)}")
         finally:
             await copy.close()
 
@@ -153,7 +163,9 @@ async def main() -> int:
             count = f"python3 -c {shlex.quote(COUNTER)} {NEXT[name]}"
             await original.run(f"{name}: setsid -f {count} > /tmp/log 2>&1 < /dev/null", user="root")
         await asyncio.sleep(2)
-        ports = await looked(original)
+        outer = address_of(await one.client.machine.get(original.rooms["a"].id))
+        if await reached(original, outer, 7001) != list(NAMES):
+            raise EngineError("the original does not answer its own group, so a copy proves nothing there")
         for number in range(given.captures):
             began = time.monotonic()
             if given.careless:
@@ -175,7 +187,7 @@ async def main() -> int:
         print(f"the originals stood still: {statistics.median(still):.2f} s, at most {max(still):.2f} s")
     print(f"a copy was ready after {statistics.median(opened):.1f} s (median)")
     print("\n".join([f"faults: {len(faults)}", *faults]))
-    return int(bool(faults) != given.careless)
+    return int(not never_sent if given.careless else bool(faults))
 
 
 if __name__ == "__main__":

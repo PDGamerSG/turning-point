@@ -29,6 +29,9 @@ class Toy:
 
     async def flush(self): ...
 
+    async def go(self):
+        self.held = False
+
     async def hold(self):
         self.held = True
 
@@ -47,7 +50,7 @@ class One:
     """The engine for one machine."""
 
     def __init__(self):
-        self.shape, self.labels = Shape(memory=1, env={"A": "b"}), {}
+        self.shape, self.labels, self.names = Shape(memory=1, env={"A": "b"}), {}, {}
         self.rooms, self.closed, self.dropped, self.networks, self.shapes = [], [], [], [], {}
         self.broken_start = self.broken_save = None
         self.client = Some(network=Some(create=self._network), machine=Some(get=self._get))
@@ -132,6 +135,30 @@ async def test_a_copy_keeps_the_memory_of_the_machines_that_are_named():
         await engine.open(moment, keep=("ap",))
 
 
+async def test_no_copy_runs_before_all_of_them_are_there_and_then_each_gets_its_own_name():
+    one = One()
+    engine = GroupEngine(one, NAMES, at_once=2)
+    room, moment = await saved(one, engine)
+    await room.close()
+    one.names["point-app"] = "shop 1"
+    asked = one._get
+
+    async def get(id):
+        assert len(one.rooms) == 2 and all(toy.held and not toy.ran for toy in one.rooms)
+        return await asked(id)
+
+    one.client.machine.get = get
+    await engine.open(moment)
+    assert not any(toy.held for toy in one.rooms)
+    named = {toy.id: [command for command in toy.ran if command.startswith("hostname")] for toy in one.rooms}
+    assert named == {"primary": [], "app": ["hostname 'shop 1'"]}
+
+
+def test_a_group_that_can_never_get_all_its_places_is_refused():
+    with pytest.raises(EngineError, match="places"):
+        GroupEngine(One(), NAMES, at_once=1)
+
+
 async def test_a_group_that_cannot_be_made_leaves_nothing_behind():
     one = One()
     engine = GroupEngine(one, NAMES, at_once=2)
@@ -179,6 +206,17 @@ quiet_seconds = 0
     assert broken.beyond_repair({"primary": {}, "app": {"beyond_repair": None}}) is None
 
 
-def test_machines_need_an_environment_each():
-    with pytest.raises(ValueError, match="machines"):
-        read('name = "a"\nmoves = ["b"]\nstate = "c"\npasses = "d"\nmachines = { app = "app" }')
+@pytest.mark.parametrize(
+    ("machines", "move", "message"),
+    [
+        ('{ app = "app" }', "app: a", "environment"),
+        ("{ app = { PORT = 1 } }", "app: a", "environment"),
+        ("{}", "app: a", "environment"),
+        ('{ "db:1" = {} }', "db:1: a", "small letters"),
+        ("{ app = {} }", "ap: restart", "no machine is called 'ap'"),
+        ("{ app = {} }", " app: restart", "no machine is called 'app'"),
+    ],
+)
+def test_a_mistyped_machine_is_not_taken_for_all_of_them(machines, move, message):
+    with pytest.raises(ValueError, match=message):
+        read(f'name = "a"\nmoves = ["{move}"]\nstate = "c"\npasses = "app: d"\nmachines = {machines}')
