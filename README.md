@@ -34,7 +34,7 @@ In software that is not ours, on incidents that we arranged, or test users. **Th
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**One more follows a user's report.** In 2023 a daily script removed all locks of a restic repository by force and cleaned up. The repository broke, and [the user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup had still been running. [We rebuilt that](incidents/restic/README.md) with the same versions: in a copy of the disk the script's command is right, on the live machine it destroys the running backup. Tried in Docker only, and not counted below.
+**One more follows a user's report.** In 2023 a script removed all locks of a restic repository by force, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on the live machine it destroys that backup. Docker only so far, not counted below.
 
 Over all 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. That gives [a rule for operators](docs/when-is-a-disk-copy-enough.md), and the page says where it failed.
 
