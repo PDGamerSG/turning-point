@@ -81,3 +81,28 @@ async def test_a_whole_copy_can_be_called_as_its_original_was(monkeypatch):
     with pytest.raises(EngineError):
         await one.open(moment, keep="whole")
     assert ran[-1] == "closed"
+
+
+async def test_the_name_is_asked_before_the_machine_is_held(monkeypatch):
+    from turning_point.engine import Result
+    from turning_point.engine import virtax as engine
+
+    held = []
+    one = engine.VirtaxEngine(client=object(), same_name=True)
+    room = engine.VirtaxRoom(one, "m1", engine.Shape())
+
+    async def run(command, *, user, timeout=20):
+        assert not held, "a held machine cannot run anything"
+        return Result(0, "backup\n" if command == "hostname" else "")
+
+    async def capture(machine, label):
+        from types import SimpleNamespace as Some
+
+        return Some(id="p1"), {}
+
+    monkeypatch.setattr(room, "run", run)
+    monkeypatch.setattr(one, "capture", capture)
+    await room.flush()
+    held.append(True)
+    await room.save("a")
+    assert one.names == {"p1": "backup"}

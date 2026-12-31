@@ -24,7 +24,7 @@ The same run also asks something about our own tool. restic decides by the name 
 
 | Live incident | Every standard command | Only what these pages name first |
 |---|---|---|
-| PostgreSQL, forgotten delete | shown | **hinted:** a process waits for a transaction. The two queries for who blocks whom [return no row](blocking-queries.md) |
+| PostgreSQL, forgotten delete | shown | **hinted:** a process waits for a transaction with a number. What the process wants to do is not there. The two queries for who blocks whom [return no row](blocking-queries.md) |
 | PostgreSQL, which session to end | shown | shown |
 | PostgreSQL, batch that waits | shown | shown |
 | Redis | shown | shown |
