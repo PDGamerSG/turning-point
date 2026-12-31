@@ -10,6 +10,9 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash  # with pipefail: a failure before `| tee` must fail the job
 jobs:
   whose-memory:
     runs-on: ubuntu-26.04
@@ -24,7 +27,7 @@ jobs:
         run: |
           mkdir -p runs/group
           uv run python scripts/whose_memory.py incidents/failover/incident.toml \
-            "standby: /incident/standby.sh promote" --out runs/group/whose-memory.json | tee runs/group/log.txt
+            "standby: /incident/standby.sh promote" --loses primary+app --out runs/group/whose-memory.json | tee runs/group/log.txt
           { echo '```'; cat runs/group/log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()

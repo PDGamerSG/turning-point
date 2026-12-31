@@ -23,12 +23,15 @@ from turning_point.engine.group import GroupEngine
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
 
-async def main() -> None:
+async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
     ask.add_argument("command")
     ask.add_argument("--rooms", type=int, default=12, help="machines at the same time")
     ask.add_argument("--times", type=int, default=1, help="how often each set is opened")
+    ask.add_argument(
+        "--loses", help="fail unless it is lost exactly where these keep theirs, as in primary+app"
+    )
     ask.add_argument("--out", type=Path)
     given = ask.parse_args()
     said = read(given.file.read_text())
@@ -74,7 +77,13 @@ async def main() -> None:
             given.out.write_text(json.dumps({"command": given.command, "tries": found}, indent=1) + "\n")
     finally:
         await one.close()
+    if given.loses:
+        needed = set(given.loses.split("+"))
+        odd = [one for one in found if (one["result"] == "LOST") != (needed <= set(one["kept"]))]
+        print(f"{len(found) - len(odd)} of {len(found)} as expected")
+        return int(bool(odd))
+    return 0
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    raise SystemExit(asyncio.run(main()))
