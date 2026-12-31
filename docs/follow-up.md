@@ -22,6 +22,10 @@ We will show all three gaps between `whole` and `files`. The first run, from the
 
 **Not answered.** Added on 31 December 2026, after the exam: this training has not been done, and we do not promise it before the hackathon closes. Until then there is one training run for each arm, and that is a limit of the result.
 
+**Before the first repeat.** Written on 31 December 2026, 12:43 Indian time. If seed 1 is trained today, it is on another machine: an NVIDIA RTX 5060 Ti in place of the Apple M1 Max. Both students of that pair are trained there, with the same lessons and settings, so the pair can be compared. It is not an exact repeat of the first run: the start of the adapter, the order of the lessons and the hardware differ.
+
+**We expect:** `whole` again passes more than `files`, with a gap of at least 25 of 168, and again mostly in the practised kinds. We expect no clear difference in the new kinds. If the gap is below 10, or `files` is ahead, the first result was partly luck, and the first page will say so. Whatever comes out is published, and the first run stays the headline.
+
 ## 4. What do rules without thinking score?
 
 "Always do it again" and "always let it continue" are played on the same 168 problems, without a model. A trained student that scores no better than one of them has learned a habit, not a judgement. (Better is not proof of judgement either: [addendum](exam-addendum.md), section 2.)
