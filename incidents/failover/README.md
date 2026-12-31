@@ -33,9 +33,9 @@ A connection has two ends. We opened the same instant eight times. Each time ano
 
 ## Solved to the end, and what the audit found
 
-With five commands there are 7 positions. Promoting first is the only first command that loses. Every other way out ends the old connection and then promotes: two commands.
+[On a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52967643371) the solver opened 92 copies of the three machines and found 7 positions: 6 can be won, 1 is lost. Promoting first is the only command that loses. The shortest way out has two commands: end the old connection (stop or restart the old primary, or restart the shop), then promote. The audit entered 6 positions by another way and compared 36 commands there: 0 differences. [The table](../../results/failover/table.json).
 
-**Our audit refused the first run.** It gave "wait" a third time, minutes after the capture, and the standby no longer followed the primary. The reason is the clock. Virtax sets the clock of a copy to the present, so it jumps forward by the age of the point. PostgreSQL ends a replication connection that was silent for 60 seconds, by that clock:
+**Our audit had refused the first run.** It gave "wait" a third time, minutes after the capture, and the standby no longer followed the primary. The reason is the clock. Virtax sets the clock of a copy to the present, so it jumps forward by the age of the point. PostgreSQL ends a replication connection that was silent for 60 seconds, by that clock:
 
 | Copies of one point | Replication |
 |---|---|
