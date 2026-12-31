@@ -27,11 +27,11 @@ Whose memory must a rehearsal keep? We opened one instant eight times, each time
 | shop **and** primary, with or without the standby | **loses the orders** |
 | any of the other six sets, a single machine included | solves it |
 
-We [predicted all eight](incidents/failover/PREDICTION.md), and [a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52970442484) repeats them in a minute. [The incident](incidents/failover/README.md).
+We [predicted all eight](incidents/failover/PREDICTION.md). [A free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52970442484) repeats them in a minute. [The incident](incidents/failover/README.md).
 
 ## Under the hood
 
-- **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 busy connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [130](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
+- **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [130](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
 - **Any mixture of memory and disk** from that instant, machine by machine.
 - **A patch to Virtax itself.** Virtax sets a copy's clock to the present. So PostgreSQL ends a healthy replication connection in every copy older than 60 seconds. With [our patch](virtax-patch/README.md) a copy can keep the clock of its point, and replication goes on.
 - **A point for every new state,** and copies of copies until no new state appears. They held to [72 levels](results/depth.md).
