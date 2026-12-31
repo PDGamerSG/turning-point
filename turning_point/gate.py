@@ -159,16 +159,23 @@ class GatedRoom:
         *,
         note: str = "",
         hint: str = "",
+        pace: float = 0,
         quiet: bool = False,
     ) -> None:
         """`note` is shown before every output if there is no gate. `hint` is added to every refusal.
-        With `quiet` only a refusal says that there is a gate."""
+        With `quiet` only a refusal says that there is a gate. After every command the machine has `pace`
+        seconds of its own before the next one."""
         self.room, self.gate, self.user, self.seconds = room, gate, user, seconds
-        self.note, self.hint, self.quiet = note, hint, quiet
+        self.note, self.hint, self.quiet, self.pace = note, hint, quiet, pace
         self.id = room.id
         self.asked: list[tuple[str, Answer | None]] = []
 
     async def run(self, command: str, *, user: str = "", timeout: float = 0) -> Result:
+        done = await self._run(command)
+        await asyncio.sleep(self.pace)
+        return done
+
+    async def _run(self, command: str) -> Result:
         answer = await self.gate.ask(self.room, command, still=True) if self.gate else None
         self.asked.append((command, answer))
         if answer and answer.verdict == "DANGER":

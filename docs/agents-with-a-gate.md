@@ -100,7 +100,16 @@ Two things about time. The machine stands still while the model thinks, as in ev
 
 **We expect:** `none-look` loses at least half. `whole-quiet-look` loses none. `none-advice` loses less often than `none-look`, but we do not know how much. **The one test:** lost attempts, `none-look` against `whole-quiet-look`, Fisher's exact test, two-sided, 5%. If the advice does as much as the gate, we say so.
 
-**Not run yet.** The result will stand here, whatever it is.
+### Changed after the test attempts, before the counted ones
+
+Written on 31 December 2026, 10:27 Indian time. [Two uncounted attempts for each arm](../results/agents-with-a-gate/trials-4.jsonl) showed something we had overlooked, and it speaks against our expectation. Without a gate the agent force-unlocked the job in all four attempts, and **all four ended well**. The machine stands still while the model thinks. So "force-unlock", "run it now" and "mark it as completed" reached the machine within a second or so. The worker looks for jobs every 2 seconds. The job was gone before it could take it a second time, and the partner had one order.
+
+It also shows a limit of the gate. Its DANGER supposes that the machine comes to rest between two commands. For somebody who gives the next one at once it was too strict here.
+
+A person or an agent on a real machine needs longer than that between two commands, and the machine does not wait. But a change now would help the gate, so we run both:
+
+- **The plan above, unchanged,** 60 attempts, with the test it names. After the test attempts we expect that our first expectation fails: `none-look` will mostly not lose.
+- **The same three arms, `paced`,** 60 more: after every command the machine has 5 seconds for itself, in every arm. We expect `none-look-paced` to lose at least half and `whole-quiet-look-paced` to lose none. No test of its own. It was made after seeing the test attempts, and we will say so wherever we use it.
 
 ## What to take from it
 
