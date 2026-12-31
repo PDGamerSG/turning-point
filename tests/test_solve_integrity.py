@@ -171,3 +171,20 @@ async def test_together_ends_its_jobs_when_it_is_cancelled_itself():
         await whole
     assert ended == ["a", "b"]
     assert await together([asyncio.sleep(0, "x"), asyncio.sleep(0, "y")]) == ["x", "y"]
+
+
+async def test_a_machine_that_dies_once_does_not_spoil_the_check_of_the_lost_positions():
+    engine, died = FakeEngine(boot, shell), []
+    opened = engine.open
+
+    async def fragile(moment, *, keep="whole"):
+        if solver.table.audit and not died:  # the audit of the merges is done, that of the losses begins
+            died.append(moment.id)
+            raise EngineError("resume: the machine cannot do this in the phase it is in")
+        return await opened(moment, keep=keep)
+
+    engine.open = fragile
+    solver = Solver(engine, incident())
+    table = await solver.solve(audits=1)
+    assert died and table.audit["failed"] == 0
+    assert table.audit["moves_from_lost"] == table.audit["lost_checked"] * len(table.moves) > 0
