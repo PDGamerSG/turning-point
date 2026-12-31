@@ -20,7 +20,7 @@ uv run pytest -q                                                                
 
 The tests should end with no failure. Many are skipped, more than 150: they need Docker and the images of the incidents. One more needs Virtax's client, and one the training packages.
 
-These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves all incidents in stock PostgreSQL, etcd and Graphile Worker (the last one needs about 35 minutes).
+These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, allow workflows, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves the 11 incidents in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto (Graphile Worker needs about 35 minutes, the others about five).
 
 Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
 
@@ -30,17 +30,17 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 |---|---|
 | A whole copy ranks two rival commands as the machine that was never copied does, 120 of 120. A copy of the disk alone does so in 70 of 120, and in 0 of 40 where the work is alive | [labels](results/README.md), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045) |
 | Incidents are solved to the end: of 521 states 407 are won and 110 proven lost. 4 were left open on purpose | [tables](results/tables), runs [1](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595) and [2](https://github.com/PDGamerSG/turning-point/actions/runs/52849841158) |
-| In software that is not ours, the command a disk copy recommends can lose everything, as we predicted (by our own commit times, before we built it) | [forgotten delete](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [Graphile Worker](https://github.com/PDGamerSG/turning-point/actions/runs/52856367054), and [etcd](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765), where it is right. [55 of 55 machines that were never copied](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) ended the same way |
-| Merging equal states is right as far as we looked: 0 differences, power cuts included | the audits in the same two runs, and [the same moves worked out on paper](turning_point/paper.py) |
+| In software that is not ours, the command a disk copy recommends can lose everything, as we predicted (by our own commit times, before we built it) | [forgotten delete](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [Graphile Worker](https://github.com/PDGamerSG/turning-point/actions/runs/52856367054), and [etcd](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765), where it is right. Also [Mosquitto](https://github.com/PDGamerSG/turning-point/actions/runs/52874733019), by a test user, an AI agent. [55 of 55 machines that were never copied](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) ended the same way |
+| Merging equal states is right as far as we looked: 0 differences, power cuts included | the audits in runs [1](https://github.com/PDGamerSG/turning-point/actions/runs/52848155595) and [2](https://github.com/PDGamerSG/turning-point/actions/runs/52849841158), and [the same moves worked out on paper](turning_point/paper.py) |
 | A runbook can be checked against a running machine that is only captured, with copies that reach nobody | [`prove_check.py`](scripts/prove_check.py), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52838754523) |
-| The same command from the same moment always ended in the same state, 0 of 13,440 copies differed. Copies of copies hold down to 72 levels | [results/depth.md](results/depth.md) |
+| In our own incidents the same command from the same moment always ended in the same state, 0 of 13,440 copies differed. In Graphile Worker we saw one race ([limits](docs/limits.md)). Copies of copies hold down to 72 levels | [results/depth.md](results/depth.md) |
 | 96 incidents cost 75,132 machines and 13.4 hours of free runner time | [cost](docs/cost.md) |
 
 ## What does not hold, or is not known
 
 [Ten hard questions, with short answers](docs/hard-questions.md), and:
 
-- We arranged all incidents. PostgreSQL, Graphile Worker and etcd in them are stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
+- We or our test users, AI agents, arranged all incidents. The software in 11 of them is stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
 - "Lost" holds for the listed commands and for what we record of a machine. The audits are samples.
 - Files-only advice never lost where no unfinished work was in memory, over 414 positions of our published incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). It is right when the work is already dead, and when the fault is in a file.
 - Whether a model learns something worse from copies without memory is **not answered yet**. Training is running. [The exam](docs/exam-plan.md) and [what each outcome would mean](docs/exam-result.md) were fixed before any score was opened. If it is not completed in time, the README will say so.

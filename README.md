@@ -19,12 +19,12 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk p
 ## Try it
 
 - **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html) in a browser, and give both copies the same command. [More for judges](JUDGES.md).
-- **Your own runbook:** [a guide with a template](docs/your-own-incident.md). The first check needs only Docker and takes about a minute.
-- **On real Virtax, without a server:** fork, open Actions, choose **try**, press **Run workflow**. About five minutes, no keys. [All ways to run it](docs/running-it.md).
+- **Your own runbook:** [a guide with a template](docs/your-own-incident.md). The first check needs only uv and Docker, and takes about a minute.
+- **On real Virtax, without a server:** fork, open Actions, allow workflows, choose **try**, press **Run workflow**. About five minutes, no keys. [All ways to run it](docs/running-it.md).
 
 ## What we found
 
-In software that is not ours, on incidents that we or test users arranged:
+In software that is not ours, on incidents that we arranged, or test users. **The test users were AI agents** that knew nothing of the project, not people:
 
 | | A copy of the disk recommends | On the live machine |
 |---|---|---|
@@ -53,7 +53,7 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 
 ## Limits
 
-- We or our test users arranged every incident. We cannot say how often real ones are of the losing kind.
+- We or our test users, AI agents, arranged every incident. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves out something that matters, a verdict can be wrong.
 - These are mistakes of an operator, not faults of the software. In the example, prepared transactions are switched on (off by default), a look at the sessions shows the delete, and a backup would restore the orders.
 - The audits are samples. They can find a mistake, not rule one out.
