@@ -2,33 +2,33 @@
 
 You need [uv](https://docs.astral.sh/uv/), Docker, and about an hour for a first incident. A Virtax server is only needed for the last step, and a free GitHub runner can be that.
 
-## 1. Copy the template
+## 1. Write the starting point
 
 ```sh
-cp -r docs/template incidents/my-incident
-```
-
-Write `image = "my-incident"` into `incidents/my-incident/incident.toml`. Then:
-
-```sh
-docker build -t my-incident incidents/my-incident
+uv run python -m turning_point.new incidents/my-incident --image redis:7.4-alpine \
+    --start "docker-entrypoint.sh redis-server" --ready "redis-cli ping | grep -q PONG"
+docker build -q -t my-incident incidents/my-incident
 uv run python -m turning_point.check incidents/my-incident/incident.toml --docker
 ```
 
-The [template](template) is a small working incident: three letters have not gone out, and the worker still holds them in memory. The last command needs no Virtax. It tries the description in Docker and says what is wrong with it. Run it after every change. It removes its machines; to look inside one yourself: `docker run -d --name look --network none my-incident`, then `docker exec -it look sh`.
+`--start` is the `ENTRYPOINT` and `CMD` of the image in one line; `docker image inspect IMAGE` shows them. It must stay in the foreground. A setting can stand before it: `"POSTGRES_HOST_AUTH_METHOD=trust docker-entrypoint.sh postgres"`. `--ready` succeeds when the service itself answers, for example `pg_isready -h 127.0.0.1`.
 
-## 2. Make it yours
+The last command needs no Virtax. It tries the description in Docker, and says what is wrong or which place to fill in next. Run the last two after every change. The check removes its machines; to look inside one yourself: `docker run -d --rm --name look --network none my-incident`, then `docker exec -it look sh`.
 
-| File | What it must do |
+## 2. Fill in four places
+
+| Place | What to write |
 |---|---|
-| `Dockerfile` | Build a machine with your service and these scripts. The image needs `sh` and `timeout`, as Alpine and Debian have. The workflow builds it, and then uses it in place of `image` in the file. `ENTRYPOINT` and `CMD` are used as Docker would. Keep your data out of folders that the base image declares as `VOLUME`, or reset them: we have not tested how such a folder outlives a power cut everywhere |
-| `main.sh` | Start everything at boot, **also after a power cut**. It is the first program and must not be your service: when the first program ends, the machine stops, and no command could restart the service. `/run` and `/tmp` are empty after a boot |
-| `arm.sh` | Break it. If a step fails, the script must fail |
-| `state.sh` | Print one JSON object with **all that can still matter**: what is stored, what waits, what has gone out. Leave out clocks, process numbers and random names, or no two copies will ever look equal. **If a command can be repeated for ever, cap the count** ("2 or more"), or there is no end of new states. It must only look: if it has to change something to see it, it must put it back exactly. If you leave something out that does matter, different machines count as one, and a verdict can be wrong |
-| `solved.sh` | Succeed only when the incident is solved: nothing lost, nothing done twice, nothing left waiting, and the service works. It may change the machine, because it only ever gets a copy |
-| `incident.toml` | Name all of these, and list the commands of your runbook |
+| `FILL_IN 1` in `main.sh` | **All that can still matter**, one line each: `fact NAME 'COMMAND' [MOST]`. Leave out clocks, process numbers and random names, or no two copies will ever look equal. **If a command can be repeated for ever, cap the count** with `MOST`, or there is no end of new states. Only look: what you must change to see it, put back exactly. If you leave out something that matters, a verdict can be wrong |
+| `FILL_IN 2` in `main.sh` | What solved means: nothing lost, nothing done twice, nothing left waiting. It may change the machine, because it only ever gets a copy |
+| `FILL_IN 3` in `main.sh` | Break it. If a step fails, the script fails |
+| `FILL_IN 4` in `incident.toml` | The commands of your runbook |
 
-In `state`, the key `beyond_repair` with a text means: lost for this reason, do not go on from here. Use it only for what no command can take back. You can leave it out; then the solver finds out by trying.
+The rest of `main.sh` starts the service at boot, also after a power cut, and restarts it. `/run` and `/tmp` are empty after a boot. Add what you need to the `Dockerfile`; the image must have `sh`, `timeout` and `setsid`, as Alpine and Debian do. Keep your data out of folders that it declares as `VOLUME`, or reset them: we have not tested how they outlive a power cut everywhere.
+
+A fact `beyond_repair` with a text means: lost for this reason, do not go on from here. Use it only for what no command can take back. Without it, the solver finds out by trying.
+
+The [template](template) is a small working incident written by hand, with `arm.sh`, `state.sh` and `solved.sh` as files of their own.
 
 ## All entries of incident.toml
 
