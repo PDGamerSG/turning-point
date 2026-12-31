@@ -1,7 +1,7 @@
-"""Read the follow-up of docs/tell-more.md: python scripts/told.py FOLDER...
+"""Read the follow-up of docs/tell-more.md: python scripts/told.py [FOLDER...]
 
-The folders hold the answers.jsonl files of the four new arms. The arms they are compared with come from
-results/exam. Written before the new arms' answers were opened. Prints markdown, and shows no score unless
+The folders hold the answers.jsonl files of the four new arms, as the run gives them. Without a folder the
+published ones in results/exam are read, as are the arms they are compared with. Written before the new arms' answers were opened. Prints markdown, and shows no score unless
 every new arm sat exactly the exam's problems.
 """
 
@@ -188,11 +188,16 @@ def load_exam() -> list[Answer]:
 
 def main() -> None:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ask.add_argument("folders", nargs="+", type=Path)
+    ask.add_argument("folders", nargs="*", type=Path)
     given = ask.parse_args()
     old = load_exam()
     tasks = {one.task for one in old if one.arm == "whole"}
-    new = [one for one in load(given.folders) if one.arm in NEW]
+    if given.folders:
+        rows = load(given.folders)
+    else:
+        files = [ROOT / f"results/exam/{arm}.jsonl" for arm in NEW]
+        rows = [Answer(**json.loads(line)) for file in files for line in file.read_text().splitlines()]
+    new = [one for one in rows if one.arm in NEW]
     if wrong := missing(new, tasks):
         print("No score is shown: the four new arms did not each sit the exam's problems once.\n")
         print("\n".join(f"- {line}" for line in wrong))
