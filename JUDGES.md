@@ -43,7 +43,8 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 
 [Ten hard questions, with short answers](docs/hard-questions.md), and:
 
-- **A careful look at the live machine mostly shows the danger.** In five of our seven live incidents in public software one standard command does, in two there is only a hint ([table, with every output](docs/would-a-look-do.md)). etcd is not among the seven: nothing is at risk in its memory. We graded this ourselves and knew the answers. In the forgotten delete, the small model with a readable list and no gate lost 1 of 20. The tool earns its cost where a rehearsal is going to happen anyway: on a copy of the disk it can pass and be wrong, because there the sign is gone.
+- **A whole copy misled us once.** It has a new name, and restic decides by the name. The copy of the disk was right there ([what differs in a copy](docs/what-a-copy-changes.md)).
+- **A careful look at the live machine mostly shows the danger.** In five of our seven live incidents in public software one standard command does, in two there is only a hint ([table, with every output](docs/would-a-look-do.md)). With only the first commands that public pages name it is shown in 3, hinted at in 2 and not shown in 2 ([table](docs/first-three-commands.md)). etcd is not among the seven: nothing is at risk in its memory. We graded this ourselves and knew the answers. In the forgotten delete, the small model with a readable list and no gate lost 1 of 20. The tool earns its cost where a rehearsal is going to happen anyway: on a copy of the disk it can pass and be wrong, because there the sign is gone.
 
 - We or our test users, AI agents, arranged all incidents. The software in 11 of them is stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
 - "Lost" holds for the listed commands and for what we record of a machine. The audits are samples.
