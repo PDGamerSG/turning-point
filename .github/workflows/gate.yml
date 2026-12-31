@@ -4,7 +4,7 @@ on:
   pull_request:  # a short trial, not counted
     paths: [turning_point/gate.py, scripts/agents_with_gate.py, .github/workflows/gate.yml]
   push:  # the counted run
-    branches: [run/gate, run/gate-2]
+    branches: [run/gate, run/gate-2, run/gate-3]
   workflow_dispatch:
     inputs:
       attempts: { description: for each incident and arm, default: "20" }
@@ -13,23 +13,28 @@ permissions:
   contents: read
 jobs:
   agent:
-    name: ${{ matrix.incident }}, ${{ matrix.arm }}
+    name: ${{ matrix.job }}
     strategy:
       fail-fast: false
       matrix:
-        incident: ${{ fromJSON(github.ref_name == 'run/gate-2' && '["postgres-queue/live","mosquitto/incident"]' || '["postgres-queue/live","postgres-queue/dead","mosquitto/incident"]') }}
-        arm: ${{ fromJSON(github.ref_name == 'run/gate-2' && '["note","whole-hint"]' || '["none","files","whole"]') }}
+        # One line for each counted run, so that it can be repeated as it was.
+        job: ${{ fromJSON(
+          github.ref_name == 'run/gate-2' && '["postgres-queue/live note","postgres-queue/live whole-hint","mosquitto/incident note","mosquitto/incident whole-hint"]' ||
+          github.ref_name == 'run/gate-3' && '["postgres-queue/live files-quiet","postgres-queue/live whole-quiet","postgres-queue/live none-look","mosquitto/incident files-quiet","mosquitto/incident whole-quiet"]' ||
+          '["postgres-queue/live none","postgres-queue/live files","postgres-queue/live whole","postgres-queue/dead none","postgres-queue/dead files","postgres-queue/dead whole","mosquitto/incident none","mosquitto/incident files","mosquitto/incident whole"]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 150
     env:
-      INCIDENT: ${{ matrix.incident }}
-      ARM: ${{ matrix.arm }}
+      JOB: ${{ matrix.job }}
       ATTEMPTS: ${{ inputs.attempts || (github.event_name == 'pull_request' && '2' || '20') }}
       FIRST: ${{ inputs.first || (github.event_name == 'pull_request' && '1000' || '0') }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --extra virtax
+      - run: |
+          echo "INCIDENT=${JOB% *}" >> "$GITHUB_ENV"
+          echo "ARM=${JOB#* }" >> "$GITHUB_ENV"
       - run: ./scripts/room-image.sh "incidents/$(dirname "$INCIDENT")"
       - run: ./scripts/install-virtax.sh
       - run: ./scripts/get-llama.sh "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf" models/student.gguf
