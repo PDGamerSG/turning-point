@@ -2,7 +2,7 @@
 
 **Which command of your runbook can you never take back? And does the place where you rehearse it hide that from you?**
 
-Turning Point tries every command you list in copies of a live machine, memory included, from every state these commands lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps any more. It works in [Virtax](https://virtax.dev) copies only and never acts on the original.
+It tries every command you list in copies of a live machine, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps any more. It works in [Virtax](https://virtax.dev) copies only and never acts on the original.
 
 ## One example
 
@@ -14,14 +14,14 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 | a copy of the disk alone | **solves it** | **solves it** |
 | machines that were never copied | **0 of 436 orders are left**, [5 of 5](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) | **solves it**, 5 of 5 |
 
-The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident and its limits](incidents/postgres-queue/README.md).
+The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-**Would a look at the live machine not do?** Here, yes: the list of sessions shows the delete. In five of our seven live incidents in public software a standard command shows the danger, in two it only hints at it ([table](docs/would-a-look-do.md)). So look first. A rehearsal with memory adds what follows from the command, wherever somebody looked.
+**Would a look at the live machine not do?** Here, yes: the list of sessions shows the delete. In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes. It earns its cost where a rehearsal happens anyway.
 
 ## Try it
 
 - **Two minutes, nothing to install:** clone, open [`docs/view.html`](docs/view.html) in a browser, and give both copies the same command. [More for judges](JUDGES.md).
-- **Your own runbook:** [a guide with a template](docs/your-own-incident.md). The first check needs only uv and Docker, and takes about a minute.
+- **Your own runbook:** [a guide](docs/your-own-incident.md). Two AI agents described a machine in about 10 minutes and 100 lines; a person needs longer. The first check needs only uv and Docker.
 - **On real Virtax, without a server:** fork, open Actions, allow workflows, choose **try**, press **Run workflow**. About five minutes, no keys. [All ways to run it](docs/running-it.md).
 
 ## What we found
@@ -36,24 +36,24 @@ In software that is not ours, on incidents that we arranged, or test users. **Th
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**One more follows a user's report.** In 2023 a script removed all locks of a restic repository by force, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on the live machine it destroys that backup. Docker only so far.
+**One more follows a user's report.** In 2023 a script removed all locks of a restic repository by force, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on the live machine it ruins the running backup. The loss is final only by our rule that the source is then deleted. Docker only so far.
 
-Over all 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. That gives [a rule for operators](docs/when-is-a-disk-copy-enough.md), and the page says where it failed.
+Over all 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. That gives [a rule for operators](docs/when-is-a-disk-copy-enough.md).
 
 The solver checks itself: 84 merged positions were entered another way and 1,260 moves compared, 0 different. [The evidence, a wrongly green run included](docs/evidence.md).
 
-**It matters for an agent, too.** We put the same silent gate in front of a small model's commands on two of these machines. With disk copies it lost 17 of 40 attempts, with whole copies 0 of 40. A readable first look did nearly as well in one of them. [All 378 attempts, and what they do not show](docs/agents-with-a-gate.md).
+**It matters for an agent, too.** One small model, two arranged incidents, its commands rehearsed first. Without that it lost 22 of 40 attempts, with disk copies 17, with whole copies 0, but 16 of those stayed unsolved. A readable first look did nearly as well in one. [All attempts, and their limits](docs/agents-with-a-gate.md).
 
 **Not known yet: does this matter for training?** We are training a small open model twice on the same conversations, with lessons from whole copies and with lessons from copies of the disk. The [exam](docs/exam-plan.md), [what each outcome would mean](docs/exam-result.md) and [its weak points](docs/exam-addendum.md) were written before any score was opened. **There is no result yet.**
 
 ## How it uses Virtax
 
 - **A point for every new state.** Memory, processes and disk of one instant. Every command then runs in a new machine from that point. No path is replayed.
-- **Copies of copies**, until no new state appears. They kept every mark down to [72 levels](results/depth.md); one more copy takes about 22 MiB.
+- **Copies of copies**, until no new state appears. They held to [72 levels](results/depth.md); one more takes about 22 MiB.
 - **The control is exact.** The same frozen disk of the same point, started without its memory.
 - **Private networks with no way out**, so a command that pays or mails reaches nobody.
-- **Equal states are merged**, and samples of the merges are entered the other way to see whether that was right.
-- **The original is only captured.** It is never stopped.
+- **Equal states are merged**, and samples are checked.
+- **The original is only captured,** never stopped.
 
 All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solver in [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
 
@@ -69,6 +69,6 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 
 ## Made for this hackathon
 
-Everything in this repository was written for it. The first commit is from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Redis, Mosquitto, Qwen3-4B and llama.cpp are the work of others and are used unchanged.
+Everything in this repository was written for it. The first commit is from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Redis, Mosquitto, restic, rest-server, Qwen3-4B and llama.cpp are the work of others and are used unchanged.
 
 License: [Apache-2.0](LICENSE).
