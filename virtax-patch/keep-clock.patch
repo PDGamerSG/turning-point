@@ -1,0 +1,642 @@
+From a41b9993a803ed8ea15089a043fa06abd27dfba5 Mon Sep 17 00:00:00 2001
+From: PDGamerSG <177869559+PDGamerSG@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 18:03:57 +0530
+Subject: [PATCH] feat: let a copy keep the clock of its point
+
+Record the hour at the hold in a caller's point. Only pass it on when the new machine asks for it. Advance it while the copy runs, including on the way to its own next point.
+---
+ guest/init/tests/systemd.rs             |   4 +-
+ worker/bin/src/cluster.rs               |   4 +
+ worker/bin/src/real.rs                  |  38 ++++++++
+ worker/bin/src/work.rs                  |   9 +-
+ worker/bin/src/work/switch.rs           |   6 +-
+ worker/try/stand-in/src/worker.rs       |   4 +-
+ worker/vmm/proto/virtax/vmm/saved.proto |   2 +
+ worker/vmm/proto/virtax/vmm/vmm.proto   |   7 +-
+ worker/vmm/src/orders.rs                |  21 +++--
+ worker/vmm/src/orders/tests.rs          |   4 +-
+ worker/vmm/src/saved.rs                 |  13 +++
+ worker/vmm/src/vm/comeback.rs           | 117 ++++++++++++++++++++----
+ worker/vmm/src/vm/mod.rs                |  23 +++--
+ worker/vmm/tests/ended.rs               |   2 +-
+ worker/vmm/tests/forwards.rs            |   2 +-
+ worker/vmm/tests/inside.rs              |   2 +-
+ worker/vmm/tests/throughput.rs          |   2 +-
+ 17 files changed, 216 insertions(+), 44 deletions(-)
+
+diff --git a/guest/init/tests/systemd.rs b/guest/init/tests/systemd.rs
+index 5f8cce7..7bbc364 100644
+--- a/guest/init/tests/systemd.rs
++++ b/guest/init/tests/systemd.rs
+@@ -297,5 +297,5 @@ async fn a_system_manager_runs_as_the_command() {
+     .await
+     .expect("the vmm takes the machine");
+-    vmm.start(StartRequest { paused: None })
++    vmm.start(StartRequest::default())
+         .await
+         .expect("the machine starts");
+@@ -353,5 +353,5 @@ async fn a_system_manager_runs_as_the_command() {
+     println!("virtax-try: and it stays stopped");
+
+-    vmm.start(StartRequest { paused: None })
++    vmm.start(StartRequest::default())
+         .await
+         .expect("the machine starts again");
+diff --git a/worker/bin/src/cluster.rs b/worker/bin/src/cluster.rs
+index 24906ee..8299807 100644
+--- a/worker/bin/src/cluster.rs
++++ b/worker/bin/src/cluster.rs
+@@ -256,4 +256,8 @@ pub trait Cluster: Send + Sync + 'static {
+     }
+
++    fn keep_clock(&self, _id: &MachineId, _point: &PointId) -> bool {
++        false
++    }
++
+     /// Where this node's view has the machine `id`, and in what phase:
+     /// answered without making a view where it can be.
+diff --git a/worker/bin/src/real.rs b/worker/bin/src/real.rs
+index 53b1364..ed74c6d 100644
+--- a/worker/bin/src/real.rs
++++ b/worker/bin/src/real.rs
+@@ -2699,4 +2699,8 @@ impl Cluster for Real {
+     }
+
++    fn keep_clock(&self, id: &MachineId, point: &PointId) -> bool {
++        keep_clock(&self.cluster.repository().merged_light(), id, point)
++    }
++
+     fn placed_where(&self, id: &MachineId) -> Option<(Option<NodeName>, Phase)> {
+         let light = self.cluster.repository().merged_light();
+@@ -3472,4 +3476,18 @@ fn started_with(stretches: &[Stretch], state: &State, node: &NodeName) -> Vec<St
+ }
+
++/// Only a listed point of another machine. A wake and a move can also
++/// start from a state, but neither is a copy.
++fn keep_clock(light: &Agreed, id: &MachineId, point: &PointId) -> bool {
++    light
++        .table::<Points>()
++        .get(&point.0)
++        .is_some_and(|from| from.of != id.0)
++        && light
++            .table::<virtax_cluster::state::Machines>()
++            .get(&id.0)
++            .and_then(|placed| placed.labels.get("virtax-keep-clock"))
++            .is_some_and(|value| value == "true")
++}
++
+ /// What the cluster's view `light` says of `point`: whether it knows it, and
+ /// then whether it was taken and kept, through the point it carries.
+@@ -4878,4 +4896,24 @@ mod tests {
+     }
+
++    #[test]
++    fn only_a_copy_that_asks_keeps_the_hour_of_a_listed_point() {
++        let mut agreed = held_points();
++        for (id, value) in [("mch_a", "true"), ("mch_b", "true"), ("mch_c", "false")] {
++            crate::machines_held::put(
++                &mut agreed,
++                cluster::Placed {
++                    id: id.into(),
++                    labels: [("virtax-keep-clock".into(), value.into())].into(),
++                    ..Default::default()
++                },
++            );
++        }
++        let keeps = |id: &str, point: &str| keep_clock(&agreed, &id.into(), &point.into());
++        assert!(keeps("mch_b", "pnt_a"));
++        assert!(!keeps("mch_c", "pnt_a"));
++        assert!(!keeps("mch_a", "pnt_a"));
++        assert!(!keeps("mch_b", "mch_a.hidden"));
++    }
++
+     #[test]
+     fn what_the_view_says_of_a_point_is_read_from_its_points_and_what_was_taken() {
+diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
+index 5646a45..d06fdb8 100644
+--- a/worker/bin/src/work.rs
++++ b/worker/bin/src/work.rs
+@@ -12522,4 +12522,5 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             let start_res = orders
+                 .start(vmm::StartRequest {
++                    keep_clock: carried_on && point.is_some_and(|point| self.parts.cluster.keep_clock(id, point)),
+                     paused: (wanted.wanted == Phase::Paused).then_some(true),
+                 })
+@@ -12837,5 +12838,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             let saved = running
+                 .orders
+-                .save(vmm::SaveRequest {})
++                .save(vmm::SaveRequest {
++                    capture: *kept == Kept::ForCallers && held_for == HeldFor::Point,
++                })
+                 .await
+                 .map_err(refused("save"))?
+@@ -13555,5 +13558,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             let left = STATE_AGAIN.saturating_sub(since.elapsed());
+             let why =
+-                match tokio::time::timeout(left, running.orders.save(vmm::SaveRequest {})).await {
++                match tokio::time::timeout(left, running.orders.save(vmm::SaveRequest::default()))
++                    .await
++                {
+                     Ok(Ok(saved)) if !saved.get_ref().bytes.is_empty() => {
+                         return Ok(Saved(saved.into_inner().bytes));
+diff --git a/worker/bin/src/work/switch.rs b/worker/bin/src/work/switch.rs
+index 7d9f401..2dce541 100644
+--- a/worker/bin/src/work/switch.rs
++++ b/worker/bin/src/work/switch.rs
+@@ -501,5 +501,5 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+         let state = running
+             .orders
+-            .save(vmm::SaveRequest {})
++            .save(vmm::SaveRequest::default())
+             .await
+             .map_err(refused("save"))?
+@@ -958,5 +958,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             .ok_or_else(|| anyhow!("it has no vmm on this worker"))?;
+         let saved =
+-            match tokio::time::timeout(left(), running.orders.save(vmm::SaveRequest {})).await {
++            match tokio::time::timeout(left(), running.orders.save(vmm::SaveRequest::default()))
++                .await
++            {
+                 Ok(saved) => saved.map_err(refused("save")),
+                 Err(_) => Err(out_of_bound("its state")),
+diff --git a/worker/try/stand-in/src/worker.rs b/worker/try/stand-in/src/worker.rs
+index 4e3621d..d7735b0 100644
+--- a/worker/try/stand-in/src/worker.rs
++++ b/worker/try/stand-in/src/worker.rs
+@@ -463,5 +463,5 @@ impl Worker {
+             Ok(_) => vmm
+                 .orders
+-                .start(vmm::StartRequest { paused: None })
++                .start(vmm::StartRequest::default())
+                 .await
+                 .map(|_| ()),
+@@ -526,5 +526,5 @@ impl Worker {
+                 .vmm
+                 .orders
+-                .save(vmm::SaveRequest {})
++                .save(vmm::SaveRequest::default())
+                 .await
+                 .map_err(status("save"))?
+diff --git a/worker/vmm/proto/virtax/vmm/saved.proto b/worker/vmm/proto/virtax/vmm/saved.proto
+index d1f7260..738f75c 100644
+--- a/worker/vmm/proto/virtax/vmm/saved.proto
++++ b/worker/vmm/proto/virtax/vmm/saved.proto
+@@ -23,4 +23,6 @@ message State {
+   // and whose eject it still owes: none from a build before.
+   repeated uint32 owed = 13;
++  // The hour at the hold, in nanoseconds since 1970. Only a capture keeps it.
++  optional uint64 wall_time = 14;
+ }
+
+diff --git a/worker/vmm/proto/virtax/vmm/vmm.proto b/worker/vmm/proto/virtax/vmm/vmm.proto
+index 8839f07..afc3c71 100644
+--- a/worker/vmm/proto/virtax/vmm/vmm.proto
++++ b/worker/vmm/proto/virtax/vmm/vmm.proto
+@@ -191,4 +191,6 @@ message HoldRequest {
+ message StartRequest {
+   optional bool paused = 1;
++  // Only a new machine from a caller's point can keep its hour.
++  bool keep_clock = 2;
+ }
+
+@@ -201,5 +203,8 @@ message PauseRequest {}
+ message ResumeRequest {}
+
+-message SaveRequest {}
++message SaveRequest {
++  // A point for callers, as distinct from a move or a hibernation.
++  bool capture = 1;
++}
+
+ message Saved {
+diff --git a/worker/vmm/src/orders.rs b/worker/vmm/src/orders.rs
+index 66298de..ff280e0 100644
+--- a/worker/vmm/src/orders.rs
++++ b/worker/vmm/src/orders.rs
+@@ -799,4 +799,5 @@ impl Shared {
+         state: Option<&Saved>,
+         paused: bool,
++        keep_clock: bool,
+     ) -> anyhow::Result<()> {
+         let named: Vec<&str> = held
+@@ -835,5 +836,5 @@ impl Shared {
+             Some(saved) => {
+                 let decoding = std::time::Instant::now();
+-                let state = crate::saved::decode(&saved.0)
++                let mut state = crate::saved::decode(&saved.0)
+                     .map_err(|error| anyhow::anyhow!("the state cannot be read: {error}"))?;
+                 tracing::info!(
+@@ -845,4 +846,7 @@ impl Shared {
+                 let carried =
+                     crate::vm::Differing::of(&held.machine, &state).carried(&held.machine);
++                if !keep_clock {
++                    state.wall_time = None;
++                }
+                 let vm = start(setup, Beginning::Carry(&state))?;
+                 held.machine = carried;
+@@ -1042,5 +1046,5 @@ impl Shared {
+             Ending::Reset if held.phase == Phase::Running => {
+                 tracing::info!(machine = %held.machine.id, "the machine restarts itself");
+-                if let Err(error) = self.boot(held, None, false) {
++                if let Err(error) = self.boot(held, None, false, false) {
+                     tracing::error!(
+                         error = format!("{error:#}"),
+@@ -1339,5 +1343,6 @@ impl vmm_server::Vmm for Orders {
+     ) -> Result<Response<proto::Busy>, Status> {
+         let began = std::time::Instant::now();
+-        let paused = request.into_inner().paused.unwrap_or(false);
++        let start = request.into_inner();
++        let paused = start.paused.unwrap_or(false);
+         let runtime = tokio::runtime::Handle::current();
+         self.blocking(move |shared| {
+@@ -1351,5 +1356,5 @@ impl vmm_server::Vmm for Orders {
+             }
+             let state = held.fittings.state.take();
+-            if let Err(error) = shared.boot(held, state.as_ref(), paused) {
++            if let Err(error) = shared.boot(held, state.as_ref(), paused, start.keep_clock) {
+                 held.fittings.state = state;
+                 return Err(not_started(&error));
+@@ -1613,7 +1618,8 @@ impl vmm_server::Vmm for Orders {
+     async fn save(
+         &self,
+-        _request: Request<proto::SaveRequest>,
++        request: Request<proto::SaveRequest>,
+     ) -> Result<Response<proto::Saved>, Status> {
+-        self.blocking(|shared| {
++        let capture = request.into_inner().capture;
++        self.blocking(move |shared| {
+             let mut holding = lock(&shared.holding);
+             let Holding::Busy(held) = &mut *holding else {
+@@ -1630,4 +1636,7 @@ impl vmm_server::Vmm for Orders {
+                 .save_timed()
+                 .map_err(|error| cannot_save(format!("{error:#}")))?;
++            if capture {
++                state.wall_time = vm.wall_time();
++            }
+             let mut last = std::time::Instant::now();
+             if let Some(shown) = held.shown(&shared.assets).map_err(unshown)? {
+diff --git a/worker/vmm/src/orders/tests.rs b/worker/vmm/src/orders/tests.rs
+index fbadc0c..4a3ef0b 100644
+--- a/worker/vmm/src/orders/tests.rs
++++ b/worker/vmm/src/orders/tests.rs
+@@ -573,5 +573,5 @@ async fn a_stop_or_start_in_the_instant_a_machine_ends_itself_waits_until_its_di
+     let started = tokio::spawn(async move {
+         starting
+-            .start(Request::new(crate::proto::StartRequest { paused: None }))
++            .start(Request::new(crate::proto::StartRequest::default()))
+             .await
+     });
+@@ -586,5 +586,5 @@ async fn a_stop_or_start_in_the_instant_a_machine_ends_itself_waits_until_its_di
+     );
+     let saved = orders
+-        .save(Request::new(crate::proto::SaveRequest {}))
++        .save(Request::new(crate::proto::SaveRequest::default()))
+         .await
+         .expect_err("a machine that is ending is not saved");
+diff --git a/worker/vmm/src/saved.rs b/worker/vmm/src/saved.rs
+index 4c7b8af..3296515 100644
+--- a/worker/vmm/src/saved.rs
++++ b/worker/vmm/src/saved.rs
+@@ -72,4 +72,17 @@ mod tests {
+     }
+
++    #[test]
++    fn only_a_state_that_saved_the_hour_has_one() {
++        let mut state = State {
++            cpus: 2,
++            ..Default::default()
++        };
++        assert_eq!(decode(&encode(&state)).unwrap().wall_time, None);
++        state.wall_time = Some(17);
++        let bytes = encode(&state);
++        assert_eq!(decode(&bytes).unwrap().wall_time, Some(17));
++        assert_eq!(Before::decode(&bytes[MAGIC.len() + 4..]).unwrap().cpus, 2);
++    }
++
+     /// The legacy devices as a vmm of the build before saves them: no clock
+     /// setting, no timer.
+diff --git a/worker/vmm/src/vm/comeback.rs b/worker/vmm/src/vm/comeback.rs
+index 4aad997..002b0fe 100644
+--- a/worker/vmm/src/vm/comeback.rs
++++ b/worker/vmm/src/vm/comeback.rs
+@@ -1,3 +1,3 @@
+-use std::time::{SystemTime, UNIX_EPOCH};
++use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+ use anyhow::Context;
+@@ -76,4 +76,40 @@ fn now() -> anyhow::Result<u64> {
+ }
+
++/// The hour at a hold, even if the point is taken much later. A copy that
++/// keeps it counts only time spent running, as its processors do.
++#[derive(Default)]
++pub(super) struct Wall {
++    running: Option<(u64, Instant)>,
++    pub held: Option<u64>,
++}
++
++impl Wall {
++    pub fn from_point(time: Option<u64>, paused: bool) -> Self {
++        Self {
++            running: time.map(|time| (time, Instant::now())),
++            held: if paused {
++                time.or_else(|| now().ok())
++            } else {
++                None
++            },
++        }
++    }
++
++    pub fn pause(&mut self, at: Instant) {
++        if self.held.is_none() {
++            self.held = match self.running {
++                Some((time, since)) => time.checked_add(at.duration_since(since).as_nanos() as u64),
++                None => now().ok(),
++            };
++        }
++    }
++
++    pub fn resume(&mut self, at: Instant) -> Option<u64> {
++        let held = self.held.take();
++        self.running = self.running.and(held.map(|time| (time, at)));
++        self.running.map(|(time, _)| time)
++    }
++}
++
+ pub fn read(memory: &GuestMemoryMmap) -> anyhow::Result<Option<Page>> {
+     let mut bytes = [0; size_of::<Page>()];
+@@ -109,5 +145,5 @@ pub fn booted(memory: &GuestMemoryMmap) -> anyhow::Result<()> {
+ }
+
+-pub fn carried(memory: &GuestMemoryMmap) -> anyhow::Result<()> {
++pub fn carried(memory: &GuestMemoryMmap, time: Option<u64>) -> anyhow::Result<()> {
+     let before = read(memory)?.unwrap_or_else(blank);
+     write(
+@@ -116,5 +152,8 @@ pub fn carried(memory: &GuestMemoryMmap) -> anyhow::Result<()> {
+             why: Why::Carried as u32,
+             sequence: before.sequence.wrapping_add(1),
+-            time: now()?,
++            time: time.map_or_else(now, Ok)?,
++            // A resume still waiting to be heard is taken with the carry.
++            // The guest takes the later of the two hours.
++            resumed: time.unwrap_or(before.resumed),
+             random: random()?,
+             ..before
+@@ -135,10 +174,10 @@ pub fn knows(memory: &GuestMemoryMmap, what: u32) -> anyhow::Result<bool> {
+
+ /// Tells a guest module that knows of resumes that its machine was resumed,
+-/// with the host's clock: the count of resumes goes on and nothing else on
++/// with the hour it runs on from: the count of resumes goes on and nothing else on
+ /// the page changes, so a carry not yet taken in is not lost and the
+ /// machine's generation stays what it is. A page whose module does not know
+ /// of resumes is left alone, and `false` says that the machine is not to be
+ /// told.
+-pub fn resumed(memory: &GuestMemoryMmap) -> anyhow::Result<bool> {
++pub fn resumed(memory: &GuestMemoryMmap, time: Option<u64>) -> anyhow::Result<bool> {
+     let Some(before) = read(memory)? else {
+         return Ok(false);
+@@ -149,5 +188,5 @@ pub fn resumed(memory: &GuestMemoryMmap) -> anyhow::Result<bool> {
+     let page = Page {
+         resumes: before.resumes.wrapping_add(1),
+-        resumed: now()?,
++        resumed: time.map_or_else(now, Ok)?,
+         ..before
+     };
+@@ -193,4 +232,50 @@ mod tests {
+     }
+
++    #[test]
++    fn a_copy_counts_its_runs_but_neither_hold_even_when_saved_twice() {
++        let mut wall = Wall::from_point(Some(17), true);
++        let start = Instant::now();
++        let later = |seconds| start + std::time::Duration::from_secs(seconds);
++        assert_eq!(wall.resume(later(10)), Some(17));
++        wall.pause(later(12));
++        wall.pause(later(15));
++        assert_eq!(wall.held, Some(2_000_000_017));
++        let child = Wall::from_point(wall.held, true);
++        assert_eq!(child.held, wall.held);
++        assert_eq!(wall.resume(later(30)), child.held);
++        wall.pause(later(31));
++        assert_eq!(wall.held, Some(3_000_000_017));
++    }
++
++    #[test]
++    fn a_copy_keeps_its_hour_even_with_a_resume_still_to_be_heard() {
++        let memory = memory();
++        booted(&memory).unwrap();
++        knows(&memory);
++        resumed(&memory, None).unwrap();
++        let before = generation(&memory);
++        carried(&memory, Some(17)).unwrap();
++        let page = read(&memory).unwrap().unwrap();
++        assert_eq!(page.time.max(page.resumed), 17);
++        assert_eq!((page.sequence, page.resumes), (1, 1));
++        assert_ne!(page.random, [0; RANDOM]);
++        assert_ne!(generation(&memory), before);
++        assert!(resumed(&memory, Some(23)).unwrap());
++        let after = read(&memory).unwrap().unwrap();
++        assert_eq!((after.time, after.resumed, after.resumes), (17, 23, 2));
++        assert_eq!(after.random, page.random);
++    }
++
++    #[test]
++    fn a_machine_without_a_point_hour_holds_the_host_hour_but_resumes_at_now() {
++        let mut wall = Wall::from_point(None, false);
++        let before = now().unwrap();
++        wall.pause(Instant::now());
++        let held = wall.held.unwrap();
++        assert!((before..=now().unwrap()).contains(&held));
++        assert_eq!(wall.resume(Instant::now()), None);
++        assert_eq!(wall.held, None);
++    }
++
+     #[test]
+     fn a_resume_sets_only_the_clock_and_counts_on() {
+@@ -198,8 +283,8 @@ mod tests {
+         booted(&memory).unwrap();
+         knows(&memory);
+-        carried(&memory).unwrap();
++        carried(&memory, None).unwrap();
+         let carried = read(&memory).unwrap().unwrap();
+         let generation_before = generation(&memory);
+-        assert!(resumed(&memory).unwrap());
++        assert!(resumed(&memory, None).unwrap());
+         let page = read(&memory).unwrap().unwrap();
+         assert_eq!(page.resumes, 1);
+@@ -211,5 +296,5 @@ mod tests {
+         assert_eq!(page.knows, KNOWS_RESUMES);
+         assert_eq!(generation(&memory), generation_before);
+-        assert!(resumed(&memory).unwrap());
++        assert!(resumed(&memory, None).unwrap());
+         assert_eq!(read(&memory).unwrap().unwrap().resumes, 2);
+     }
+@@ -220,6 +305,6 @@ mod tests {
+         booted(&memory).unwrap();
+         knows(&memory);
+-        assert!(resumed(&memory).unwrap());
+-        carried(&memory).unwrap();
++        assert!(resumed(&memory, None).unwrap());
++        carried(&memory, None).unwrap();
+         let page = read(&memory).unwrap().unwrap();
+         assert_eq!(page.resumes, 1);
+@@ -233,8 +318,8 @@ mod tests {
+         booted(&memory).unwrap();
+         let before = read(&memory).unwrap().unwrap();
+-        assert!(!resumed(&memory).unwrap());
++        assert!(!resumed(&memory, None).unwrap());
+         assert_eq!(read(&memory).unwrap().unwrap(), before);
+         let empty = super::tests::memory();
+-        assert!(!resumed(&empty).unwrap());
++        assert!(!resumed(&empty, None).unwrap());
+     }
+
+@@ -245,5 +330,5 @@ mod tests {
+         let first = generation(&memory);
+         assert_eq!(read(&memory).unwrap().unwrap().sequence, 0);
+-        carried(&memory).unwrap();
++        carried(&memory, None).unwrap();
+         let page = read(&memory).unwrap().unwrap();
+         assert_eq!(page.sequence, 1);
+@@ -253,5 +338,5 @@ mod tests {
+         let second = generation(&memory);
+         assert_ne!(first, second);
+-        carried(&memory).unwrap();
++        carried(&memory, None).unwrap();
+         assert_eq!(read(&memory).unwrap().unwrap().sequence, 2);
+         assert_ne!(generation(&memory), second);
+@@ -262,5 +347,5 @@ mod tests {
+         let memory = memory();
+         assert_eq!(read(&memory).unwrap(), None);
+-        carried(&memory).unwrap();
++        carried(&memory, None).unwrap();
+         assert_eq!(read(&memory).unwrap().unwrap().sequence, 1);
+     }
+diff --git a/worker/vmm/src/vm/mod.rs b/worker/vmm/src/vm/mod.rs
+index 1e90998..2901eb7 100644
+--- a/worker/vmm/src/vm/mod.rs
++++ b/worker/vmm/src/vm/mod.rs
+@@ -176,4 +176,5 @@ pub struct Vm {
+     /// clocks run on through a pause, and its hour with them.
+     still: Mutex<Option<arch::Still>>,
++    wall: Mutex<comeback::Wall>,
+     /// Whether the machine's processors are held paused: the connections to
+     /// init count no silence of its while they are ([`crate::call`]).
+@@ -1487,5 +1488,5 @@ impl Built {
+     /// Lets the processors run as `wanted`, tells the machine what `how`
+     /// tells it, and hands the running machine over.
+-    fn finish(self, wanted: Wanted, how: How) -> anyhow::Result<Vm> {
++    fn finish(self, wanted: Wanted, how: How, time: Option<u64>) -> anyhow::Result<Vm> {
+         let paused = tokio::sync::watch::Sender::new(wanted == Wanted::Pause);
+         let running = Arc::new(Running::new(wanted != Wanted::Pause));
+@@ -1533,5 +1534,5 @@ impl Built {
+         let reporting = shape.reporting;
+         let kernel = matches!(fittings.boot, crate::fitting::Boot::Kernel { .. });
+-        if how == How::Restored && kernel && comeback::resumed(&guest)? {
++        if how == How::Restored && kernel && comeback::resumed(&guest, None)? {
+             arch::tell_module_once(&vm, vcpus.first())
+                 .context("cannot tell the machine it was moved")?;
+@@ -1664,4 +1665,5 @@ impl Built {
+             paused_us: std::sync::atomic::AtomicU64::new(0),
+             still: Mutex::new(still),
++            wall: Mutex::new(comeback::Wall::from_point(time, wanted == Wanted::Pause)),
+             paused,
+             running,
+@@ -1748,5 +1750,5 @@ impl Prepared {
+         };
+         self.0
+-            .finish(wanted, How::Restored)
++            .finish(wanted, How::Restored, None)
+             .map_err(NotRestored::Failed)
+     }
+@@ -1798,5 +1800,5 @@ impl Vm {
+                 }
+                 built.steps.mark("set");
+-                built.finish(wanted, How::Booted)
++                built.finish(wanted, How::Booted, None)
+             }
+             Beginning::Carry(state) => {
+@@ -1820,7 +1822,7 @@ impl Vm {
+                     )?;
+                 }
+-                comeback::carried(&built.guest)?;
++                comeback::carried(&built.guest, state.wall_time)?;
+                 built.set(state)?;
+-                built.finish(wanted, How::Carried)
++                built.finish(wanted, How::Carried, state.wall_time)
+             }
+         }
+@@ -2012,4 +2014,5 @@ impl Vm {
+         let paused = self.processors.pause();
+         if paused == vcpu::Paused::Whole && self.kernel {
++            lock(&self.wall).pause(std::time::Instant::now());
+             let mut still = lock(&self.still);
+             if still.is_none() {
+@@ -2105,5 +2108,6 @@ impl Vm {
+
+     fn tell_resumed(&self) -> anyhow::Result<()> {
+-        if comeback::resumed(&self.maker.guest)? {
++        let time = lock(&self.wall).resume(std::time::Instant::now());
++        if comeback::resumed(&self.maker.guest, time)? {
+             self.with_clocks(|vm, vcpus, _| arch::tell_module_once(vm, vcpus.first().copied()))
+                 .context("cannot tell the machine it was resumed")?;
+@@ -2112,4 +2116,8 @@ impl Vm {
+     }
+
++    pub(crate) fn wall_time(&self) -> Option<u64> {
++        lock(&self.wall).held
++    }
++
+     pub fn save(&self) -> anyhow::Result<saved::State> {
+         self.save_timed().map(|(state, _)| state)
+@@ -2203,4 +2211,5 @@ impl Vm {
+         };
+         let state = saved::State {
++            wall_time: None,
+             architecture: arch::ARCHITECTURE.into(),
+             cpus: u32::try_from(processors.len())?,
+diff --git a/worker/vmm/tests/ended.rs b/worker/vmm/tests/ended.rs
+index a927c1c..3873378 100644
+--- a/worker/vmm/tests/ended.rs
++++ b/worker/vmm/tests/ended.rs
+@@ -123,5 +123,5 @@ async fn a_command_that_exits_3_is_told_and_its_machine_goes_off_once_the_end_is
+     .await
+     .expect("the vmm takes the machine");
+-    vmm.start(StartRequest { paused: None })
++    vmm.start(StartRequest::default())
+         .await
+         .expect("the machine starts");
+diff --git a/worker/vmm/tests/forwards.rs b/worker/vmm/tests/forwards.rs
+index 81c7c50..446a3e6 100644
+--- a/worker/vmm/tests/forwards.rs
++++ b/worker/vmm/tests/forwards.rs
+@@ -273,5 +273,5 @@ async fn machine() -> (Running, VmmClient<Channel>) {
+         .expect("the vmm takes the machine");
+     taking
+-        .start(StartRequest { paused: None })
++        .start(StartRequest::default())
+         .await
+         .expect("the machine starts");
+diff --git a/worker/vmm/tests/inside.rs b/worker/vmm/tests/inside.rs
+index 2a79083..16e48fe 100644
+--- a/worker/vmm/tests/inside.rs
++++ b/worker/vmm/tests/inside.rs
+@@ -317,5 +317,5 @@ async fn reaches_inside_a_machine_through_its_vmm() {
+     .await
+     .expect("the vmm takes the machine");
+-    vmm.start(StartRequest { paused: None })
++    vmm.start(StartRequest::default())
+         .await
+         .expect("the machine starts");
+diff --git a/worker/vmm/tests/throughput.rs b/worker/vmm/tests/throughput.rs
+index 99a5bf2..00aa63d 100644
+--- a/worker/vmm/tests/throughput.rs
++++ b/worker/vmm/tests/throughput.rs
+@@ -409,5 +409,5 @@ async fn moves_bytes_between_the_vmm_and_init() {
+     .await
+     .expect("the vmm takes the machine");
+-    vmm.start(StartRequest { paused: None })
++    vmm.start(StartRequest::default())
+         .await
+         .expect("the machine starts");

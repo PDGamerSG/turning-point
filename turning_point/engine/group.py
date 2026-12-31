@@ -158,9 +158,11 @@ class GroupEngine:
         disk = await self.one.image(image)
         return await self._new({name: (disk, None, self.shape(name)) for name in self.members})
 
-    async def open(self, moment: Moment, *, keep: Keep | Collection[str] = "whole") -> GroupRoom:
+    async def open(
+        self, moment: Moment, *, keep: Keep | Collection[str] = "whole", keep_clock: bool | None = None
+    ) -> GroupRoom:
         """A copy of all of them. `keep` can also name the machines that keep their memory: the others start
-        again from the disk of the same instant."""
+        again from the disk of the same instant. `keep_clock` is as in the engine for one."""
         kept = {"whole": set(self.members), "files": set()}[keep] if isinstance(keep, str) else set(keep)
         if unknown := kept - self.members.keys():
             raise EngineError(f"no machine of the group is called {', '.join(sorted(unknown))}")
@@ -169,9 +171,11 @@ class GroupEngine:
             point, shape = part.handle
             boot = next(one.disk for one in point.disks if one.name == "boot")
             plan[name] = (boot, point.id if name in kept else None, shape)
-        return await self._new(plan)
+        return await self._new(plan, keep_clock)
 
-    async def _new(self, plan: Mapping[str, tuple[str, str | None, Shape]]) -> GroupRoom:
+    async def _new(
+        self, plan: Mapping[str, tuple[str, str | None, Shape]], keep_clock: bool | None = None
+    ) -> GroupRoom:
         await self.places.acquire()
         rooms: dict[str, VirtaxRoom] = {}
         network = ""
@@ -181,7 +185,7 @@ class GroupEngine:
 
             async def one(name: str) -> None:
                 disk, point, shape = plan[name]
-                rooms[name] = await self.one.new(disk, point, shape, network=network)
+                rooms[name] = await self.one.new(disk, point, shape, network=network, keep_clock=keep_clock)
                 # It waits for the others. Alone, it would take them for dead.
                 await rooms[name].hold()
 

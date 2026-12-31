@@ -358,6 +358,11 @@ async def main() -> int:
     ask.add_argument("--memory", type=int, default=512, help="MiB, for a machine made from the file")
     ask.add_argument("--rooms", type=int, default=8, help="copies at the same time")
     ask.add_argument("--audits", type=int, default=6)
+    ask.add_argument(
+        "--keep-clock",
+        action="store_true",
+        help="copies keep the clock of their point; needs a Virtax with the patch in virtax-patch/",
+    )
     ask.add_argument("--strict", action="store_true", help="no answer (exit code 2) if anything stayed open")
     ask.add_argument("--max-positions", type=int, default=200)
     ask.add_argument("--table", type=Path, help="write the whole solved table here, for turning_point.play")
@@ -400,6 +405,7 @@ async def main() -> int:
             at_once=given.rooms,
             credentials=login,
             same_name=said.get("same_name", False),
+            keep_clock=given.keep_clock,
         )
         await engine.reach()
         if said.get("machines"):

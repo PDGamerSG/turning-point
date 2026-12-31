@@ -1,0 +1,8 @@
+age of the point | clock of the copy | jumped by | replication
+   0 s | as Virtax sets it |    1 s | goes on
+  13 s | of the point      |    0 s | goes on
+  90 s | as Virtax sets it |   90 s | ENDED
+ 103 s | of the point      |   -1 s | goes on
+ 180 s | as Virtax sets it |  181 s | ENDED
+ 192 s | of the point      |    0 s | goes on
+as expected
