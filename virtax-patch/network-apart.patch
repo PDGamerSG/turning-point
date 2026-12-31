@@ -1,4 +1,4 @@
-From 4a76edd12ae500ce5a9c724ed75fc7a8749efeb6 Mon Sep 17 00:00:00 2001
+From 79ad050d9abfe28adede5fce5921f8b30ca33429 Mon Sep 17 00:00:00 2001
 From: PDGamerSG <177869559+PDGamerSG@users.noreply.github.com>
 Date: Thu, 31 Dec 2026 20:40:53 +0530
 Subject: [PATCH] Networks apart: rules 16, the last numbers name no fabric's
@@ -16,24 +16,25 @@ waits while a connected network has such a number.
 The device for names has the gateway's address, and the name server is
 bound to it on every host, so that it can answer in several scopes.
 ---
- cluster/src/apply.rs                 |  41 ++++++--
+ cluster/src/apply.rs                 |  41 +++++--
  cluster/src/apply/fabric.rs          |  22 ++++
- cluster/src/apply/fabric_tests.rs    | 147 ++++++++++++++++++++++++++-
- cluster/src/apply/place.rs           |  52 +++++++---
+ cluster/src/apply/fabric_tests.rs    | 155 ++++++++++++++++++++++++++-
+ cluster/src/apply/place.rs           |  52 ++++++---
  cluster/src/lib.rs                   |   2 +-
- cluster/src/rules.rs                 |  28 ++++-
+ cluster/src/rules.rs                 |  38 ++++++-
  fabric/names/src/lib.rs              |  11 ++
  worker/bin/src/dns.rs                |  61 +++++++++--
  worker/bin/src/main.rs               |   4 +-
- worker/bin/src/net.rs                |  46 ++++++++-
- worker/bin/src/work.rs               |  20 +++-
+ worker/bin/src/net.rs                |  46 +++++++-
+ worker/bin/src/real.rs               |  19 +++-
+ worker/bin/src/work.rs               |  21 +++-
  worker/bin/src/work/tests.rs         |  11 +-
  worker/network/src/model.rs          |   3 +
  worker/network/src/naming.rs         |  18 +++-
  worker/network/src/network.rs        |   5 +-
  worker/network/src/tests.rs          |   1 +
  worker/network/src/tests/boundary.rs |   1 +
- 17 files changed, 426 insertions(+), 47 deletions(-)
+ 18 files changed, 460 insertions(+), 51 deletions(-)
 
 diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
 index 00374b6..5f2c9cf 100644
@@ -162,7 +163,7 @@ index 1a6365b..532f7e8 100644
  
  /// The routed network `network` is connected to, by its number; none for a
 diff --git a/cluster/src/apply/fabric_tests.rs b/cluster/src/apply/fabric_tests.rs
-index 5c92de1..e425b19 100644
+index 5c92de1..7b48d5e 100644
 --- a/cluster/src/apply/fabric_tests.rs
 +++ b/cluster/src/apply/fabric_tests.rs
 @@ -64,13 +64,18 @@ fn done<M: Message + Default>(outcome: &Outcome) -> M {
@@ -194,7 +195,7 @@ index 5c92de1..e425b19 100644
  }
  
  /// `name` says its build applies the fifth rules to `to`.
-@@ -1161,3 +1166,141 @@ fn a_hibernated_machine_of_a_connected_network_wakes_only_where_a_session_is_up(
+@@ -1161,3 +1166,149 @@ fn a_hibernated_machine_of_a_connected_network_wakes_only_where_a_session_is_up(
          "woken where a session is up and the build follows the seventh rules"
      );
  }
@@ -336,6 +337,14 @@ index 5c92de1..e425b19 100644
 +        assert_eq!(crate::rules_of(&state), if raises { 16 } else { 15 });
 +    }
 +}
++
++#[test]
++fn a_network_with_such_a_number_holds_back_the_sixteenth_rules_and_none_before_them() {
++    let mut state = at(14);
++    worker_to(&mut state, "w-1", 16);
++    done::<model::Network>(&connected(&mut state, "f", Some("172.16.4.0/24"), APART));
++    assert_eq!(crate::rules::raisable(&state, &[]), Some(15));
++}
 diff --git a/cluster/src/apply/place.rs b/cluster/src/apply/place.rs
 index db1b119..4a9c639 100644
 --- a/cluster/src/apply/place.rs
@@ -449,7 +458,7 @@ index ec74155..42f7b2f 100644
  /// The rules `state` names; a state from before there were numbered rules
  /// names none, and is at the first.
 diff --git a/cluster/src/rules.rs b/cluster/src/rules.rs
-index 53b1746..77f012e 100644
+index 53b1746..e987290 100644
 --- a/cluster/src/rules.rs
 +++ b/cluster/src/rules.rs
 @@ -267,6 +267,24 @@ pub fn fifteenth_number(rules: u32) -> bool {
@@ -477,17 +486,41 @@ index 53b1746..77f012e 100644
  /// Whether a node whose build said `applies` can apply `rules`: one that
  /// said nothing cannot.
  pub fn can(applies: Option<Applies>, rules: u32) -> bool {
-@@ -428,9 +446,13 @@ pub fn all_can(state: &State, rules: u32) -> bool {
+@@ -405,7 +423,8 @@ pub fn raisable(state: &State, controls: &[String]) -> Option<u32> {
+             .iter()
+             .map(|(_, applies)| applies.map(|applies| applies.to))
+             .min()??
+-            .min(crate::APPLIES.to);
++            .min(crate::APPLIES.to)
++            .min(held_at(state));
+         (newest > agreed
+             && nodes.iter().all(|(_, applies)| can(*applies, newest))
+             && all_can_raising(state, newest, counted))
+@@ -416,6 +435,16 @@ pub fn raisable(state: &State, controls: &[String]) -> Option<u32> {
+         .or_else(|| judged(None))
+ }
+ 
++/// The newest rules `state` can be raised to for what is in it: the
++/// fifteenth while a network of a fabric has a number that the sixteenth
++/// keep for networks apart.
++fn held_at(state: &State) -> u32 {
++    match !sixteenth(state) && crate::apply::fabric::one_is_numbered_apart(state) {
++        true => FIFTEENTH,
++        false => u32::MAX,
++    }
++}
++
+ /// Whether every node the state knows can apply `rules`, judged from the
+ /// state alone, as each node does when it applies a raise and as the leader
+ /// does before it proposes one.
+@@ -428,9 +457,10 @@ pub fn all_can(state: &State, rules: u32) -> bool {
  /// does not count a build that [`left_behind`] names.
  pub fn all_can_raising(state: &State, rules: u32, controls: Option<&[String]>) -> bool {
      let counted = controls.filter(|_| fifteenth_number(rules));
 -    said(state, counted)
 -        .iter()
 -        .all(|(_, applies)| can(*applies, rules))
-+    let cuts_off = sixteenth_number(rules)
-+        && !sixteenth(state)
-+        && crate::apply::fabric::one_is_numbered_apart(state);
-+    !cuts_off
++    rules <= held_at(state)
 +        && said(state, counted)
 +            .iter()
 +            .all(|(_, applies)| can(*applies, rules))
@@ -715,8 +748,65 @@ index 0368a28..b0a0534 100644
      #[test]
      fn a_net_of_a_connected_network_is_placed_on_no_worker_whose_build_cannot_apply_its_rules() {
          let own = |state: &virtax_cluster::state::State| {
+diff --git a/worker/bin/src/real.rs b/worker/bin/src/real.rs
+index ed74c6d..ae7b59d 100644
+--- a/worker/bin/src/real.rs
++++ b/worker/bin/src/real.rs
+@@ -3502,7 +3502,9 @@ fn facts_of(light: &Agreed, point: &PointId) -> Option<crate::cluster::PointFact
+     })
+ }
+ 
+-/// The first machine made, on `node`, with a net at `address`.
++/// The first machine made, on `node`, with a net of the cluster's own
++/// networks at `address`. A net of another scope may have the same address,
++/// and reaches none of the host's services, which ask this.
+ fn placed_at(state: &Agreed, node: &NodeName, address: &str) -> Option<cluster::Placed> {
+     let wanted: std::net::IpAddr = address.parse().ok()?;
+     state
+@@ -3516,7 +3518,8 @@ fn placed_at(state: &Agreed, node: &NodeName, address: &str) -> Option<cluster::
+                     .flat_map(|shape| &shape.devices)
+                     .any(|device| {
+                         matches!(&device.kind, Some(device::Kind::Net(net))
+-                        if net.address.as_deref().and_then(|at| at.parse().ok()) == Some(wanted))
++                        if net.scope.is_none()
++                            && net.address.as_deref().and_then(|at| at.parse().ok()) == Some(wanted))
+                     })
+         })
+         .cloned()
+@@ -5221,12 +5224,22 @@ mod tests {
+             }),
+             ..Default::default()
+         };
++        let mut copy = at("mch_0", "worker-0", "10.64.0.9");
++        if let Some(device::Kind::Net(net)) = copy
++            .shape
++            .as_mut()
++            .and_then(|shape| shape.devices.first_mut())
++            .and_then(|device| device.kind.as_mut())
++        {
++            net.scope = Some(0x00F0_0000);
++        }
+         let agreed = crate::machines_held::with(
+             cluster::State {
+                 rules: 5,
+                 ..Default::default()
+             },
+             vec![
++                copy,
+                 at("mch_x", "worker-1", "10.64.0.9"),
+                 at("mch_z", "worker-0", "10.64.0.9"),
+                 at("mch_a", "worker-0", "10.64.0.9"),
+@@ -5236,7 +5249,7 @@ mod tests {
+         assert_eq!(
+             super::placed_at(&agreed, &here, "10.64.0.9").map(|placed| placed.id),
+             Some(String::from("mch_a")),
+-            "on this worker, the first by key"
++            "on this worker, the first by key, and never a net of another scope"
+         );
+         assert_eq!(super::placed_at(&agreed, &here, "10.64.0.8"), None);
+     }
 diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
-index d06fdb8..bf61451 100644
+index d06fdb8..eea0f78 100644
 --- a/worker/bin/src/work.rs
 +++ b/worker/bin/src/work.rs
 @@ -1640,10 +1640,11 @@ struct GoneCopy {
@@ -766,6 +856,14 @@ index d06fdb8..bf61451 100644
              (false, Some(net)) => bail!(
                  "{id} has net {net} on a connected network, and this worker's host has no endpoint in a fabric: it runs no machine of a connected network"
              ),
+@@ -13208,6 +13220,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             .shape
+             .nets
+             .iter()
++            .filter(|net| crate::net::scope_of_net(net) == Some(virtax_network::Scope::Cluster))
+             .filter_map(|net| net.address.parse().ok())
+             .collect();
+         let mut all = virtax_network::Connections::default();
 diff --git a/worker/bin/src/work/tests.rs b/worker/bin/src/work/tests.rs
 index b08ae35..e5534f3 100644
 --- a/worker/bin/src/work/tests.rs
