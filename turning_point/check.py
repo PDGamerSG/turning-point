@@ -22,6 +22,10 @@ The file says what we cannot know:
 Waiting is a command too: with `wait_seconds = 60`, doing nothing for a minute is tried from every position,
 so an incident that heals by itself is not called lost.
 
+An incident can span several machines: `machines = { primary = { ROLE = "primary" }, app = { ROLE = "app" } }`
+starts one of each from the same image, with that environment. A command then names its machine, as in
+"primary: systemctl stop postgresql". Without a name it is run on all of them, and so is `state`.
+
 A long command can be given a name to be shown by: { say = "end the import", run = "psql -c ..." }.
 
 `state` decides which copies count as equal. Leave out clocks and process numbers. If it prints a key
@@ -56,6 +60,7 @@ OPTIONAL = {
     "command_seconds": (int, float),
     "wait_seconds": int,
     "same_name": bool,
+    "machines": dict,
 }
 
 
@@ -79,6 +84,9 @@ def read(text: str) -> dict[str, Any]:
     for name in ("moves", "arm"):
         if not all(isinstance(one, str) and one.strip() for one in given.get(name, [])):
             raise ValueError(f"{name} must be a list of commands")
+    machines = given.get("machines", {})
+    if not all(isinstance(one, dict) for one in machines.values()) or ("machines" in given and not machines):
+        raise ValueError("machines must give each machine its environment: { app = { ROLE = \"app\" }, ... }")
     if len(set(given["moves"])) < len(given["moves"]) or not given["moves"]:
         raise ValueError("moves must hold at least one command, and none twice")
     return given | {"names": names}
@@ -88,6 +96,7 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
     user = given.get("user", "root")
     patience, quiet = given.get("settle_seconds", 20), given.get("quiet_seconds", 0.5)
     limit, wait = given.get("command_seconds", 20), given.get("wait_seconds", 0)
+    machines = given.get("machines", {})
 
     async def must(room: Room, command: str) -> str:
         done = await room.run(command, user="root", timeout=limit)
@@ -96,7 +105,14 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         return done.output
 
     async def look(room: Room) -> State:
-        text = await must(room, given["state"])
+        if not machines:
+            return await part(room, given["state"])
+        # Every machine tells its own part.
+        told = await asyncio.gather(*(part(room, f"{name}: {given['state']}") for name in machines))
+        return dict(zip(machines, told, strict=True))
+
+    async def part(room: Room, command: str) -> State:
+        text = await must(room, command)
         try:
             state = json.loads(text)
         except ValueError as error:
@@ -136,7 +152,8 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
 
     def given_up(state: State) -> str | None:
         """`false`, `null` and an empty text all say that it is not beyond repair."""
-        why = state.get("beyond_repair")
+        parts = state.values() if machines else [state]
+        why = next((one["beyond_repair"] for one in parts if one.get("beyond_repair")), None)
         return "the state command says so" if why is True else str(why) if why else None
 
     async def passes(room: Room) -> bool:
@@ -329,6 +346,9 @@ async def main() -> int:
         print(f"{given.file}: {error}", file=sys.stderr)
         return 2
 
+    if said.get("machines") and (given.machine or given.docker):
+        print("a file with several machines works neither with --machine nor with --docker yet", file=sys.stderr)
+        return 2
     if given.docker:
         return await in_docker(said, given.memory)
     try:
@@ -353,6 +373,10 @@ async def main() -> int:
             same_name=said.get("same_name", False),
         )
         await engine.reach()
+        if said.get("machines"):
+            from .engine.group import GroupEngine
+
+            engine = GroupEngine(engine, said["machines"], at_once=given.rooms)
     except EngineError as error:
         print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
         return 2

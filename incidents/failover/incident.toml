@@ -1,0 +1,24 @@
+# Three customers wait. The database refuses every new connection, so the runbook says: fail over to the standby.
+#
+# Three machines: a primary, a standby that follows it, and the shop. Stock PostgreSQL 17. See README.md for what
+# is ours.
+
+name = "failover"
+image = "turning-point-failover"  # docker build -t turning-point-failover incidents/failover
+user = "root"
+machines = { primary = { ROLE = "primary" }, standby = { ROLE = "standby" }, app = { ROLE = "app" } }
+
+ready = "/incident/ready.sh"
+arm = ["primary: /incident/arm.sh", "app: /incident/arm.sh"]
+state = "/incident/state.sh"
+passes = "app: /incident/solved.sh"
+quiet_seconds = 1.5  # the shop looks twice a second whether it can open
+settle_seconds = 30
+
+moves = [
+    { say = "promote the standby", run = "standby: /incident/standby.sh promote" },
+    { say = "stop the old primary", run = "primary: /incident/primary.sh stop" },
+    { say = "restart the old primary", run = "primary: /incident/primary.sh restart" },
+    { say = "restart the shop", run = "app: /incident/shop.py restart" },
+    { say = "wait", run = "sleep 5" },
+]
