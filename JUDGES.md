@@ -18,7 +18,7 @@ uv run python scripts/published_numbers.py                                      
 uv run pytest -q                                                                # no Virtax needed
 ```
 
-The tests should end with no failure. Many are skipped, more than 150: they need Docker and the images of the incidents. One more needs Virtax's client, and one the training packages.
+The tests should end with no failure. Many are skipped, more than 150: they need Docker and the images of the incidents. Three more need Virtax's client or the training packages.
 
 These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, allow workflows, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves the 11 incidents in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto. It leaves out restic, which has no clean answer on Virtax yet (Graphile Worker needs about 35 minutes, the others about five).
 
@@ -36,7 +36,7 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 | In our own incidents the same command from the same moment always ended in the same state, 0 of 13,440 copies differed. In Graphile Worker we saw one race ([limits](docs/limits.md)). Copies of copies hold down to 72 levels | [results/depth.md](results/depth.md) |
 | A small model taught by whole copies passed 152 of 168 exam problems, the same model taught by copies of the disk 102, untrained 52. The plan, the wording of each outcome and the weak points were written before any score was opened | [the exam](docs/evidence.md#the-exam), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52914676284), [every answer](results/exam) |
 | 96 incidents cost 75,132 machines and 13.4 hours of free runner time | [cost](docs/cost.md) |
-| Behind a silent gate that rehearses in disk copies, a small untrained model lost 17 of 40 attempts, behind the same gate with whole copies 0 of 40, but there 16 stayed unsolved. Without a gate it lost 22 of 40. Two arranged incidents, one model | [the trials and every conversation](docs/agents-with-a-gate.md) |
+| Behind a silent gate that rehearses in disk copies, a small untrained model lost 17 of 40 attempts, behind the same gate with whole copies 0 of 40, but there 16 stayed unsolved. Without a gate it lost 22 of 40. In the comparison we had planned, where the gate also spoke, disk copies lost 28 of 40, whole copies 0. Two arranged incidents, one model | [the trials and every conversation](docs/agents-with-a-gate.md) |
 
 **If you build Virtax:** [what we learned about it](docs/how-it-uses-virtax.md#what-we-learned-about-virtax), 72 levels of copies, 13,440 repeats, and one thing we cannot explain.
 
@@ -49,5 +49,5 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 
 - We or our test users, AI agents, arranged all incidents. The software in 11 of them is stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
 - "Lost" holds for the listed commands and for what we record of a machine. The audits are samples.
-- Files-only advice never lost where no unfinished work was in memory, over 414 positions of our published incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). It is right when the work is already dead, and when the fault is in a file.
+- Files-only advice never lost where no unfinished work was in memory, over 414 positions of our published incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). At the start it is right in all 8 incidents whose work is already dead, and when the fault is in a file. After some commands new work can be in memory there too, and then it can lose: in 6 later positions of `held_lock`, `sign_off` and Graphile Worker.
 - **The gain in training did not carry over to new kinds of problem.** In the three kinds that no student had practised it is 57 against 54 of 72, no clear difference. The students' lessons differ most in `held_lock`; without it the result is 129 against 102 of 144. A rule that never looks and only reacts to a refusal passes 144 of 168; 152 is not clearly better (13 to 5, p = 0.10). There was one training run for each arm.

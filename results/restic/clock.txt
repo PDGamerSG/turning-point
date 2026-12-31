@@ -1,0 +1,850 @@
+===== the original, just before the point, 0 s after it was opened, outside 1798698628
+clock 1798698628 Thu Dec 31 06:30:28 UTC 2026
+uptime 24.03
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:25   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:24   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:24   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+
+
+
+===== at once, 0 s after it was opened, outside 1798698630
+clock 1798698629 Thu Dec 31 06:30:29 UTC 2026
+uptime 24.21
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:25   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:24   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:24   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+ 3176  0:01   timeout -k 1 20 sh -c hostname backup
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, clock forward, 0 s after it was opened, outside 1798698630
+clock 1798700129 Thu Dec 31 06:55:29 UTC 2026
+uptime 24.22
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:25   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:24   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:24   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+ 3176  0:01   timeout -k 1 20 sh -c hostname backup
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, 5 s after it was opened, outside 1798698635
+clock 1798698634 Thu Dec 31 06:30:34 UTC 2026
+uptime 29.20
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:30   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:29   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:29   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, clock forward, 5 s after it was opened, outside 1798698635
+clock 1798700133 Thu Dec 31 06:55:33 UTC 2026
+uptime 29.20
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:30   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+tcp        0      0 127.0.0.1:34248         127.0.0.1:8000          TIME_WAIT   
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, clock forward, 30 s after it was opened, outside 1798698660
+clock 1798700158 Thu Dec 31 06:55:58 UTC 2026
+uptime 54.20
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+tcp        0      0 127.0.0.1:34248         127.0.0.1:8000          TIME_WAIT   
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, 30 s after it was opened, outside 1798698660
+clock 1798698659 Thu Dec 31 06:30:59 UTC 2026
+uptime 54.20
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:54   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:54   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, clock forward, 90 s after it was opened, outside 1798698720
+clock 1798700219 Thu Dec 31 06:56:59 UTC 2026
+uptime 114.24
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  1:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, 90 s after it was opened, outside 1798698720
+clock 1798698719 Thu Dec 31 06:31:59 UTC 2026
+uptime 114.24
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  1:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  1:54   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  1:54   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+
+
+===== at once, 150 s after it was opened, outside 1798698780
+clock 1798698779 Thu Dec 31 06:32:59 UTC 2026
+uptime 174.25
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  2:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  2:54   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  2:54   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+
+
+===== at once, clock forward, 150 s after it was opened, outside 1798698780
+clock 1798700279 Thu Dec 31 06:57:59 UTC 2026
+uptime 174.25
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  2:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, clock forward, 210 s after it was opened, outside 1798698840
+clock 1798700339 Thu Dec 31 06:58:59 UTC 2026
+uptime 234.25
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  3:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== at once, 210 s after it was opened, outside 1798698840
+clock 1798698839 Thu Dec 31 06:33:59 UTC 2026
+uptime 234.25
+name backup
+locks 0
+snapshots 4
+folder of the day: 
+-- processes
+    3  3:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          TIME_WAIT   
+-- /srv/backup.log
+no parent snapshot found, will read all files
+
+Files:           2 new,     0 changed,     0 unmodified
+Dirs:            3 new,     0 changed,     0 unmodified
+Added to the repository: 43.205 MiB (43.208 MiB stored)
+
+processed 2 files, 43.201 MiB in 3:40
+snapshot 687711ad saved
+-- /run/rest-server.log
+
+
+===== at once, 270 s after it was opened, outside 1798698900
+clock 1798698899 Thu Dec 31 06:34:59 UTC 2026
+uptime 294.25
+name backup
+locks 0
+snapshots 4
+folder of the day: 
+-- processes
+    3  4:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+
+Files:           2 new,     0 changed,     0 unmodified
+Dirs:            3 new,     0 changed,     0 unmodified
+Added to the repository: 43.205 MiB (43.208 MiB stored)
+
+processed 2 files, 43.201 MiB in 3:40
+snapshot 687711ad saved
+-- /run/rest-server.log
+
+
+===== at once, clock forward, 270 s after it was opened, outside 1798698900
+clock 1798700399 Thu Dec 31 06:59:59 UTC 2026
+uptime 294.25
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  4:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+
+===== 15 minutes old, 0 s after it was opened, outside 1798699530
+clock 1798699529 Thu Dec 31 06:45:29 UTC 2026
+uptime 24.18
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:25   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:24   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:24   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+ 3176  0:01   timeout -k 1 20 sh -c hostname backup
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 15 minutes old, 5 s after it was opened, outside 1798699535
+clock 1798699534 Thu Dec 31 06:45:34 UTC 2026
+uptime 29.18
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:30   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:29   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:29   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 15 minutes old, 30 s after it was opened, outside 1798699560
+clock 1798699559 Thu Dec 31 06:45:59 UTC 2026
+uptime 54.19
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:54   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:54   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 15 minutes old, 90 s after it was opened, outside 1798699620
+clock 1798699619 Thu Dec 31 06:46:59 UTC 2026
+uptime 114.24
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  1:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  1:54   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  1:54   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+
+
+===== 15 minutes old, 150 s after it was opened, outside 1798699680
+clock 1798699679 Thu Dec 31 06:47:59 UTC 2026
+uptime 174.23
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  2:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  2:54   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  2:54   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+
+
+===== 15 minutes old, 210 s after it was opened, outside 1798699740
+clock 1798699739 Thu Dec 31 06:48:59 UTC 2026
+uptime 234.23
+name backup
+locks 0
+snapshots 4
+folder of the day: 
+-- processes
+    3  3:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          TIME_WAIT   
+-- /srv/backup.log
+no parent snapshot found, will read all files
+
+Files:           2 new,     0 changed,     0 unmodified
+Dirs:            3 new,     0 changed,     0 unmodified
+Added to the repository: 43.205 MiB (43.208 MiB stored)
+
+processed 2 files, 43.201 MiB in 3:40
+snapshot f0a89127 saved
+-- /run/rest-server.log
+
+
+===== 15 minutes old, 270 s after it was opened, outside 1798699800
+clock 1798699799 Thu Dec 31 06:49:59 UTC 2026
+uptime 294.23
+name backup
+locks 0
+snapshots 4
+folder of the day: 
+-- processes
+    3  4:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+
+Files:           2 new,     0 changed,     0 unmodified
+Dirs:            3 new,     0 changed,     0 unmodified
+Added to the repository: 43.205 MiB (43.208 MiB stored)
+
+processed 2 files, 43.201 MiB in 3:40
+snapshot f0a89127 saved
+-- /run/rest-server.log
+
+
+
+===== 20 minutes old, 0 s after it was opened, outside 1798699830
+clock 1798699829 Thu Dec 31 06:50:29 UTC 2026
+uptime 24.18
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:25   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:24   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:24   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+ 3176  0:01   timeout -k 1 20 sh -c hostname backup
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 20 minutes old, 5 s after it was opened, outside 1798699835
+clock 1798699834 Thu Dec 31 06:50:34 UTC 2026
+uptime 29.17
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:30   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:29   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:29   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 20 minutes old, 30 s after it was opened, outside 1798699860
+clock 1798699859 Thu Dec 31 06:50:59 UTC 2026
+uptime 54.19
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:54   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:54   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 20 minutes old, 90 s after it was opened, outside 1798699920
+clock 1798699919 Thu Dec 31 06:51:59 UTC 2026
+uptime 114.23
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  1:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  1:54   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  1:54   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+-- connections
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+
+
+===== 20 minutes old, 150 s after it was opened, outside 1798699980
+clock 1798699979 Thu Dec 31 06:52:59 UTC 2026
+uptime 174.23
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  2:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+tcp        0      0 127.0.0.1:34974         127.0.0.1:8000          TIME_WAIT   
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+
+
+===== 20 minutes old, 210 s after it was opened, outside 1798700040
+clock 1798700039 Thu Dec 31 06:53:59 UTC 2026
+uptime 234.21
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  3:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+
+
+
+===== 24 minutes old, 0 s after it was opened, outside 1798700069
+clock 1798700069 Thu Dec 31 06:54:29 UTC 2026
+uptime 24.18
+name backup
+locks 1
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:25   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+ 2017  0:24   {backup.sh} /bin/sh /incident/backup.sh
+ 2024  0:24   restic -r rest:http://127.0.0.1:8000/backup -p /srv/password -o rest.connections=1 --limit-upload 200 --pack-size 4 backup /srv/export/2023-08-17
+ 3176  0:01   timeout -k 1 20 sh -c hostname backup
+-- connections
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+tcp        0      0 127.0.0.1:35582         127.0.0.1:8000          ESTABLISHED 
+tcp        0      0 127.0.0.1:8000          127.0.0.1:35582         ESTABLISHED 
+-- /srv/backup.log
+no parent snapshot found, will read all files
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 24 minutes old, 5 s after it was opened, outside 1798700074
+clock 1798700074 Thu Dec 31 06:54:34 UTC 2026
+uptime 29.19
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:30   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+tcp        0      0 127.0.0.1:34248         127.0.0.1:8000          TIME_WAIT   
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 24 minutes old, 30 s after it was opened, outside 1798700099
+clock 1798700099 Thu Dec 31 06:54:59 UTC 2026
+uptime 54.19
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  0:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+tcp        0      0 127.0.0.1:34248         127.0.0.1:8000          TIME_WAIT   
+tcp        0      0 127.0.0.1:8000          127.0.0.1:57918         TIME_WAIT   
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 20 minutes old, 270 s after it was opened, outside 1798700100
+clock 1798700099 Thu Dec 31 06:54:59 UTC 2026
+uptime 294.17
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  4:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+
+
+===== 24 minutes old, 90 s after it was opened, outside 1798700160
+clock 1798700159 Thu Dec 31 06:55:59 UTC 2026
+uptime 114.21
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  1:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 24 minutes old, 150 s after it was opened, outside 1798700220
+clock 1798700219 Thu Dec 31 06:56:59 UTC 2026
+uptime 174.22
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  2:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 24 minutes old, 210 s after it was opened, outside 1798700280
+clock 1798700279 Thu Dec 31 06:57:59 UTC 2026
+uptime 234.23
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  3:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+
+===== 24 minutes old, 270 s after it was opened, outside 1798700340
+clock 1798700339 Thu Dec 31 06:58:59 UTC 2026
+uptime 294.20
+name backup
+locks 0
+snapshots 3
+folder of the day: 2023-08-17
+-- processes
+    3  4:55   rest-server --path /srv/repo --no-auth --listen 127.0.0.1:8000
+-- connections
+-- /srv/backup.log
+no parent snapshot found, will read all files
+Fatal: failed to refresh lock in time
+error: no result
+error: no result
+error: no result
+Fatal: unable to save snapshot: context canceled
+-- /run/rest-server.log
+Authentication disabled
+Private repositories disabled
+start server on 127.0.0.1:8000
+
+8Z ##[group]Run actions/upload-artifact@v4
+with:
+  name: restic-cause
+  path: runs/restic-cause
+  if-no-files-found: warn
+  compression-level: 6
+  overwrite: false
+  include-hidden-files: false
+env:
+  UV_CACHE_DIR: /home/runner/work/_temp/setup-uv-cache
+  ROOM_IMAGE: 10.1.0.42:5000/restic:4fc12d2
+  ROOM_USER: room
+  ROOM_TOKEN: ***
+  VIRTAX_API: 10.1.0.42
+  VIRTAX_API_KEY: ***
+(node:9066) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+With the provided path, there will be 1 file uploaded
+Artifact name is valid!
+Root directory input is valid!
+Beginning upload of artifact content to blob storage
+(node:9066) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+Uploaded bytes 2154
+Finished uploading artifact content to blob storage!
+SHA256 digest of uploaded artifact zip is 8eb64f964dd1a3d9c31caf29c93010f616f3f19f003d1d15f089739483f382a3
+Finalizing artifact upload
+Artifact restic-cause.zip successfully finalized. Artifact ID 18311397678
+Artifact restic-cause has been successfully uploaded! Final size is 2154 bytes. Artifact ID is 18311397678
+Artifact download URL: https://github.com/PDGamerSG/turning-point/actions/runs/52915952373/artifacts/18311397678
+(node:9078) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+Cache hit occurred on key setup-uv-1-x86_64-unknown-linux-gnu-3.14.4-pruned-af66c2d496ca55ac6497035c98bbc6c716133134e8e095671d95715cdf9dbf69, not saving cache.
+[command]/usr/bin/git version
+git version 2.56.1
+Adding repository directory to the temporary git global config as a safe directory
+http.https://github.com/.extraheader
+8Z Cleaning up orphan processes

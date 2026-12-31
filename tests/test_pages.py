@@ -48,8 +48,6 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
             if one == arm and "dead" not in incident
         )
 
-    unsolved = sum(count["not solved"] for (_, one), count in agents.items() if one == "whole-quiet")
-
     passes = {
         arm: sum(json.loads(line)["passed"] for line in (EXAM / f"{arm}.jsonl").read_text().splitlines())
         for arm in ("whole", "files")
@@ -71,7 +69,7 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         "machines": (r"\| Machines \| ([\d,]+)\.", (sum(table.machines for table in OURS),)),
         "merges": (r"(\d+) merged positions", (audit["merges_checked"],)),
         "moves": (r"([\d,]+) commands and (\d+) power cuts compared", (commands, audit["cuts_compared"])),
-        "moves, in short": (r"([\d,]+) moves compared, 0 different", (both,)),
+        "moves, in short": (r"it repeated ([\d,]+) of its steps", (both,)),
         "moves, hard questions": (r"0 of ([\d,]+) in the fourteen", (both,)),
         "lost positions tried": (
             r"([\d,]+) commands run from all (\d+) lost",
@@ -87,21 +85,17 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
             (passed["always-continue"], passed["always-redo"]),
         ),
         "exam": (
-            r"(\d+) against (\d+) of 168",
+            r"(\d+) against (\d+)(?:\*\* passed| of 168)",
             (passes["whole"], passes["files"]),
         ),
         "exam, live work done again": (
-            r"did live work again in (\d+) of 60 live problems, against (\d+)",
+            r"still running, in (\d+) of 60 such problems, against (\d+)",
             redid,
         ),
         "agents, silent gates": (
             r"(\d+) of 40 (?:attempts, behind the same gate with whole copies|lost behind the disk gate,)"
             r" (\d+) of 40",
             (lost_by("files-quiet"), lost_by("whole-quiet")),
-        ),
-        "agents, in short": (
-            r"lost (\d+) of 40 attempts, with disk copies (\d+), with whole copies (\d+), but (\d+)",
-            (*map(lost_by, ("none", "files-quiet", "whole-quiet")), unsolved),
         ),
         "agents, first test": (
             r"(\d+) of 40 lost with disk copies \(.*?\), (\d+) of 40 with whole",
