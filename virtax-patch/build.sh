@@ -50,7 +50,15 @@ if [[ ${1:-} == test ]]; then
     cargo fetch --locked
     # The compiler overflows its usual stack on some of the tests.
     export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
-    for package in "$@"; do cargo test --locked --package "$package" --lib --bins; done
+    for package in "$@"; do
+        cargo test --locked --package "$package"
+        # The tests that load packet programs, and others that need root, as in Virtax's own `check`.
+        case $package in virtax-network) which=() ;; virtax-worker) which=(as_root) ;; *) continue ;; esac
+        built=$(cargo test --locked --package "$package" --no-run --message-format=json)
+        for tests in $(sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' <<< "$built"); do
+            sudo -n "$tests" --ignored "${which[@]}"
+        done
+    done
     exit
 fi
 VIRTAX_RELEASE=0.1.28 VIRTAX_COMMIT="$commit" cargo build --release --locked \
