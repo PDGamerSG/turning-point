@@ -135,6 +135,8 @@ We wrote these problems, and chose five of the six kinds because memory matters 
 
 The first official run left merges through a power cut out of its audit. A reviewer noticed. With the audit repaired, six kinds were solved again, and every table came out the same.
 
+These audits compared where every command leads. They did not grade the copy that had come in the other way. So a repair that the state does not show could have passed unnoticed. Another reviewer showed that on 31 December. The audit now compares the state on arrival and the grade too, but these tables are from before, and we have not solved them again. What speaks for them is the check on paper in the last row: it agrees with every grade.
+
 What does the best command according to a copy of the disk alone do on the real machine? At the start of each incident:
 
 | Kind | Work still alive | Work already dead |

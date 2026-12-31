@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from test_solve import incident, never, nothing
+from test_solve import boot, incident, never, nothing, shell
 
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine, FakeRoom
@@ -66,3 +66,55 @@ async def test_a_machine_that_never_stops_changing_is_an_error_and_no_position()
     with pytest.raises(EngineError, match="kept changing"):
         await solver.solve()
     assert not solver.table.positions and not solver.engine.rooms
+
+
+def hidden(state, command, user):
+    """`repair` and `thorough` also do something that the state does not show."""
+    if command in ("fast", "thorough"):
+        state.memory["work"] = "moved"
+    if command in ("repair", "thorough"):
+        state.disk["well"] = True
+    if command == "well":
+        return Result(0 if state.disk.get("well") else 1, "")
+    return shell(state, command, user)
+
+
+async def well(room):
+    return (await room.run("well")).code == 0
+
+
+async def test_a_repair_that_the_state_does_not_show_is_noticed():
+    broken = incident(moves=["repair"], passes=well)
+    table = await Solver(FakeEngine(boot, hidden), broken).solve(audits=1)
+    assert table.positions[0].proven_lost
+    assert table.audit["different"] > 0
+
+
+@pytest.mark.parametrize("moves", [["fast", "thorough"], ["thorough", "fast"]])
+async def test_a_merge_of_two_machines_that_are_graded_differently_is_noticed(moves):
+    broken = incident(moves=moves, passes=well)
+    table = await Solver(FakeEngine(boot, hidden), broken).solve(audits=100)
+    assert table.audit["grades_compared"] == table.audit["merges_checked"] > 0
+    assert table.audit["different"] > 0
+
+
+async def test_a_way_in_that_leads_elsewhere_the_second_time_is_noticed():
+    """Every command afterwards ends as expected, so only the state on arrival shows it."""
+    ends = iter([])
+
+    def moody(state, command, user):
+        if command == "kick":
+            state.memory["work"] = next(ends, "none")
+        return shell(state, command, user)
+
+    solver = Solver(FakeEngine(boot, moody), incident(moves=["kick"], passes=never))
+    audit = solver._audit
+
+    async def by_command_only(*given):
+        nonlocal ends
+        solver.twins, ends = [one for one in solver.twins if one[2]][:1], iter(["moved"])
+        await audit(*given)
+
+    solver._audit = by_command_only
+    table = await solver.solve(audits=1)
+    assert table.audit["merges_checked"] == table.audit["different"] == 1

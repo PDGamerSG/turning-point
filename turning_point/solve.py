@@ -327,30 +327,35 @@ class Solver:
                 return state
         raise EngineError(f"the state kept changing while files were written out, {LOOKS} times in a row")
 
+    async def _grade(self, moment: Moment) -> bool:
+        """In a copy that is thrown away."""
+        room = await self.engine.open(moment)
+        self.table.machines += 1
+        try:
+            return await self.incident.passes(room)
+        finally:
+            await room.close()
+
     async def _judge(self, at: int) -> None:
         for left in reversed(range(self.tries)):
             try:
-                room = await self.engine.open(self.moments[at])
-                self.table.machines += 1
-                try:
-                    self.table.positions[at].passes = await self.incident.passes(room)
-                    return
-                finally:
-                    await room.close()
+                self.table.positions[at].passes = await self._grade(self.moments[at])
+                return
             except EngineError as error:
                 log.warning("%s: grading position %d: %s", self.incident.name, at, error)
                 if not left:
                     self.table.positions[at].open_because = f"grading: {error}"
 
     async def _audit(self, times: int, dice: random.Random) -> None:
-        """Were we right to merge? Enter a position the other way, make every move, and compare.
+        """Were we right to merge? Enter a position the other way, grade it, make every move, and compare.
 
         The state we compare is our own description. If it left out something that matters, two ways into one
-        position would sooner or later act differently here. The power cut is compared like any other move.
-        Half of the ways we enter by are power cuts, because what files-only copies advise rests on those.
+        position would sooner or later act differently here, or be graded differently at once. The power cut
+        is compared like any other move. Half of the ways we enter by are power cuts, because what files-only
+        copies advise rests on those.
 
         A command that seems to change nothing at the start is also given `REPEATS` times in one copy. It may
-        count its tries where our description does not look.
+        count its tries where our description does not look. It is graded after that, too.
         """
         followed = {one.id for one in self.table.positions if not (one.lost_because or one.open_because)}
         ways = [one for one in self.twins if one[1] in followed]
@@ -360,18 +365,21 @@ class Solver:
         dice.shuffle(cuts)
         cuts.sort(key=lambda one: one[0] != 0)  # what files-only copies say at the start is always checked
         chosen = cuts[:by_cut] + dice.sample(commands, min(times - by_cut, len(commands)))
-        names = ("merges_checked", "cut_merges_checked", "moves_compared", "cuts_compared", "repeats_checked")
+        names = ("merges_checked", "cut_merges_checked", "grades_compared")
+        names += ("moves_compared", "cuts_compared", "repeats_checked")
         report = dict.fromkeys((*names, "different", "failed"), 0)
         for at, to, move in chosen:
             try:
                 room = await self._open(self.moments[at], move)
                 try:
-                    await self._still(room, await self.incident.state(room))
+                    state = await self._still(room, await self.incident.state(room))
                     twin = await room.save(f"{self.incident.name}-twin")
                 finally:
                     await room.close()
                 try:
-                    seen = await asyncio.gather(*(self._peek(twin, one) for one in (*self.table.moves, None)))
+                    passes, *seen = await asyncio.gather(
+                        self._grade(twin), *(self._peek(twin, one) for one in (*self.table.moves, None))
+                    )
                 finally:
                     await self.engine.drop(twin)
             except EngineError as error:
@@ -382,6 +390,13 @@ class Solver:
             expected = [*(there.after.get(one) for one in self.table.moves), there.after_cut]
             report["merges_checked"] += 1
             report["cut_merges_checked"] += move is None
+            report["grades_compared"] += 1
+            if (arrived := self.known.get(fingerprint(state))) != to or passes != there.passes:
+                report["different"] += 1
+                found = f"position {arrived}, passes: {passes}, not {to}, passes: {there.passes}"
+                log.warning(
+                    "%s: audit: %s from %d: got %s", self.incident.name, move or "power cut", at, found
+                )
             report["cuts_compared"] += there.after_cut is not None
             for one, got, wanted in zip((*self.table.moves, None), seen, expected, strict=True):
                 if wanted is not None:
@@ -397,7 +412,7 @@ class Solver:
         self.table.audit = report
 
     async def _again(self, move: str) -> bool | None:
-        """Does a command that changed nothing still change nothing after `REPEATS` times?"""
+        """Does a command that changed nothing do nothing `REPEATS` times either, and is it graded alike?"""
         try:
             room = await self._open(self.moments[0], move)
             try:
@@ -406,6 +421,10 @@ class Solver:
                 state = await self.incident.state(room)
                 if self.known.get(fingerprint(state)) != 0:
                     log.warning("%s: audit: %s times %s: now %s", self.incident.name, REPEATS, move, state)
+                    return False
+                # Last, because grading may change the room.
+                if await self.incident.passes(room) != self.table.positions[0].passes:
+                    log.warning("%s: audit: %s times %s: graded anew", self.incident.name, REPEATS, move)
                     return False
                 return True
             finally:

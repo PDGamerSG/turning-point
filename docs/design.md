@@ -49,7 +49,7 @@ The reader waits until two reads in a row agree and no service is busy. A machin
 
 ### The audits
 
-If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, make every move there, the power cut included, and compare where each one leads.
+If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, and compare three things: the state on arrival, the grade, and where every move leads, the power cut included. A command that seems to do nothing at the start is given three times in one copy, and that copy is graded too. The published tables were audited before the grade was compared.
 
 The rules for "beyond repair" are ours too. So we also run every command from every such position, and grade the position itself. Each result must still be beyond repair by the same rule. This tests the rule one command deep, from every such position we found. That longer sequences cannot repair it either rests on the reason itself: the partner never gives back what it has received.
 
