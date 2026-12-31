@@ -49,12 +49,4 @@ export function startExam() {
       }),
     );
   }
-  const body = document.querySelector<HTMLElement>("#kinds tbody")!;
-  body.innerHTML = [...PRACTISED, ...NEW].map(
-    (kind) =>
-      `<tr><th scope="row"><code>${kind}</code></th>${ARMS.map(({ arm }) => {
-        const { passes, runs } = get(arm, kind);
-        return `<td>${passes} of ${runs}</td>`;
-      }).join("")}</tr>`,
-  ).join("");
 }
