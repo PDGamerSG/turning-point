@@ -1,5 +1,7 @@
 # For judges
 
+**Website:** [turning-point.pallabdas.me](https://turning-point.pallabdas.me) shows the idea in one minute.
+
 **In one sentence:** Turning Point maps a live incident in whole Virtax copies, every listed command from every state they lead to, and shows where a rehearsal without the memory recommends the command that loses. It never acts on the original machine.
 
 ## Two minutes, nothing to install

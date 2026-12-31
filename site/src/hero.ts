@@ -49,8 +49,8 @@ export function startHero(still: boolean) {
     verdict.textContent = !position
       ? "Not solved yet"
       : position.passes
-        ? `Solved. ${read(position, "paid")} orders paid, none lost.`
-        : "Lost. No command on the list brings them back.";
+        ? "Solved"
+        : "Every order lost";
   }
 
   function act(moves: number[]) {
@@ -78,8 +78,8 @@ export function startHero(still: boolean) {
     }
     line.call(() => {
       after.textContent = lead("whole", moves).passes
-        ? "The order of the commands decided it. The copy of the disk could not tell you: there was nothing in it to end."
-        : "The copy of the disk was solved, so it recommends exactly this command. On five machines that were never copied, it lost every order too.";
+        ? "Same commit, but the delete was gone. The copy of the disk could not warn you: it had nothing to end."
+        : "So a rehearsal on the disk copy recommends exactly the wrong command. Five machines that were never copied lost every order, too.";
       hero.classList.add("done");
       rewind.focus({ preventScroll: true });
     });
