@@ -1,5 +1,6 @@
 """Copies of a group that keep its addresses. The engine for one machine is replaced by a toy."""
 
+import asyncio
 import subprocess
 from types import SimpleNamespace as Some
 
@@ -22,7 +23,7 @@ class Client(One):
     def __init__(self):
         super().__init__()
         self.asked, self.devices, self.done, self.refuse = [], {}, [], None
-        self.phases = {}
+        self.phases, self.called_off, self.stuck = {}, None, 0
         self.client.machine = Some(get=self._machine, pause=self._pause, resume=self._resume)
 
     async def _network(self, labels, range=None, extern=None):
@@ -37,9 +38,17 @@ class Client(One):
 
     async def _pause(self, id, wait):
         self.done.append(f"pause {id}")
+        self.phases[id] = "running" if id == self.called_off else "paused"
+        return "called off" if id == self.called_off else virtax.Arrived(machine=Some(id=id))
 
     async def _resume(self, id, wait):
+        await asyncio.sleep(0)
+        if self.stuck > 0:
+            self.stuck -= 1
+            raise EngineError("the worker does not answer")
         self.done.append(f"resume {id}")
+        self.phases[id] = "running"
+        return virtax.Arrived(machine=Some(id=id))
 
     async def moment_of(self, id):
         self.done.append(f"capture {id}")
@@ -128,10 +137,53 @@ async def test_running_machines_stand_still_together_and_go_on_whatever_happens(
     with pytest.raises(EngineError):
         await engine.moment_of(yours)
     assert one.done[-2:] == ["resume m1", "resume m2"]
+    assert set(one.phases.values()) == {"running"}
     one.done, one.phases = [], {"m2": "paused"}
     with pytest.raises(EngineError, match="app is paused"):
         await engine.moment_of(yours)
     assert not one.done, "a machine that somebody holds is left as it is"
+
+
+YOURS = {"primary": "m1", "app": "m2"}
+
+
+@pytest.fixture
+def no_wait(monkeypatch):
+    slept = asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda seconds: slept(0))
+
+
+async def test_a_pause_that_was_called_off_gives_no_instant(no_wait):
+    one = Client()
+    one.called_off = "m2"
+    with pytest.raises(EngineError, match="called off"):
+        await ApartEngine(one, NAMES, at_once=2).moment_of(YOURS)
+    assert not any(step.startswith("capture") for step in one.done)
+    assert set(one.phases.values()) == {"running"}
+
+
+async def test_a_machine_is_asked_to_go_on_until_it_does_and_named_if_it_does_not(no_wait):
+    one = Client()
+    one.stuck = 5
+    await ApartEngine(one, NAMES, at_once=2).moment_of(YOURS)
+    assert set(one.phases.values()) == {"running"}
+    one.stuck = 1000
+    with pytest.raises(EngineError, match=r"STILL PAUSED.*m1, m2"):
+        await ApartEngine(one, NAMES, at_once=2).moment_of(YOURS)
+
+
+async def test_nobody_s_machines_stay_paused_however_often_we_are_cancelled(no_wait):
+    one = Client()
+    one.stuck = 4
+    work = asyncio.ensure_future(ApartEngine(one, NAMES, at_once=2).moment_of(YOURS))
+    while "capture m1" not in one.done:
+        await asyncio.sleep(0)
+    for _ in range(5):
+        work.cancel()
+        await asyncio.sleep(0)
+    with pytest.raises(asyncio.CancelledError):
+        await work
+    assert set(one.phases.values()) == {"running"}
 
 
 def test_the_wait_for_quiet_connections_runs_in_any_shell(tmp_path):
@@ -148,8 +200,8 @@ def test_the_wait_for_quiet_connections_runs_in_any_shell(tmp_path):
         ("0100007F", "00000003", False),
     ):
         table.write_text("sl local rem st\n" + line.format(there=there, again=again) + "\n")
-        done = subprocess.run(["sh", "-c", script + "; echo $n"], capture_output=True, text=True)
-        assert done.stdout.strip() == ("2" if waits else "0"), done
+        done = subprocess.run(["sh", "-c", f"({script}); echo $?"], capture_output=True, text=True)
+        assert done.stdout.strip() == ("1" if waits else "0"), done
 
 
 @pytest.mark.parametrize(
@@ -161,6 +213,8 @@ def test_the_wait_for_quiet_connections_runs_in_any_shell(tmp_path):
         (["m1", "m2"], None, "more than once"),
         (["app=m1"], {"app": {}, "db": {}}, "each of app, db"),
         (["m1", "db=m2"], {"app": {}, "db": {}}, "each of app, db"),
+        (["app=m1", "db=m1"], {"app": {}, "db": {}}, "no two the same"),
+        (["app=", "db=m1"], {"app": {}, "db": {}}, "no two the same"),
     ],
 )
 def test_running_machines_are_named_one_by_one(given, machines, found):

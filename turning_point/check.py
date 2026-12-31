@@ -41,6 +41,7 @@ import json
 import logging
 import os
 import re
+import signal
 import sys
 import time
 import tomllib
@@ -332,8 +333,9 @@ def _yours(given: Sequence[str], machines: Mapping[str, Any] | None) -> str | di
             raise ValueError("the file describes one machine, and --machine was given more than once")
         return given[0]
     named = dict(one.split("=", 1) for one in given if "=" in one)
-    if named.keys() != machines.keys() or len(named) < len(given):
-        raise ValueError(f"give --machine NAME=ID once for each of {', '.join(machines)}")
+    whole = named.keys() == machines.keys() and len(named) == len(given)
+    if not whole or len({id for id in named.values() if id}) < len(named):
+        raise ValueError(f"give --machine NAME=ID once for each of {', '.join(machines)}, no two the same")
     return named
 
 
@@ -452,6 +454,8 @@ async def main() -> int:
         print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
         return 2
     try:
+        # A polite end from outside must not leave somebody's machines standing still.
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, asyncio.current_task().cancel)
         moment = await engine.moment_of(yours) if yours else None
         if moment and given.compare:
             await same_state(engine, yours, moment, incident(said, moment))

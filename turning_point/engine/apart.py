@@ -13,14 +13,14 @@ import ipaddress
 import logging
 import random
 import shlex
-from collections.abc import Iterable, Mapping
+from collections.abc import Coroutine, Iterable, Mapping
 from typing import Any
 
 import virtax
 
 from .base import EngineError, Moment
 from .group import GroupEngine, GroupRoom, together
-from .virtax import Shape, VirtaxRoom, limited
+from .virtax import Shape, VirtaxRoom, arrived, limited
 
 log = logging.getLogger(__name__)
 
@@ -54,9 +54,27 @@ while [ $n -lt 100 ]; do
     done <<TCP
 $(cat /proc/net/tcp /proc/net/tcp6 2> /dev/null)
 TCP
-    [ -z "$busy" ] && break
+    [ -z "$busy" ] && exit 0
     n=$((n + 1)); sleep 0.1
-done"""
+done
+exit 1"""
+
+
+async def to_the_end[T](work: Coroutine[Any, Any, T]) -> T:
+    """Do this however often somebody cancels us meanwhile, and only then be cancelled."""
+    task, cancelled = asyncio.ensure_future(work), None
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError as error:
+            if task.cancelled():
+                raise
+            cancelled = error
+        except Exception:
+            break
+    if cancelled and not task.exception():
+        raise cancelled
+    return task.result()
 
 
 def nets(devices: Iterable[Any]) -> list[virtax.NetDevice]:
@@ -82,7 +100,9 @@ class ApartEngine(GroupEngine):
     async def moment_of(self, machines: Mapping[str, str]) -> Moment:
         """One instant of running machines that are not ours. Nothing is run in them.
 
-        They stand still together, for as long as it takes to capture them all: some tenths of a second.
+        They stand still together until all points are ready. Virtax does not say when a capture has gone
+        through, only when it is ready, and a machine that goes on too early would not be of the same instant.
+        For small machines that takes some tenths of a second, for big ones that write much it takes longer.
         """
         if machines.keys() != self.members.keys():
             raise EngineError(f"the group has {', '.join(self.members)}, and got {', '.join(machines)}")
@@ -92,25 +112,45 @@ class ApartEngine(GroupEngine):
             if phase != "running":
                 raise EngineError(f"{name} is {phase}, not running")
         try:
-            await together(
-                limited("pause", client.machine.pause(one, wait=True)) for one in machines.values()
-            )
+            await together(self._held(one) for one in machines.values())
             taken = await together(self.one.moment_of(one) for one in machines.values())
         finally:
             # Whatever happened to us, nobody's machine is left standing.
-            await asyncio.shield(self._on(machines.values()))
+            await to_the_end(self._all_on(machines))
         parts = dict(zip(machines, taken, strict=True))
         return Moment("+".join(one.id for one in taken), "yours", handle=parts)
+
+    async def _held(self, machine: str) -> None:
+        # Virtax may answer that the pause was called off. Then it runs on, and there is no one instant.
+        arrived("pause", await limited("pause", self.one.client.machine.pause(machine, wait=True)))
+
+    async def _all_on(self, machines: Mapping[str, str]) -> None:
+        still = [one for one in await asyncio.gather(*map(self._on, machines.values())) if one]
+        if still:
+            raise EngineError(
+                f"STILL PAUSED, resume by hand: {', '.join(still)} (vx machine resume ID)",
+            )
+
+    async def _on(self, machine: str) -> str | None:
+        """Answers the machine if it could not be made to go on."""
+        client = self.one.client
+        for attempt in range(6):
+            await asyncio.sleep(0.5 * attempt)
+            try:
+                arrived("resume", await limited("resume", client.machine.resume(machine, wait=True), 20))
+                return None
+            except EngineError as error:
+                log.warning("%s does not go on yet: %s", machine, error)
+            try:
+                if str((await limited("machine", client.machine.get(machine), 20)).phase) == "running":
+                    return None
+            except EngineError as error:
+                log.warning("%s: %s", machine, error)
+        return machine
 
     def visit(self, machines: Mapping[str, str]) -> GroupRoom:
         """The originals, to run a command in them. They must never be closed."""
         return GroupRoom(self, {name: self.one.visit(id) for name, id in machines.items()}, "")
-
-    async def _on(self, machines: Iterable[str]) -> None:
-        calls = [limited("resume", self.one.client.machine.resume(one, wait=True)) for one in machines]
-        for one in await asyncio.gather(*calls, return_exceptions=True):
-            if isinstance(one, BaseException):
-                log.error("a machine may still stand still: %s", one)
 
     async def _new(
         self, plan: Mapping[str, tuple[str, str | None, Shape]], keep_clock: bool | None = None
@@ -178,10 +218,16 @@ class ApartEngine(GroupEngine):
             room = ApartRoom(self, {name: rooms[name] for name in self.members}, list(made.values()))
             await room.go()
             every = {address for addresses in groups.values() for address in addresses}
-            await together(rooms[name].run(caught_up(every), user="root") for name in kept)
+            quiet = await together(rooms[name].run(caught_up(every), user="root") for name in sorted(kept))
+            for name, done in zip(sorted(kept), quiet, strict=True):
+                if done.code:
+                    # It can be so in the original too: somebody who sends and is not answered.
+                    log.warning("%s still sends something again after 10 s in a copy", name)
             for name in kept:
                 if own := self.one.names.get(points[name].id):
-                    await rooms[name].run(f"hostname {shlex.quote(own)}", user="root")
+                    done = await rooms[name].run(f"hostname {shlex.quote(own)}", user="root")
+                    if done.code:
+                        raise EngineError(f"the copy could not be called {own!r}: {done}")
             return room
         except BaseException:
             await self._undone(rooms, list(made.values()))
