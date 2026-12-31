@@ -6,8 +6,27 @@ in a copy of a 24 minute old point. The copy had skipped 24 minutes on the
 wall clock. Its uptime had barely changed.
 
 [This patch](keep-clock.patch) lets a whole copy start at the time of the
-point. It is off by default. **The proof on real Virtax has not run yet.**
-See the [predictions](PREDICTION.md).
+point. It is off by default. The [predictions](PREDICTION.md) came first.
+
+## Two PostgreSQL servers
+
+A primary and a standby that follows it, stock PostgreSQL 17 with its default
+limit: a replication connection that was silent for 60 seconds is ended. Both
+were captured at one instant. That instant was opened six times on a Virtax
+0.1.28 with this patch.
+
+| Age of the point | Clock of the copy | Clock jumped by | Replication |
+|---|---|---|---|
+| 0 s | as Virtax sets it | 1 s | goes on |
+| 13 s | of the point | 0 s | goes on |
+| 90 s | as Virtax sets it | 90 s | **ended** |
+| 103 s | of the point | -1 s | goes on |
+| 180 s | as Virtax sets it | 181 s | **ended** |
+| 192 s | of the point | 0 s | goes on |
+
+Nothing was silent in the original. So without the patch every copy older
+than a minute says something false about it. [Output](../results/clock/postgres.txt),
+from [`prove_clock_group.py`](../scripts/prove_clock_group.py).
 
 ```python
 ordinary = await engine.open(point)
