@@ -126,7 +126,7 @@ class VirtaxRoom:
         self.engine, self.id, self.shape, self.network = engine, machine, shape, network
         self.closed = False
         self.name = ""
-        """What the machine calls itself, if somebody has to know. `flush` asks: a held machine cannot answer."""
+        """What the machine calls itself, if asked for. `flush` asks: a held machine cannot answer."""
 
     async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result:
         # The limit is kept inside the machine, so a command that ran too long and a call that broke
