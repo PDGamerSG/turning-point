@@ -42,6 +42,7 @@ machines = { db = {}, desk = {} }
 ready = "test -e /srv/typed || psql -h 127.0.0.1 -U postgres -c 'select 1'"
 state = "sh /srv/state"
 passes = "db: sh /srv/solved"
+quiet_seconds = 2.5  # the desk looks once a second for what is typed
 moves = [
     { say = "end the session that is idle in a transaction", run = "db: psql -U postgres -c \\"select pg_terminate_backend(pid) from pg_stat_activity where state = 'idle in transaction'\\"" },
     { say = "close psql at the desk", run = "desk: pkill -x psql" },
