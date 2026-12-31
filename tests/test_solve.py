@@ -175,6 +175,30 @@ async def test_a_limit_makes_the_table_incomplete_and_says_so():
     table = await Solver(FakeEngine(boot, shell), incident(), max_positions=2).solve()
     assert len(table.positions) == 2
     assert table.positions[0].open_because == "the table is full" and not table.positions[1].proven_lost
+    assert not table.complete
+
+
+async def test_a_full_table_is_not_complete_even_if_all_it_holds_can_be_won():
+    table = await Solver(
+        FakeEngine(boot, shell), incident(moves=["resume", "resubmit"]), max_positions=3
+    ).solve()
+    assert table.positions[0].wins_in == 1 and table.positions[0].open_because == "the table is full"
+    assert not table.complete
+    assert not Table.from_dict(table.to_dict()).complete
+
+
+async def test_a_table_we_chose_to_stop_is_complete_and_one_that_a_machine_stopped_is_not():
+    stopped = incident(
+        beyond_repair=lambda state: None, too_far=lambda state: "far enough" if state["paid"] > 1 else None
+    )
+    table = await Solver(FakeEngine(boot, shell), stopped).solve()
+    assert table.complete and "far enough" in [one.open_because for one in table.positions]
+
+    async def fails(room):
+        raise EngineError("no answer")
+
+    table = await Solver(FakeEngine(boot, shell), incident(passes=fails)).solve()
+    assert table.positions[0].open_because.startswith("grading") and not table.complete
 
 
 async def test_the_audit_catches_a_state_that_leaves_something_out():

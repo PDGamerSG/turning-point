@@ -259,6 +259,18 @@ async def test_a_saved_table_is_read_without_virtax(tmp_path, monkeypatch, capsy
     assert "export_job-1: 4 positions" in capsys.readouterr().out
 
 
+async def test_a_table_whose_audit_found_a_difference_is_shown_but_ends_with_an_error(
+    tmp_path, monkeypatch, capsys
+):
+    table = small()
+    table.audit["different"] = 4
+    (tmp_path / "table.json").write_text(json.dumps(table.to_dict()))
+    monkeypatch.setattr(sys, "argv", ["play", "--table", str(tmp_path / "table.json")])
+    assert await play.main() == 1
+    said = capsys.readouterr().out
+    assert "4 positions" in said and "Do not trust this table" in said
+
+
 async def test_a_table_of_somebody_elses_incident_can_be_read_but_not_opened(tmp_path, monkeypatch, capsys):
     table = small()
     table.name = "stuck-queue"

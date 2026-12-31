@@ -35,7 +35,7 @@ What a position can be:
 |---|---|
 | won in N | N is the fewest commands of the list to a machine that passes |
 | proven lost | No sequence of the listed commands wins, and nothing on the way was left open |
-| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. A position that cannot be shown to win and can lead to an open one is open too |
+| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. In the last two cases the whole table counts as not complete. A position that cannot be shown to win and can lead to an open one is open too |
 
 Some positions are lost because of a fact that no command can undo, for example a partner who has received a file twice and never gives anything back. These facts are written down per family in `problems/state.py`. We do not expand such positions, and the reason is kept with them.
 
@@ -73,7 +73,7 @@ We count only positions that can be reached without a power cut and where a win 
 
 ## Reading and replaying a table
 
-`turning_point/play.py` prints a table as text and opens any position again. It does not trust the file: the verdicts are worked out again from the saved moves and grades. `--at N` arms a fresh machine and gives it the shortest known commands, with a power cut only for positions that need one. After every step the state's fingerprint must be the expected one. `--then` runs a command in a whole copy, looks its new state up in the table and grades that copy anew. A table made by `check.py` can be read, but not opened again.
+`turning_point/play.py` prints a table as text and opens any position again. It does not trust the file: the verdicts are worked out again from the saved moves and grades. It ends with exit code 1 if the table's audit had found a difference. `--at N` arms a fresh machine and gives it the shortest known commands, with a power cut only for positions that need one. After every step the state's fingerprint must be the expected one. `--then` runs a command in a whole copy, looks its new state up in the table and grades that copy anew. A table made by `check.py` can be read, but not opened again.
 
 So a table made from hundreds of short-lived copies can be checked on a machine that lived through the whole path.
 

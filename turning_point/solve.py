@@ -76,6 +76,8 @@ class Position:
     """Only reached through a power cut."""
     open_because: str | None = None
     """Not everything was tried from here."""
+    cut_short: bool = False
+    """Open although we did not choose it: the table was full, or a machine kept failing."""
     wins_in: int | None = None
     """Fewest commands to a position that passes."""
     proven_lost: bool = False
@@ -93,8 +95,12 @@ class Table:
 
     @property
     def complete(self) -> bool:
-        """Every position is proven won or lost, apart from those we chose not to follow further."""
-        return all(one.wins_in is not None or one.proven_lost or one.open_because for one in self.positions)
+        """Every position is proven won or lost, apart from those we chose not to follow further. Nothing was
+        cut short by a full table or a failing machine."""
+        return all(
+            not one.cut_short and (one.wins_in is not None or one.proven_lost or one.open_because)
+            for one in self.positions
+        )
 
     def good(self, at: int) -> dict[str, int]:
         """Commands that keep a win possible, with the number of commands then still needed."""
@@ -276,10 +282,10 @@ class Solver:
             except EngineError as error:
                 log.warning("%s: position %d, %s: %s", self.incident.name, at, move or "power cut", error)
                 if not left:
-                    here.open_because = f"{move or 'power cut'}: {error}"
+                    here.open_because, here.cut_short = f"{move or 'power cut'}: {error}", True
                 continue
             if to is None:
-                here.open_because = "the table is full"
+                here.open_because, here.cut_short = "the table is full", True
                 return None
             if move is None:
                 here.after_cut = to
@@ -358,7 +364,8 @@ class Solver:
             except EngineError as error:
                 log.warning("%s: grading position %d: %s", self.incident.name, at, error)
                 if not left:
-                    self.table.positions[at].open_because = f"grading: {error}"
+                    here = self.table.positions[at]
+                    here.open_because, here.cut_short = f"grading: {error}", True
 
     async def _audit(self, times: int, dice: random.Random) -> None:
         """Were we right to merge? Enter a position the other way, grade it, make every move, and compare.

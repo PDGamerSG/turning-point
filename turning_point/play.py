@@ -540,8 +540,8 @@ def engine_for(given: argparse.Namespace) -> Engine:
 async def play(
     given: argparse.Namespace, engine: Engine | None, broken: Incident | None, table: Table | None
 ) -> int:
-    """0: the table is complete and every machine did what it says."""
-    pages, good = [], True
+    """0: a newly solved table is complete, its audit found nothing, and every machine did what it says."""
+    pages, good = [], table is None or trusted(table)
     if table is None:
         began = time.monotonic()
         table = await Solver(engine, broken, max_positions=given.max_positions).solve(audits=given.audits)
@@ -555,6 +555,10 @@ async def play(
     elif given.at is None:
         pages.append(solved_page(table))
         print(chart(table))
+    if not trusted(table):
+        print(
+            f"\nDo not trust this table: its audit found machines that did not act as it says. {table.audit}"
+        )
     if given.at is not None:
         if not 0 <= given.at < len(table.positions):
             raise ValueError(f"{table.name} has positions 0 to {len(table.positions) - 1}")
