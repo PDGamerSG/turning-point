@@ -32,8 +32,8 @@ This one happened to somebody. restic 0.15.2 and rest-server 0.12.0, unchanged. 
 | What is kept | the last 20 | the last 2, over all folders together (`--group-by ''`) |
 | What `prune` says afterwards | "id ... not found in repository": a list of files (a tree) was missing | "packs from index missing in repo", and after `rebuild-index` "Data seems to be missing". The contents of files are missing, their lists are not |
 | What `check` says afterwards | errors for trees, with files "not found in index" | the same, after `rebuild-index` |
-| What did not help | `rebuild-index`, `backup --force`, `prune` | `rebuild-index`, the backup job again |
-| Why a new backup did not help | not told | **our rule:** the job deletes the folder of the day once restic has reported success |
+| What did not help | `rebuild-index`, `backup --force`, `prune` | the same three, but see the limits |
+| The source of the backup | a new folder every day. Whether old ones are deleted is not told | **our rule:** the job deletes the folder of the day once restic has reported success |
 | How often | every day for months | once |
 
 That the lock removal was the cause is the user's own conclusion, and a developer of restic had named it as likely. Nobody could prove it afterwards. The rebuild shows that these versions do break in this way.
@@ -53,7 +53,17 @@ That the lock removal was the cause is the user's own conclusion, and a develope
 
 All twelve came out as predicted. A power cut turns the live machine into the dead one, and changes nothing on the dead one.
 
-The sequences of the prediction are being tried one by one.
+All ten sequences that the prediction lists ended as it says, each tried once on a fresh machine (`pytest -m docker -k restic`, 43 minutes):
+
+| Machine | Commands | Solved? |
+|---|---|---|
+| live | job, then forget and prune, or then remove all locks and clean up | yes |
+| live | `unlock` and clean up, job, forget and prune | yes |
+| live | remove all locks and clean up, job | **no, the fourth day is lost** |
+| live | the same, and rebuild the index before or after the job | **no** |
+| live | power cut, remove all locks and clean up | yes |
+| dead | remove all locks and clean up | yes |
+| dead | `unlock` and clean up, then the job, or the other way round | yes |
 
 Two things differ from the prediction. A backup takes almost four minutes, not two and a half. And what restic says afterwards is only partly what the user saw, see the table above.
 
@@ -65,8 +75,8 @@ Two things differ from the prediction. A backup takes almost four minutes, not t
 
 ## Honest limits
 
-- **The loss needs our rule.** While the folder of the day still exists, `rebuild-index` and a new backup should repair the damage. We have not tried that. In the report a new backup did not help, but the user did not say why.
-- **The live machine is not at rest.** The backup ends by itself. After the clean-up by force there are up to three minutes in which killing the backup would save the day, because the job then keeps the folder. That command is not on the list, and the prediction says so. "Lost" holds for the six commands.
+- **That the loss is final needs our rule.** We kept a copy of the folder once and put it back by hand. `backup --force` then reported success and repaired nothing, as in the report: restic still believed that it had the data. `rebuild-index` and after it another backup did repair everything. So without our rule the day can be saved, by whoever notices and gives these two in this order. The user of the report gave both, and his repository stayed broken. By then his folders may have changed, but he does not say.
+- **The live machine is not at rest.** The backup ends by itself. After the clean-up by force there are up to three minutes in which killing the backup saves the day, because the job then keeps the folder. We tried it once by hand, and it works. That command is not on the list, and the prediction says so. "Lost" holds for the six commands.
 - **Looking helps.** `ps` shows the running backup to everybody who looks at the live machine. In the report nobody read what restic printed, and the backup ran in a container.
 - **The documentation is right.** Plain `unlock` never does harm here: it leaves a living lock alone. The restic developers warn against `--remove-all` while anything runs.
 - **A backup of a backup.** What is lost is one day of backups. The older days stay good.
