@@ -61,7 +61,7 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 
 - We or our test users, AI agents, arranged every incident, and chose the one that follows a real report. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves out something that matters, a verdict can be wrong.
-- These are mistakes of an operator, not faults of the software. In the example, prepared transactions are switched on (off by default), and a backup would restore the orders.
+- These are operators' mistakes, not faults of the software. In the example, prepared transactions are switched on (off by default), and a backup would restore the orders.
 - The audits are samples. They can find a mistake, not rule one out.
 - One machine at a time.
 
