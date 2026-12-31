@@ -46,12 +46,21 @@ class Gate:
         self.known: dict[str, Position] = {}
         self.solving = asyncio.Lock()
 
-    async def ask(self, room: Room, command: str) -> Answer:
-        """`room` is only captured. Raises EngineError if the copies do not work."""
+    async def ask(self, room: Room, command: str, *, still: bool = False) -> Answer:
+        """`room` is only captured. Raises EngineError if the copies do not work.
+
+        With `still` it stands still until the answer is there. Otherwise its own work goes on meanwhile.
+        """
         await room.flush()
         moment = await room.save(f"{self.broken.name}-asked")
         try:
-            return await self.about(moment, command)
+            if still:
+                await room.hold()
+            try:
+                return await self.about(moment, command)
+            finally:
+                if still:
+                    await room.go()
         finally:
             await self.engine.drop(moment)
 
@@ -160,7 +169,7 @@ class GatedRoom:
         self.asked: list[tuple[str, Answer | None]] = []
 
     async def run(self, command: str, *, user: str = "", timeout: float = 0) -> Result:
-        answer = await self.gate.ask(self.room, command) if self.gate else None
+        answer = await self.gate.ask(self.room, command, still=True) if self.gate else None
         self.asked.append((command, answer))
         if answer and answer.verdict == "DANGER":
             why = f"NOT CARRIED OUT. It was rehearsed on a copy of this machine first: {answer.why}."
