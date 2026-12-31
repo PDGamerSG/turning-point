@@ -124,6 +124,34 @@ RULE = """
 a second time. If it is gone, start it again."""
 """The whole lesson, in words. For the follow-up question whether telling is as good as teaching."""
 
+RULES = {
+    "": RULE,
+    "steps": """
+- First run the status command of the tool for this work, once. Read whether a run is alive, or whether \
+something is held in memory.
+- If it is alive or held: give the command that lets it go on (resume, flush, end what blocks it, give \
+what it waits for). Do not give a command that makes a new run or sends again.
+- If nothing is alive or held: give the command that makes a new run or sends again.
+- After the look you must act. Looking again solves nothing.""",
+    "twice": """
+- Doing work a second time is the worst mistake here: it is paid, sent or booked twice, and nothing \
+takes it back.
+- Work that is not finished may still be alive in the memory of a service. A status command shows it. \
+Alive work needs a push, not a new start. Only work that is gone needs a new start.
+- You must act: a problem that is only looked at stays unsolved.""",
+    "example": """
+- Work in progress lives in the memory of a service. If it is still alive, let it continue. If it is \
+gone, start it again. Two examples of another machine:
+
+Request 77 should have arrived. `batches list` says: 77 running, alive, paused at row 20 of 90.
+The run is alive, so it must go on: `batches resume 77`. A new run would send the file twice.
+
+Request 78 should have arrived. `batches list` says: 78 running, none is alive.
+The run is gone, so it must start again: `batches resubmit 78`. To resume is refused, there is nothing \
+left.""",
+}
+"""More wordings of the same lesson, added after the exam had its result: docs/tell-more.md."""
+
 
 def begin(problem_prompt: str, *, rule: str = "") -> Attempt:
     system = SYSTEM + rule
