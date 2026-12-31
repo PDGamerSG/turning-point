@@ -488,7 +488,13 @@ class Solver:
     async def _peek(self, moment: Moment, move: str | None) -> int | None:
         room = await self._open(moment, move)
         try:
-            return self.known.get(fingerprint(await self.incident.state(room)))
+            state = await self.incident.state(room)
+            if fingerprint(state) not in self.known:
+                # Look as the solver looked: nothing is new until it stands still.
+                state = await self._still(room, state)
+            if (at := self.known.get(fingerprint(state))) is None:
+                log.warning("%s: audit: a state never seen before: %s", self.incident.name, state)
+            return at
         finally:
             await room.close()
 
