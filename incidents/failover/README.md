@@ -50,12 +50,12 @@ Nothing had been silent. [restic](../restic/README.md) was misled by the same ju
 
 1. **One instant.** All machines are paused, and only then is any of them captured. So whatever one has received, the other has sent. We tested it with three machines that send each other hundreds of numbered messages a second, each with a random token ([`prove_group.py`](../../scripts/prove_group.py)):
 
-    | [On a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52970442484) | Copies | Connections | Messages compared | Faults |
+    | [On a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52973837348) | Copies | Connections | Messages compared | Faults |
     |---|---|---|---|---|
-    | paused first | 40 | 120 | 4,062,826 | **0** |
-    | control: captured one by one while they run | 40 | 120 | 3,602,739 | 130 |
+    | paused first | 40 | 120 | 4,048,859 | **0** |
+    | control: captured one by one while they run | 40 | 120 | 5,618,925 | 147 |
 
-    In the control, 80 times a receiver held messages that its sender, in the same copy, had never sent, and 50 times a connection stood still. The originals stood still for 0.16 seconds (median, at most 0.96), and a copy of the group was ready after 1.3 seconds. No copy reached the outside, or the machines it was copied from, while those reached each other. The control is from [an earlier run](https://github.com/PDGamerSG/turning-point/actions/runs/52967643335).
+    In the control, 80 times a receiver held messages that its sender, in the same copy, had never sent, and 67 times a connection stood still. The originals stood still for 0.13 seconds (median, at most 0.93), and a copy of the group was ready after 0.7 seconds. No copy reached the outside, or the machines it was copied from, while those reached each other.
 2. **Open connections survive the copy.** Virtax gives a copy a new address, and a TCP connection dies with its address. So the machines talk over a VXLAN network inside the guests, whose addresses never change. The device and its connections are part of the memory. In a copy only the way to the others is set anew.
 3. **Every copy of the group is alone.** It gets a Virtax network of its own with no way out. No copy can reach the original or another copy.
 4. **Each machine can keep or lose its memory.** One instant can be opened with any mixture.

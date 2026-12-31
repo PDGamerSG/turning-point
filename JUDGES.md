@@ -12,7 +12,7 @@
 
 ## If you build Virtax, read these first
 
-1. **Three machines captured at one instant**, with the TCP connections between them open in every copy: [`group.py`](turning_point/engine/group.py). [The proof](scripts/prove_group.py) gives every message a random token, because TCP would hide a wrong capture. 0 faults in 120 busy connections; [the control](results/failover/careless.txt), captured without the pause, has 130.
+1. **Three machines captured at one instant**, with the TCP connections between them open in every copy: [`group.py`](turning_point/engine/group.py). [The proof](scripts/prove_group.py) gives every message a random token, because TCP would hide a wrong capture. 0 faults in 120 busy connections; [the control](results/failover/careless.txt), captured without the pause, has 147.
 2. **Whose memory decides.** One instant of a PostgreSQL failover, opened with every mixture of memory and disk. Orders are lost only if two of the three machines keep their memory, because the danger is the connection between them. [All eight were predicted](incidents/failover/README.md).
 3. **A patch to Virtax 0.1.28**, off by default: [a copy keeps the clock of its point](virtax-patch/README.md). Our own audit refused a result, and the reason was the clock: it jumps by the age of the point, and PostgreSQL then ends a replication connection that was never silent. With the patch, copies of a 90 and a 180 second old point keep it.
 
