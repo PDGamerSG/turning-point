@@ -29,7 +29,7 @@ A connection has two ends. We opened the same instant eight times. Each time ano
 | only the standby | solves it |
 | none | solves it |
 
-**A whole copy of any single machine would have hidden it.** [`PREDICTION.md`](PREDICTION.md) said so for all eight. Every state before and after: [results/failover/whose-memory.json](../../results/failover/whose-memory.json).
+**A whole copy of any single machine would have hidden it.** [`PREDICTION.md`](PREDICTION.md) said so for all eight. A [free GitHub runner](https://github.com/PDGamerSG/turning-point/actions/runs/52966487723) gave the same eight answers in 48 seconds. Every state before and after: [results/failover/whose-memory.json](../../results/failover/whose-memory.json).
 
 ## How three machines become one room
 
