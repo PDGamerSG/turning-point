@@ -1,0 +1,39 @@
+# An agent in front of a broken machine: without a gate, with one that rehearses in disk copies, and with one in whole copies.
+name: gate
+on:
+  workflow_dispatch:
+    inputs:
+      attempts: { description: for each incident and arm, default: "20" }
+      first: { description: "number of the first attempt; trials start at 1000", default: "0" }
+permissions:
+  contents: read
+jobs:
+  agent:
+    name: ${{ matrix.incident }}, ${{ matrix.arm }}
+    strategy:
+      fail-fast: false
+      matrix:
+        incident: [postgres-queue/live, postgres-queue/dead, mosquitto/incident]
+        arm: [none, files, whole]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    env:
+      INCIDENT: ${{ matrix.incident }}
+      ARM: ${{ matrix.arm }}
+      ATTEMPTS: ${{ inputs.attempts }}
+      FIRST: ${{ inputs.first }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh "incidents/$(dirname "$INCIDENT")"
+      - run: ./scripts/install-virtax.sh
+      - run: ./scripts/get-llama.sh "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/bc640142c66e1fdd12af0bd68f40445458f3869b/Qwen3-4B-Q4_K_M.gguf" models/student.gguf
+      - run: >
+          uv run python scripts/agents_with_gate.py "incidents/$INCIDENT.toml" --arm "$ARM"
+          --model models/student.gguf --attempts "$ATTEMPTS" --first "$FIRST" --out runs/gate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gate-${{ strategy.job-index }}
+          path: runs/gate
