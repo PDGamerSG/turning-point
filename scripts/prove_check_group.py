@@ -7,6 +7,7 @@ connection between them know about it. Then we check the running machines, each 
   1. the verdicts: ending the session is safe, committing it is danger;
   2. the machines: the same processes, the same open transaction, still running;
   3. nothing of ours is left in the cluster, and nothing of the owner's is gone.
+And if somebody ends the check with SIGTERM while both machines are paused, they still go on.
 
 Needs a Virtax with the patches in virtax-patch/.
 """
@@ -14,6 +15,7 @@ Needs a Virtax with the patches in virtax-patch/.
 from __future__ import annotations
 
 import asyncio
+import signal
 import subprocess
 import sys
 import tempfile
@@ -112,6 +114,19 @@ async def main() -> int:
             file.write_text(FILE)
             words = [sys.executable, "-m", "turning_point.check", str(file), "--own-network", "--compare"]
             words += [word for name, id in mine.items() for word in ("--machine", f"{name}={id}")]
+
+            async def phases() -> set[str]:
+                return {str((await client.machine.get(one)).phase) for one in mine.values()}
+
+            ended = subprocess.Popen(words, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            while ended.poll() is None and await phases() != {"paused"}:
+                await asyncio.sleep(0.01)
+            check("both machines are paused together", ended.poll() is None)
+            ended.terminate()
+            said_last = ended.communicate(timeout=120)[0]
+            now = await phases()
+            check("they go on when the check is ended then", now == {"running"}, (now, said_last[-600:]))
+            check("ended is not an answer", ended.returncode == 128 + signal.SIGTERM, ended.returncode)
             done = subprocess.run(words, capture_output=True, text=True, timeout=900, check=False)
         print(done.stdout, done.stderr, sep="\n")
 

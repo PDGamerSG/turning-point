@@ -491,4 +491,8 @@ async def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(main()))
+    try:
+        raise SystemExit(asyncio.run(main()))
+    except asyncio.CancelledError:
+        # Not 1: that would mean that a command is dangerous.
+        raise SystemExit(128 + signal.SIGTERM) from None
