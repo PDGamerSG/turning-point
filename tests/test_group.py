@@ -67,12 +67,12 @@ class One:
     async def image(self, image):
         return "disk"
 
-    async def new(self, disk, point, shape, *, network, keep_clock=None):
+    async def new(self, disk, point, shape, *, devices, keep_clock=None):
         self.clocks.append(keep_clock)
         name = shape.env["ROLE"]
         if name == self.broken_start:
             raise EngineError("no room")
-        assert network == self.networks[-1]
+        assert [net.network for net in devices] == self.networks[-1:] and not devices[0].egress
         self.shapes[name] = shape
         self.rooms.append(Toy(self, name, point is not None))
         return self.rooms[-1]

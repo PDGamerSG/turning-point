@@ -9,7 +9,10 @@ captured in the middle of that, and each capture is opened twice. Checked in eve
                 and TCP throws them away as old, without a word. But the tokens are new, so for these numbers
                 the two ends remember different ones.
   goes on       every connection stays open, and its numbers go on without a gap
-  alone         a copy reaches neither the outside nor the machines it was copied from
+  alone         a copy reaches neither the outside nor the machines it was copied from. With --own-network
+                they all have the same addresses at the same time, so a message that went astray would show
+                as a gap or as another token. There it must also not reach a door that this script opens on
+                the host, and get no answer for a name of the internet
 
 `--careless` captures the machines one after another while they run. It must find
 messages that were never sent, or the check is blind.
@@ -28,6 +31,7 @@ import statistics
 import time
 
 from turning_point.engine import EngineError, Moment
+from turning_point.engine.apart import ApartEngine
 from turning_point.engine.group import GroupEngine, GroupRoom, address_of
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
@@ -98,6 +102,8 @@ print(json.dumps(kept | {"compared": len(both), "other_token": other}))
 """
 
 REACH = "python3 -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 2)'"
+GATEWAY = """python3 -c 'print(next(l.split()[1] for l in open("/etc/resolv.conf") if l[:4] == "name"))'"""
+DOOR = 7002
 NEXT = dict(zip(NAMES, (*NAMES[1:], NAMES[0]), strict=True))
 BEFORE = {there: here for here, there in NEXT.items()}
 
@@ -126,11 +132,17 @@ async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("--captures", type=int, default=10)
     ask.add_argument("--careless", action="store_true", help="do not hold the machines: faults are expected")
+    ask.add_argument(
+        "--own-network",
+        action="store_true",
+        help="copy the network too, with its addresses; needs the patches in virtax-patch/",
+    )
     given = ask.parse_args()
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"])
     shape = Shape(memory=256 << 20, command=["sleep"], args=["infinity"])
     one = VirtaxEngine(shape, credentials=login, at_once=9)
-    engine = GroupEngine(one, {name: {} for name in NAMES}, at_once=9)
+    make = ApartEngine if given.own_network else GroupEngine
+    engine = make(one, {name: {} for name in NAMES}, at_once=9)
     faults: list[str] = []
     still, opened, compared, never_sent = [], [], 0, 0
 
@@ -160,13 +172,29 @@ async def main() -> int:
                     faults.append(f"{link}: {seen['gaps']} gaps, {seen['broken'] or 'still open'}")
                 if seen["received"] <= first[name]["received"]:
                     faults.append(f"{link}: it does not go on")
-            for where, address, port in (("the outside", "1.1.1.1", 53), ("the original", outer, 7001)):
+            elsewhere = [("the outside", "1.1.1.1", 53)]
+            if given.own_network:
+                gateway = (await copy.run(f"a: {GATEWAY}", user="root")).output.strip()
+                elsewhere += [("the host", address, DOOR) for address in {gateway, host} if address]
+                if not (await copy.run("a: timeout 8 getent hosts example.com", user="root")).code:
+                    faults.append(f"{at}: a name of the internet is answered")
+            else:
+                elsewhere.append(("the original", outer, 7001))
+            for where, address, port in elsewhere:
                 if names := await reached(copy, address, port):
                     faults.append(f"{at}: {where} answers {', '.join(names)}")
         finally:
             await copy.close()
 
+    async def hang_up(_, writer: asyncio.StreamWriter) -> None:
+        writer.close()
+
+    host = os.environ.get("VIRTAX_API", "").removeprefix("https://").split(":")[0]
+    door = await asyncio.start_server(hang_up, "0.0.0.0", DOOR)
     try:
+        if given.own_network and host:
+            # If the door did not work, nobody could reach it, and that would prove nothing.
+            (await asyncio.open_connection(host, DOOR))[1].close()
         original = await engine.start(os.environ["ROOM_IMAGE"])
         for name in NAMES:
             count = f"python3 -c {shlex.quote(COUNTER)} {NEXT[name]}"
@@ -189,6 +217,7 @@ async def main() -> int:
             await engine.drop(moment)
         await original.close()
     finally:
+        door.close()
         await one.close()
     print(f"{given.captures} captures of three machines, {len(opened)} copies, {3 * len(opened)} connections")
     print(f"{compared:,} messages compared at both ends")

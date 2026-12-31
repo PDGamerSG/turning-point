@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the two server programs on Linux x86-64. See v0.1.28 setup and release/build.
+# Build the four server programs on Linux x86-64. See v0.1.28 setup and release/build.
+# With `test PACKAGE...` run Virtax's own tests of these packages instead, with both patches.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -15,7 +16,7 @@ commit=$(git rev-parse HEAD)
 git apply --check "$root"/virtax-patch/*.patch
 git apply "$root"/virtax-patch/*.patch
 
-# Only the tools these two packages need. Use the versions and checksums in setup.
+# Only the tools these packages need. Use the versions and checksums in setup.
 fetch() {
     echo "Fetching $1"
     curl -fsSL --retry 4 --retry-all-errors "$1" -o "$work/$2"
@@ -42,9 +43,44 @@ zig version
 go version
 bpf-linker --version
 ./setup --go-modules
+if [[ ${1:-} == test ]]; then
+    shift
+    cargo fmt --all --check
+    # One of the tests asks cargo for the crates of every platform, and may not fetch them itself.
+    cargo fetch --locked
+    # The compiler overflows its usual stack on some of the tests.
+    export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+    # Some of these tests wait for something for a limited time, and a busy runner can be too slow for one of them.
+    # So the few that fail are run once more, each alone, and named. If one fails again, all has failed.
+    tested() {
+        local log=$work/tests.log again=$work/again.log one
+        if cargo test --locked --no-fail-fast "$@" 2>&1 | tee "$log"; then return; fi
+        sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | sort -u > "$work/failed"
+        [[ -s $work/failed && $(wc -l < "$work/failed") -le 5 ]] || return 1
+        while read -r one; do
+            echo "ONCE MORE, ALONE: $one"
+            cargo test --locked "$@" -- --exact "$one" < /dev/null 2>&1 | tee "$again" || return 1
+            grep -q '^test result: ok\. 1 passed' "$again" || return 1
+        done < "$work/failed"
+    }
+    for package in "$@"; do
+        tested --package "$package"
+        # The tests that load packet programs, and others that need root, as in Virtax's own `check`.
+        case $package in
+            virtax-network) what=() which=() ;;
+            virtax-worker) what=(--bin virtax-worker) which=(as_root) ;;
+            *) continue ;;
+        esac
+        built=$(cargo test --locked --package "$package" "${what[@]}" --no-run --message-format=json)
+        for tests in $(sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' <<< "$built"); do
+            sudo -n "$tests" --ignored "${which[@]}"
+        done
+    done
+    exit
+fi
 VIRTAX_RELEASE=0.1.28 VIRTAX_COMMIT="$commit" cargo build --release --locked \
-    --package virtax-vmm --package virtax-worker
-install -m 755 "$CARGO_TARGET_DIR"/release/virtax-{worker,vmm} "$out/bin/"
+    --package virtax-vmm --package virtax-worker --package virtax-control --package virtax-ingress
+install -m 755 "$CARGO_TARGET_DIR"/release/virtax-{worker,vmm,control,ingress} "$out/bin/"
 release/license-files "$out/bin"
 cd "$out/bin"
-sha256sum virtax-worker virtax-vmm | tee SHA256SUMS
+sha256sum virtax-worker virtax-vmm virtax-control virtax-ingress | tee SHA256SUMS

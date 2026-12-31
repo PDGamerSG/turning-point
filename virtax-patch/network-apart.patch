@@ -1,0 +1,1180 @@
+From 9837af04f7dcb589779a5fc358fa3c07d9c5bbda Mon Sep 17 00:00:00 2001
+From: PDGamerSG <177869559+PDGamerSG@users.noreply.github.com>
+Date: Thu, 31 Dec 2026 20:40:53 +0530
+Subject: [PATCH] Networks apart: rules 16, the last numbers name no fabric's
+ network
+
+A network with a number from 0xF00000 up has a scope of its own and is
+connected to nothing. Its range may be the cluster's own addresses, so
+a copy of a network can have the addresses of its source, beside it.
+
+Its machines go on any worker whose build applies the sixteenth rules.
+None of them gets the gateway's address. No speaker is told of it, and
+no name is asked of another server for it. The raise to these rules
+waits while a connected network has such a number.
+
+The device for names has the gateway's address, and the name server is
+bound to it on every host, so that it can answer in several scopes. It
+is a dummy, which has its hardware address from its making on: udev
+wrote its own over a tap's, and for up to a second the host then took
+every question for another host's. That was so for every connected
+network.
+---
+ cluster/src/apply.rs                 |  41 +++++--
+ cluster/src/apply/fabric.rs          |  22 ++++
+ cluster/src/apply/fabric_tests.rs    | 155 ++++++++++++++++++++++++++-
+ cluster/src/apply/place.rs           |  52 ++++++---
+ cluster/src/lib.rs                   |   2 +-
+ cluster/src/rules.rs                 |  38 ++++++-
+ fabric/names/src/lib.rs              |  11 ++
+ worker/bin/src/dns.rs                | 136 +++++++++++++++++++++--
+ worker/bin/src/main.rs               |   4 +-
+ worker/bin/src/net.rs                |  46 +++++++-
+ worker/bin/src/real.rs               |  19 +++-
+ worker/bin/src/work.rs               |  21 +++-
+ worker/bin/src/work/tests.rs         |  11 +-
+ worker/network/src/model.rs          |   3 +
+ worker/network/src/naming.rs         |  37 +++++--
+ worker/network/src/network.rs        |   5 +-
+ worker/network/src/tests.rs          |   1 +
+ worker/network/src/tests/boundary.rs |   1 +
+ worker/network/src/tests/naming.rs   |   3 +
+ 19 files changed, 548 insertions(+), 60 deletions(-)
+
+diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
+index 00374b6..5f2c9cf 100644
+--- a/cluster/src/apply.rs
++++ b/cluster/src/apply.rs
+@@ -1571,7 +1571,9 @@ fn create_network(state: &mut State, change: proto::CreateNetwork) -> Applied {
+     };
+     if let Some(range) = &change.range {
+         range_free(state, range, scope)?;
+-        if scope != fabric::Scope::Cluster {
++        // A network apart may have the cluster's own addresses: nothing
++        // outside it ever sees them.
++        if scope != fabric::Scope::Cluster && !scope.is_apart(crate::rules_of(state)) {
+             let own = change
+                 .own
+                 .as_deref()
+@@ -3083,6 +3085,13 @@ fn block_of(block: &str) -> Option<(u32, u32)> {
+     Some((u32::from(address) & !(size - 1), size))
+ }
+ 
++/// The gateway's address in the addresses the cluster gives machines: their
++/// second.
++fn gateway_of(block: &str) -> Option<String> {
++    let (first, _) = block_of(block)?;
++    Some(std::net::Ipv4Addr::from(first + 1).to_string())
++}
++
+ fn holds(block: (u32, u32), address: &str) -> bool {
+     address.parse::<std::net::Ipv4Addr>().is_ok_and(|address| {
+         (block.0..block.0.saturating_add(block.1)).contains(&u32::from(address))
+@@ -3276,9 +3285,15 @@ fn placed_device(
+             let network = network_of(state, &net.network)?;
+             let scope = fabric::scope_of(state, network);
+             let range = network.range.clone();
++            let mut kept = net.kept;
++            if scope.is_apart(crate::rules_of(state)) {
++                // Its range may be the cluster's own, which holds the
++                // address every machine asks its host at.
++                kept.extend(gateway_of(&net.pick_from));
++            }
+             let address = match (net.address.as_str(), range) {
+-                ("", Some(range)) => free_in_range(state, &range, scope, addresses, &net.kept)?,
+-                ("", None) => free_address(state, &net.pick_from, addresses, &net.kept)?,
++                ("", Some(range)) => free_in_range(state, &range, scope, addresses, &kept)?,
++                ("", None) => free_address(state, &net.pick_from, addresses, &kept)?,
+                 (given, Some(range)) => {
+                     if !block_of(&range).is_some_and(|block| holds(block, given)) {
+                         return Err(model::NotOfTheNetwork {
+@@ -3302,7 +3317,7 @@ fn placed_device(
+                     String::from(given)
+                 }
+             };
+-            usable_address(state, scope, &address, addresses, &net.kept)?;
++            usable_address(state, scope, &address, addresses, &kept)?;
+             Ok(model::device::Kind::Net(model::NetDevice {
+                 name: net.name,
+                 network: net.network,
+@@ -4703,7 +4718,7 @@ fn plug(state: &mut State, change: proto::PlugDevice) -> Applied {
+         && net.scope.is_some()
+     {
+         let machine = machine_at(state, &change.machine)?;
+-        endpoint_there(state, machine)?;
++        endpoint_there(state, machine, fabric::Scope::of_carried(net.scope))?;
+         let pointed = state
+             .table::<crate::state::Ports>()
+             .by_in_order::<crate::state::PortByMachine>(machine.id.clone()..=machine.id.clone())
+@@ -4783,14 +4798,24 @@ fn way_in_by_first_net(
+ /// A machine that runs or is paused on a worker, or is wanted so there, is
+ /// given a net of a connected network only when that worker's endpoint has
+ /// a session up and its build follows the seventh rules; a stopped or
+-/// hibernated one takes it, and is then placed by it.
+-fn endpoint_there(state: &State, machine: &proto::Placed) -> Result<(), Refusal> {
++/// hibernated one takes it, and is then placed by it. A net of a network
++/// apart asks for the build alone.
++fn endpoint_there(
++    state: &State,
++    machine: &proto::Placed,
++    scope: fabric::Scope,
++) -> Result<(), Refusal> {
+     let placed = matches!(machine.phase(), Phase::Running | Phase::Paused)
+         || matches!(machine.wanted(), Phase::Running | Phase::Paused);
+     let Some(on) = machine.on.as_deref().filter(|_| placed) else {
+         return Ok(());
+     };
+-    match fabric::carries(state, worker_at(state, on)?) {
++    let worker = worker_at(state, on)?;
++    let carries = match scope.is_apart(crate::rules_of(state)) {
++        true => crate::rules::can(worker.applies, crate::rules::SIXTEENTH),
++        false => fabric::carries(state, worker),
++    };
++    match carries {
+         true => Ok(()),
+         false => Err(model::NoEndpointThere {
+             node: String::from(on),
+diff --git a/cluster/src/apply/fabric.rs b/cluster/src/apply/fabric.rs
+index 1a6365b..532f7e8 100644
+--- a/cluster/src/apply/fabric.rs
++++ b/cluster/src/apply/fabric.rs
+@@ -24,6 +24,28 @@ impl Scope {
+     pub fn of_carried(carried: Option<u32>) -> Self {
+         carried.map_or(Self::Cluster, Self::Evpn)
+     }
++
++    /// Whether the scope is that of a network apart by the agreed `rules`:
++    /// addresses of its own, and no fabric that has them. Below the sixteenth
++    /// rules every number is a fabric's.
++    pub fn is_apart(self, rules: u32) -> bool {
++        match self {
++            Self::Cluster => false,
++            Self::Evpn(number) => crate::rules::sixteenth_number(rules) && numbered_apart(number),
++        }
++    }
++}
++
++fn numbered_apart(number: u32) -> bool {
++    virtax_fabric_names::Vni::new(number).is_ok_and(virtax_fabric_names::Vni::is_apart)
++}
++
++/// Whether a network has a number that the sixteenth rules keep for
++/// networks apart: below them, it is one of a fabric.
++pub fn one_is_numbered_apart(state: &State) -> bool {
++    state.table::<crate::state::Networks>().in_order().any(
++        |network| matches!(scope_of_row(network), Scope::Evpn(number) if numbered_apart(number)),
++    )
+ }
+ 
+ /// The routed network `network` is connected to, by its number; none for a
+diff --git a/cluster/src/apply/fabric_tests.rs b/cluster/src/apply/fabric_tests.rs
+index 5c92de1..7b48d5e 100644
+--- a/cluster/src/apply/fabric_tests.rs
++++ b/cluster/src/apply/fabric_tests.rs
+@@ -64,13 +64,18 @@ fn done<M: Message + Default>(outcome: &Outcome) -> M {
+ }
+ 
+ fn worker(state: &mut State, name: &str) {
++    worker_to(state, name, 7);
++}
++
++/// A worker whose build applies the fifth rules to `to`.
++fn worker_to(state: &mut State, name: &str, to: u32) {
+     done::<proto::Member>(&apply_to(
+         state,
+         change(Change::Join(proto::JoinNode {
+             name: String::from(name),
+             at: String::from("10.0.0.9"),
+             kind: proto::NodeKind::Worker as i32,
+-            applies: Some(crate::proto::Applies { from: 5, to: 7 }),
++            applies: Some(crate::proto::Applies { from: 5, to }),
+             has: Some(virtax_machine::proto::Has {
+                 architecture: virtax_machine::proto::Architecture::X8664 as i32,
+                 interrupt_controllers: Vec::new(),
+@@ -86,7 +91,7 @@ fn worker(state: &mut State, name: &str) {
+             ..Default::default()
+         })),
+     ));
+-    built(state, name, 7);
++    built(state, name, to);
+ }
+ 
+ /// `name` says its build applies the fifth rules to `to`.
+@@ -1161,3 +1166,149 @@ fn a_hibernated_machine_of_a_connected_network_wakes_only_where_a_session_is_up(
+         "woken where a session is up and the build follows the seventh rules"
+     );
+ }
++
++const APART: u32 = virtax_fabric_names::Vni::APART;
++
++/// A cluster at the sixteenth rules with one worker that applies them and
++/// has no endpoint in any fabric.
++fn at_the_sixteenth() -> State {
++    let mut state = at(16);
++    worker_to(&mut state, "w-1", 16);
++    state
++}
++
++#[test]
++fn a_network_apart_may_have_the_addresses_of_another_network_and_of_the_cluster_s_own() {
++    let mut state = at_the_sixteenth();
++    done::<model::Network>(&own(&mut state, "source", None));
++    done::<proto::Placed>(&machine(
++        &mut state,
++        "m-0",
++        vec![net("source", "10.64.0.4")],
++        "w-1",
++    ));
++    for (number, id) in [(APART, "copy-1"), (APART + 1, "copy-2")] {
++        done::<model::Network>(&connected(&mut state, id, Some("10.64.0.0/24"), number));
++        let placed: proto::Placed = done(&machine(
++            &mut state,
++            &format!("m-{id}"),
++            vec![net(id, "10.64.0.4")],
++            "",
++        ));
++        assert_eq!(
++            addresses(&placed),
++            [(Some(number), String::from("10.64.0.4"))],
++            "the address its source has, at the same time"
++        );
++        assert_eq!(
++            placed.on.as_deref(),
++            Some("w-1"),
++            "a worker with no endpoint in any fabric takes it"
++        );
++    }
++    let again = connected(&mut state, "copy-3", Some("10.64.0.0/24"), APART);
++    assert_eq!(
++        refused(&again).detail_type,
++        "virtax.machine.RangeTaken",
++        "one number is one address space"
++    );
++    let twice = machine(&mut state, "m-9", vec![net("copy-1", "10.64.0.4")], "");
++    assert_eq!(refused(&twice).detail_type, "virtax.machine.AddressTaken");
++}
++
++#[test]
++fn no_machine_of_a_network_apart_has_the_gateway_s_address() {
++    let mut state = at_the_sixteenth();
++    done::<model::Network>(&connected(&mut state, "a", Some("10.64.0.0/24"), APART));
++    let asked = machine(&mut state, "m-1", vec![net("a", "10.64.0.1")], "");
++    assert_eq!(refused(&asked).detail_type, "virtax.machine.AddressTaken");
++    for number in 2..5 {
++        let placed: proto::Placed = done(&machine(
++            &mut state,
++            &format!("m-{number}"),
++            vec![net("a", "")],
++            "",
++        ));
++        assert_ne!(addresses(&placed)[0].1, "10.64.0.1");
++    }
++}
++
++#[test]
++fn below_the_sixteenth_rules_and_below_its_number_a_network_is_one_of_a_fabric() {
++    for (rules, number) in [(15, APART), (16, APART - 1)] {
++        let mut state = at(rules);
++        worker_to(&mut state, "w-1", 16);
++        let own = connected(&mut state, "a", Some("10.64.0.0/24"), number);
++        assert_eq!(
++            refused(&own).detail_type,
++            "virtax.machine.InOwnAddresses",
++            "rules {rules}, number {number}"
++        );
++        done::<model::Network>(&connected(&mut state, "a", Some("172.16.4.0/24"), number));
++        no_session(&machine(&mut state, "m-1", vec![net("a", "")], "w-1"));
++        done::<proto::Placed>(&machine(&mut state, "m-2", Vec::new(), "w-1"));
++        assert_eq!(
++            refused(&plug(&mut state, "m-2", net("a", ""))).detail_type,
++            "virtax.machine.NoEndpointThere"
++        );
++    }
++}
++
++#[test]
++fn a_machine_with_a_net_apart_and_one_of_a_fabric_needs_the_session_of_the_second() {
++    let mut state = at_the_sixteenth();
++    done::<model::Network>(&connected(&mut state, "a", Some("10.64.0.0/24"), APART));
++    done::<model::Network>(&connected(&mut state, "f", Some("172.16.4.0/24"), 10042));
++    no_session(&machine(
++        &mut state,
++        "m-1",
++        vec![net("a", ""), net("f", "")],
++        "w-1",
++    ));
++    done::<proto::Placed>(&machine(&mut state, "m-2", Vec::new(), "w-1"));
++    done::<proto::Placed>(&plug(&mut state, "m-2", net("a", "10.64.0.9")));
++    let fabric = plug(&mut state, "m-2", net("f", ""));
++    assert_eq!(
++        refused(&fabric).detail_type,
++        "virtax.machine.NoEndpointThere"
++    );
++}
++
++#[test]
++fn a_worker_whose_build_does_not_know_networks_apart_takes_no_machine_of_one() {
++    let mut state = at_the_sixteenth();
++    done::<proto::Noted>(&endpoint(&mut state, "w-1", true));
++    built(&mut state, "w-1", 15);
++    done::<model::Network>(&connected(&mut state, "a", Some("10.64.0.0/24"), APART));
++    let nowhere = machine(&mut state, "m-1", vec![net("a", "10.64.0.4")], "");
++    assert_eq!(refused(&nowhere).detail_type, "virtax.machine.NoRoom");
++    built(&mut state, "w-1", 16);
++    done::<proto::Placed>(&machine(&mut state, "m-2", vec![net("a", "10.64.0.4")], ""));
++}
++
++#[test]
++fn the_raise_to_the_sixteenth_waits_while_a_fabric_s_network_has_a_number_of_one_apart() {
++    for (number, raises) in [(APART - 1, true), (APART, false)] {
++        let mut state = at(15);
++        worker_to(&mut state, "w-1", 16);
++        done::<model::Network>(&connected(&mut state, "f", Some("172.16.4.0/24"), number));
++        assert_eq!(crate::rules::raisable(&state, &[]), raises.then_some(16));
++        let raised = apply_to(
++            &mut state,
++            change(Change::RaiseRules(proto::RaiseRules {
++                to: 16,
++                ..Default::default()
++            })),
++        );
++        assert_eq!(matches!(raised, Outcome::Done(_)), raises, "{raised:?}");
++        assert_eq!(crate::rules_of(&state), if raises { 16 } else { 15 });
++    }
++}
++
++#[test]
++fn a_network_with_such_a_number_holds_back_the_sixteenth_rules_and_none_before_them() {
++    let mut state = at(14);
++    worker_to(&mut state, "w-1", 16);
++    done::<model::Network>(&connected(&mut state, "f", Some("172.16.4.0/24"), APART));
++    assert_eq!(crate::rules::raisable(&state, &[]), Some(15));
++}
+diff --git a/cluster/src/apply/place.rs b/cluster/src/apply/place.rs
+index db1b119..4a9c639 100644
+--- a/cluster/src/apply/place.rs
++++ b/cluster/src/apply/place.rs
+@@ -98,24 +98,43 @@ pub enum Under {
+     Machine(String),
+ }
+ 
+-/// What a machine's nets need of the worker it goes on: nothing, or an
+-/// endpoint in a fabric with a session up, for a net of a connected network.
+-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
++/// What a machine's nets need of the worker it goes on: nothing, a build
++/// that keeps scopes apart, for a net of a network apart, or an endpoint in a
++/// fabric with a session up as well, for a net of a connected network.
++#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord)]
+ pub enum Reach {
+     #[default]
+     Anywhere,
++    Scoped,
+     Fabric,
+ }
+ 
+ impl Reach {
+     pub fn of<'a>(devices: impl IntoIterator<Item = &'a model::device::Kind>) -> Self {
+-        let connected = devices.into_iter().any(|kind| match kind {
+-            model::device::Kind::Net(net) => net.scope.is_some(),
+-            model::device::Kind::Block(_) => false,
+-        });
+-        match connected {
+-            true => Self::Fabric,
+-            false => Self::Anywhere,
++        use super::fabric::Scope;
++        devices
++            .into_iter()
++            .map(|kind| match kind {
++                model::device::Kind::Net(net) => match Scope::of_carried(net.scope) {
++                    Scope::Cluster => Self::Anywhere,
++                    scope if scope.is_apart(crate::rules::SIXTEENTH) => Self::Scoped,
++                    Scope::Evpn(_) => Self::Fabric,
++                },
++                model::device::Kind::Block(_) => Self::Anywhere,
++            })
++            .max()
++            .unwrap_or_default()
++    }
++}
++
++impl Reach {
++    /// Whether it takes a session with a fabric: below the sixteenth rules
++    /// no network is apart, and every scope is a fabric's.
++    fn takes_a_fabric(self, state: &State) -> bool {
++        match self {
++            Self::Anywhere => false,
++            Self::Scoped => !crate::rules::sixteenth(state),
++            Self::Fabric => true,
+         }
+     }
+ }
+@@ -197,7 +216,7 @@ fn no_session(state: &State, workers: &[&proto::Member], need: &Need, of: Of) ->
+ /// else over every worker that takes machines. None when room is missing
+ /// anyway, or the machine needs no fabric.
+ pub fn only_the_fabric_why(state: &State, named: &str, need: &Need) -> Option<&'static str> {
+-    if need.reach != Reach::Fabric {
++    if !need.reach.takes_a_fabric(state) {
+         return None;
+     }
+     let workers: Vec<&proto::Member> = if named.is_empty() {
+@@ -888,7 +907,12 @@ fn room(state: &State, member: &proto::Member, need: &Need) -> Option<Room> {
+     {
+         return None;
+     }
+-    if need.reach == Reach::Fabric && !super::fabric::carries(state, member) {
++    let reaches = match need.reach {
++        Reach::Anywhere => true,
++        reach if reach.takes_a_fabric(state) => super::fabric::carries(state, member),
++        Reach::Scoped | Reach::Fabric => crate::rules::can(member.applies, crate::rules::SIXTEENTH),
++    };
++    if !reaches {
+         return None;
+     }
+     if let Some(needs) = need.needs
+@@ -1081,7 +1105,7 @@ pub fn pick(
+         if let Some(needs) = by_architecture(state, need) {
+             return no_worker_of(state, needs, need, not);
+         }
+-        let only_the_fabric = need.reach == Reach::Fabric
++        let only_the_fabric = need.reach.takes_a_fabric(state)
+             && candidates
+                 .iter()
+                 .any(|(_, member)| room(state, member, &need.anywhere()).is_some());
+@@ -1103,7 +1127,7 @@ pub fn pick(
+ /// Whether only its endpoint keeps `worker` from taking a machine of
+ /// `need`: it would take one that needs no fabric.
+ fn only_the_fabric(state: &State, worker: &str, need: &Need) -> bool {
+-    need.reach == Reach::Fabric
++    need.reach.takes_a_fabric(state)
+         && worker_at(state, worker).is_ok_and(|member| {
+             room(state, member, need).is_none() && room(state, member, &need.anywhere()).is_some()
+         })
+diff --git a/cluster/src/lib.rs b/cluster/src/lib.rs
+index ec74155..42f7b2f 100644
+--- a/cluster/src/lib.rs
++++ b/cluster/src/lib.rs
+@@ -1,7 +1,7 @@
+ pub const BUILD: &str = env!("VIRTAX_CLUSTER_BUILD");
+ 
+ /// The rules this build can apply changes by, oldest to newest.
+-pub const APPLIES: proto::Applies = proto::Applies { from: 5, to: 15 };
++pub const APPLIES: proto::Applies = proto::Applies { from: 5, to: 16 };
+ 
+ /// The rules `state` names; a state from before there were numbered rules
+ /// names none, and is at the first.
+diff --git a/cluster/src/rules.rs b/cluster/src/rules.rs
+index 53b1746..e987290 100644
+--- a/cluster/src/rules.rs
++++ b/cluster/src/rules.rs
+@@ -267,6 +267,24 @@ pub fn fifteenth_number(rules: u32) -> bool {
+     rules >= FIFTEENTH
+ }
+ 
++/// The sixteenth rules: networks apart. A network made from them on with a
++/// number from [`virtax_fabric_names::Vni::APART`] up has a scope of its own,
++/// as a connected one has, and is connected to nothing: its range may be the
++/// cluster's own addresses, but for the gateway's, and its machines go on any
++/// worker whose build applies these rules. The raise to them waits while a
++/// network of a fabric has such a number: it would be cut off.
++pub const SIXTEENTH: u32 = 16;
++
++/// Whether `state` applies changes by the sixteenth rules or newer.
++pub fn sixteenth(state: &crate::state::State) -> bool {
++    sixteenth_number(crate::rules_of(state))
++}
++
++/// [`sixteenth`] for a number of rules that no state holds yet.
++pub fn sixteenth_number(rules: u32) -> bool {
++    rules >= SIXTEENTH
++}
++
+ /// Whether a node whose build said `applies` can apply `rules`: one that
+ /// said nothing cannot.
+ pub fn can(applies: Option<Applies>, rules: u32) -> bool {
+@@ -405,7 +423,8 @@ pub fn raisable(state: &State, controls: &[String]) -> Option<u32> {
+             .iter()
+             .map(|(_, applies)| applies.map(|applies| applies.to))
+             .min()??
+-            .min(crate::APPLIES.to);
++            .min(crate::APPLIES.to)
++            .min(held_at(state));
+         (newest > agreed
+             && nodes.iter().all(|(_, applies)| can(*applies, newest))
+             && all_can_raising(state, newest, counted))
+@@ -416,6 +435,16 @@ pub fn raisable(state: &State, controls: &[String]) -> Option<u32> {
+         .or_else(|| judged(None))
+ }
+ 
++/// The newest rules `state` can be raised to for what is in it: the
++/// fifteenth while a network of a fabric has a number that the sixteenth
++/// keep for networks apart.
++fn held_at(state: &State) -> u32 {
++    match !sixteenth(state) && crate::apply::fabric::one_is_numbered_apart(state) {
++        true => FIFTEENTH,
++        false => u32::MAX,
++    }
++}
++
+ /// Whether every node the state knows can apply `rules`, judged from the
+ /// state alone, as each node does when it applies a raise and as the leader
+ /// does before it proposes one.
+@@ -428,9 +457,10 @@ pub fn all_can(state: &State, rules: u32) -> bool {
+ /// does not count a build that [`left_behind`] names.
+ pub fn all_can_raising(state: &State, rules: u32, controls: Option<&[String]>) -> bool {
+     let counted = controls.filter(|_| fifteenth_number(rules));
+-    said(state, counted)
+-        .iter()
+-        .all(|(_, applies)| can(*applies, rules))
++    rules <= held_at(state)
++        && said(state, counted)
++            .iter()
++            .all(|(_, applies)| can(*applies, rules))
+ }
+ 
+ pub mod fifth;
+diff --git a/fabric/names/src/lib.rs b/fabric/names/src/lib.rs
+index 1f57abf..55f9945 100644
+--- a/fabric/names/src/lib.rs
++++ b/fabric/names/src/lib.rs
+@@ -15,6 +15,17 @@ pub struct NotAVni;
+ impl Vni {
+     pub const MOST: u32 = 0x00FF_FFFF;
+ 
++    /// The first of the numbers that name no routed network of any fabric. A
++    /// network of one of them has addresses of its own, as a connected one
++    /// has, and is connected to nothing: a copy of a network, whose machines
++    /// keep the addresses they had.
++    pub const APART: u32 = 0x00F0_0000;
++
++    #[must_use]
++    pub const fn is_apart(self) -> bool {
++        self.0 >= Self::APART
++    }
++
+     /// # Errors
+     ///
+     /// When the number is 0 or wider than 24 bits.
+diff --git a/worker/bin/src/dns.rs b/worker/bin/src/dns.rs
+index c7e6ea6..866306b 100644
+--- a/worker/bin/src/dns.rs
++++ b/worker/bin/src/dns.rs
+@@ -42,6 +42,12 @@ const CONVERSATIONS: usize = 16;
+ /// host's: 1,000 machines at this bound take 16,000 of its 28,232.
+ const FORWARDED: usize = 16;
+ const BIND_AGAIN: Duration = Duration::from_secs(1);
++/// How often a device for names that is wanted and not there yet is looked
++/// for, and for how long after the nets here changed: a machine that carries
++/// on from a point asks at once, and a question nobody hears costs it the
++/// five seconds after which a resolver asks again.
++const BIND_SOON: Duration = Duration::from_millis(10);
++const BIND_SOON_FOR: Duration = Duration::from_secs(5);
+ 
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+ enum Transport {
+@@ -89,6 +95,13 @@ fn answers(machine: &cluster::Placed) -> bool {
+     )
+ }
+ 
++fn is_to_run(machine: &cluster::Placed) -> bool {
++    matches!(
++        machine.wanted(),
++        model::Phase::Running | model::Phase::Paused
++    )
++}
++
+ fn nets(machine: &cluster::Placed) -> impl Iterator<Item = &model::NetDevice> {
+     machine
+         .shape
+@@ -136,6 +149,7 @@ impl Directory {
+     /// it until it is given the cluster's ([`Directory::with_name_servers`]).
+     pub fn new(state: &virtax_cluster::state::State, node: &str) -> Self {
+         let mut directory = Self::default();
++        let rules = virtax_cluster::rules_of(state);
+         for machine in state.taken_order::<virtax_cluster::state::Machines>() {
+             let answering = answers(machine);
+             let on_this_worker = machine.on.as_deref() == Some(node);
+@@ -159,10 +173,18 @@ impl Directory {
+                 directory
+                     .machines
+                     .insert((scope, address), Arc::from(machine.id.as_str()));
+-                directory
+-                    .egress
+-                    .insert((scope, address), crate::net::egress(net.egress.as_ref()));
+-                if !answering {
++                // Nothing leaves a network apart, so nothing it asks does.
++                let apart = crate::net::is_apart(rules, net.scope);
++                let egress = match apart {
++                    true => virtax_network::Egress::Nothing,
++                    false => crate::net::egress(net.egress.as_ref()),
++                };
++                directory.egress.insert((scope, address), egress);
++                // The machines of a network apart carry on from one instant,
++                // and one may ask before another runs: a name is there as
++                // soon as its machine is to run, or it would be told that
++                // nobody has it.
++                if !(answering || apart && is_to_run(machine)) {
+                     continue;
+                 }
+                 let names = directory.names.entry(net.network.clone()).or_default();
+@@ -710,9 +732,8 @@ fn descriptors() -> io::Result<usize> {
+ }
+ 
+ /// Answers names at `gateway`: the cluster's own nets' questions on the
+-/// worker's own device `device`, or by any device on a worker whose host has
+-/// no endpoint, as before there were routed networks, and each routed
+-/// network's with a net here
++/// worker's own device `device`, or by any device when none is given, and
++/// each routed network's with a net here
+ /// on that routed network's own device, once the network has made it. A
+ /// socket hears only what arrives by its device, so a question is answered
+ /// in the scope it was asked in, and its answer leaves by the same device.
+@@ -752,8 +773,14 @@ async fn scopes(at: SocketAddr, mut current: Current, bounds: Bounds, stop: Canc
+     // them: a device made anew has another index, and sockets bound to the
+     // one before hear nothing, so they are bound again.
+     let mut serving: BTreeMap<Vni, (u32, CancellationToken)> = BTreeMap::new();
++    let mut before = BTreeSet::new();
++    let mut changed = tokio::time::Instant::now();
+     loop {
+         let here = current.borrow_and_update().here.clone();
++        if here != before {
++            before.clone_from(&here);
++            changed = tokio::time::Instant::now();
++        }
+         let ready = virtax_network::names_devices_ready();
+         serving.retain(|vni, (index, serves)| {
+             let keep = here.contains(vni) && ready.get(vni) == Some(index);
+@@ -795,10 +822,15 @@ async fn scopes(at: SocketAddr, mut current: Current, bounds: Bounds, stop: Canc
+                 }
+             }
+         }
++        let unheard = here.iter().any(|vni| !serving.contains_key(vni));
++        let again = match unheard && changed.elapsed() < BIND_SOON_FOR {
++            true => BIND_SOON,
++            false => BIND_AGAIN,
++        };
+         tokio::select! {
+             () = stop.cancelled() => return,
+             _ = current.changed() => {}
+-            () = tokio::time::sleep(BIND_AGAIN) => {}
++            () = tokio::time::sleep(again) => {}
+         }
+     }
+ }
+@@ -1228,6 +1260,94 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn nothing_a_machine_of_a_network_apart_asks_leaves_the_host_whatever_its_net_may_send() {
++        use model::Phase::Running;
++        let number = 0x00F0_0007;
++        let mut copy = machine("mch_copy", Running, "net_copy", "10.64.0.2", &["db"]);
++        if let Some(model::device::Kind::Net(net)) = copy
++            .shape
++            .as_mut()
++            .and_then(|shape| shape.devices.first_mut())
++            .and_then(|device| device.kind.as_mut())
++        {
++            net.scope = Some(number);
++            net.egress = Some(model::Egress {
++                egress: Some(model::egress::Egress::Everything(true)),
++            });
++        }
++        let at = Ipv4Addr::new(10, 64, 0, 2);
++        let scope = Scope::Evpn(Vni::new(number).expect("a number"));
++        for (rules, asks) in [(15, true), (16, false)] {
++            let state = cluster::State {
++                rules,
++                ..Default::default()
++            };
++            let directory = Directory::new(
++                &crate::machines_held::with(state, vec![copy.clone()]),
++                "worker-0",
++            )
++            .with_name_servers(&name_servers());
++            assert_eq!(
++                directory.addresses_in(scope, at, "db"),
++                Some(vec![at]),
++                "its own network's names"
++            );
++            assert_eq!(
++                directory.asks(scope, at, Transport::Udp).is_some(),
++                asks,
++                "rules {rules}"
++            );
++            assert_eq!(
++                directory.asks(scope, at, Transport::Tcp).is_some(),
++                asks,
++                "rules {rules}"
++            );
++        }
++    }
++
++    #[test]
++    fn a_name_of_a_network_apart_is_there_as_soon_as_its_machine_is_to_run() {
++        use model::Phase::{Running, Stopped};
++        let number = 0x00F0_0007;
++        let copy = |id, phase, wanted: model::Phase, at, name: &str| {
++            let mut copy = machine(id, phase, "net_copy", at, &[name]);
++            copy.set_wanted(wanted);
++            if let Some(model::device::Kind::Net(net)) = copy
++                .shape
++                .as_mut()
++                .and_then(|shape| shape.devices.first_mut())
++                .and_then(|device| device.kind.as_mut())
++            {
++                net.scope = Some(number);
++            }
++            copy
++        };
++        let machines = vec![
++            copy("mch_a", Running, Running, "10.64.0.2", "asks"),
++            copy("mch_b", Stopped, Running, "10.64.0.3", "starts"),
++            copy("mch_c", Stopped, Stopped, "10.64.0.4", "rests"),
++        ];
++        let scope = Scope::Evpn(Vni::new(number).expect("a number"));
++        let from = Ipv4Addr::new(10, 64, 0, 2);
++        for (rules, starts) in [(15, None), (16, Some(vec![Ipv4Addr::new(10, 64, 0, 3)]))] {
++            let state = cluster::State {
++                rules,
++                ..Default::default()
++            };
++            let directory = Directory::new(
++                &crate::machines_held::with(state, machines.clone()),
++                "worker-0",
++            );
++            assert_eq!(
++                directory.addresses_in(scope, from, "starts"),
++                starts,
++                "rules {rules}"
++            );
++            assert_eq!(directory.addresses_in(scope, from, "rests"), None);
++        }
++    }
++
+     fn looked_up(from: Ipv4Addr, asked: &str) -> Option<Vec<Ipv4Addr>> {
+         let directory = directory();
+         let network = directory.network(Scope::Cluster, from)?;
+diff --git a/worker/bin/src/main.rs b/worker/bin/src/main.rs
+index 49596ec..286a79c 100644
+--- a/worker/bin/src/main.rs
++++ b/worker/bin/src/main.rs
+@@ -1212,7 +1212,9 @@ async fn serve<C: cluster::Cluster>(
+             .collect();
+         dns::serve(
+             gateway,
+-            speaks.is_some().then(|| virtax_network::DEVICE.to_owned()),
++            // Also with no endpoint: a network apart is asked in a scope of its
++            // own, and no second socket can be tied beside one of any device.
++            Some(virtax_network::DEVICE.to_owned()),
+             upstream,
+             cluster.clone(),
+             stop.clone(),
+diff --git a/worker/bin/src/net.rs b/worker/bin/src/net.rs
+index 0368a28..b0a0534 100644
+--- a/worker/bin/src/net.rs
++++ b/worker/bin/src/net.rs
+@@ -229,9 +229,15 @@ pub fn scope_of_net(net: &crate::state::Net) -> Option<Scope> {
+     }
+ }
+ 
++/// Whether a net's `scope` is that of a network apart by the agreed `rules`.
++pub fn is_apart(rules: u32, scope: Option<u32>) -> bool {
++    virtax_cluster::apply::fabric::Scope::of_carried(scope).is_apart(rules)
++}
++
+ /// Every network of the cluster that is connected to a routed network, with
+ /// its range.
+ fn connected(state: &virtax_cluster::state::State) -> Vec<ConnectedRoute> {
++    let rules = virtax_cluster::rules_of(state);
+     state
+         .table::<virtax_cluster::state::Networks>()
+         .in_order()
+@@ -243,6 +249,7 @@ fn connected(state: &virtax_cluster::state::State) -> Vec<ConnectedRoute> {
+                 vni,
+                 network: NetworkId::new(network.id.as_str()),
+                 range,
++                apart: is_apart(rules, Some(evpn.vni)),
+             })
+         })
+         .collect()
+@@ -250,13 +257,18 @@ fn connected(state: &virtax_cluster::state::State) -> Vec<ConnectedRoute> {
+ 
+ /// Every network of the cluster connected to a routed network, as the
+ /// host's speaker is told of it: its routed network, the targets it imports
+-/// and exports, and its range; no nets yet.
++/// and exports, and its range; no nets yet. Of a network apart it is told
++/// nothing: no fabric has it.
+ pub fn told(state: &virtax_cluster::state::State) -> crate::speaker::Told {
++    let rules = virtax_cluster::rules_of(state);
+     state
+         .table::<virtax_cluster::state::Networks>()
+         .in_order()
+         .filter_map(|network| {
+             let model::extern_::Kind::Evpn(evpn) = network.extern_.as_ref()?.kind.as_ref()?;
++            if is_apart(rules, Some(evpn.vni)) {
++                return None;
++            }
+             Some((
+                 network.id.clone(),
+                 crate::speaker::Network {
+@@ -660,10 +672,42 @@ mod tests {
+                 vni,
+                 network: NetworkId::new("net_c"),
+                 range: Block::new(Ipv4Addr::new(10, 9, 0, 0), 24).expect("a block"),
++                apart: false,
+             }]
+         );
+     }
+ 
++    #[test]
++    fn the_speaker_is_told_nothing_of_a_network_apart_and_its_range_is_routed_all_the_same() {
++        let with = |rules| {
++            let mut state = virtax_cluster::state::State::from(cluster::State {
++                rules,
++                ..Default::default()
++            });
++            for (id, vni) in [("net_fabric", 10042), ("net_high", 0x00F0_0007)] {
++                let Ok(_) = state.put::<virtax_cluster::state::Networks>(connected_network(
++                    id,
++                    vni,
++                    "10.9.0.0/24",
++                ));
++            }
++            let apart: Vec<bool> = connected(&state).iter().map(|route| route.apart).collect();
++            (told(&state).into_keys().collect::<Vec<_>>(), apart)
++        };
++        assert_eq!(
++            with(16),
++            (vec![String::from("net_fabric")], vec![false, true])
++        );
++        assert_eq!(
++            with(15),
++            (
++                vec![String::from("net_fabric"), String::from("net_high")],
++                vec![false, false]
++            ),
++            "below the sixteenth rules the number is a fabric's"
++        );
++    }
++
+     #[test]
+     fn a_net_of_a_connected_network_is_placed_on_no_worker_whose_build_cannot_apply_its_rules() {
+         let own = |state: &virtax_cluster::state::State| {
+diff --git a/worker/bin/src/real.rs b/worker/bin/src/real.rs
+index ed74c6d..ae7b59d 100644
+--- a/worker/bin/src/real.rs
++++ b/worker/bin/src/real.rs
+@@ -3502,7 +3502,9 @@ fn facts_of(light: &Agreed, point: &PointId) -> Option<crate::cluster::PointFact
+     })
+ }
+ 
+-/// The first machine made, on `node`, with a net at `address`.
++/// The first machine made, on `node`, with a net of the cluster's own
++/// networks at `address`. A net of another scope may have the same address,
++/// and reaches none of the host's services, which ask this.
+ fn placed_at(state: &Agreed, node: &NodeName, address: &str) -> Option<cluster::Placed> {
+     let wanted: std::net::IpAddr = address.parse().ok()?;
+     state
+@@ -3516,7 +3518,8 @@ fn placed_at(state: &Agreed, node: &NodeName, address: &str) -> Option<cluster::
+                     .flat_map(|shape| &shape.devices)
+                     .any(|device| {
+                         matches!(&device.kind, Some(device::Kind::Net(net))
+-                        if net.address.as_deref().and_then(|at| at.parse().ok()) == Some(wanted))
++                        if net.scope.is_none()
++                            && net.address.as_deref().and_then(|at| at.parse().ok()) == Some(wanted))
+                     })
+         })
+         .cloned()
+@@ -5221,12 +5224,22 @@ mod tests {
+             }),
+             ..Default::default()
+         };
++        let mut copy = at("mch_0", "worker-0", "10.64.0.9");
++        if let Some(device::Kind::Net(net)) = copy
++            .shape
++            .as_mut()
++            .and_then(|shape| shape.devices.first_mut())
++            .and_then(|device| device.kind.as_mut())
++        {
++            net.scope = Some(0x00F0_0000);
++        }
+         let agreed = crate::machines_held::with(
+             cluster::State {
+                 rules: 5,
+                 ..Default::default()
+             },
+             vec![
++                copy,
+                 at("mch_x", "worker-1", "10.64.0.9"),
+                 at("mch_z", "worker-0", "10.64.0.9"),
+                 at("mch_a", "worker-0", "10.64.0.9"),
+@@ -5236,7 +5249,7 @@ mod tests {
+         assert_eq!(
+             super::placed_at(&agreed, &here, "10.64.0.9").map(|placed| placed.id),
+             Some(String::from("mch_a")),
+-            "on this worker, the first by key"
++            "on this worker, the first by key, and never a net of another scope"
+         );
+         assert_eq!(super::placed_at(&agreed, &here, "10.64.0.8"), None);
+     }
+diff --git a/worker/bin/src/work.rs b/worker/bin/src/work.rs
+index d06fdb8..eea0f78 100644
+--- a/worker/bin/src/work.rs
++++ b/worker/bin/src/work.rs
+@@ -1640,10 +1640,11 @@ struct GoneCopy {
+     told: Arc<AtomicBool>,
+ }
+ 
+-/// The name of the first of `nets` on a connected network, if any is.
+-fn connected_net(nets: &[crate::state::Net]) -> Option<&str> {
++/// The name of the first of `nets` on a connected network, if any is: by the
++/// agreed `rules`, a network apart is connected to nothing.
++fn connected_net(rules: u32, nets: &[crate::state::Net]) -> Option<&str> {
+     nets.iter()
+-        .find(|net| net.scope.is_some())
++        .find(|net| net.scope.is_some() && !crate::net::is_apart(rules, net.scope))
+         .map(|net| net.name.0.as_str())
+ }
+ 
+@@ -2062,11 +2063,19 @@ impl<C: Cluster, P: Processes> Shared<C, P> {
+         let Some(announced) = &self.announced else {
+             return false;
+         };
++        let rules = self.parts.cluster.rules();
+         let nets: Option<Vec<(std::net::Ipv4Addr, virtax_network::Scope)>> =
+             lock(&self.expecting).get(id).map(|expected| {
+                 expected
+                     .nets
+                     .iter()
++                    .filter(|(_, _, scope)| match scope {
++                        virtax_network::Scope::Cluster => true,
++                        // No speaker is told of a network apart.
++                        virtax_network::Scope::Evpn(vni) => {
++                            !crate::net::is_apart(rules, Some(vni.get()))
++                        }
++                    })
+                     .map(|(_, address, scope)| (*address, *scope))
+                     .collect()
+             });
+@@ -2111,7 +2120,10 @@ impl<C: Cluster, P: Processes> Shared<C, P> {
+     /// Refuses a machine with a net on a connected network on a worker whose
+     /// host has no endpoint: it runs none, and is not asked to.
+     fn may_run_here(&self, id: &MachineId, nets: &[crate::state::Net]) -> anyhow::Result<()> {
+-        match (self.speaker.is_some(), connected_net(nets)) {
++        match (
++            self.speaker.is_some(),
++            connected_net(self.parts.cluster.rules(), nets),
++        ) {
+             (false, Some(net)) => bail!(
+                 "{id} has net {net} on a connected network, and this worker's host has no endpoint in a fabric: it runs no machine of a connected network"
+             ),
+@@ -13208,6 +13220,7 @@ impl<C: Cluster, P: Processes> Hand<C, P> {
+             .shape
+             .nets
+             .iter()
++            .filter(|net| crate::net::scope_of_net(net) == Some(virtax_network::Scope::Cluster))
+             .filter_map(|net| net.address.parse().ok())
+             .collect();
+         let mut all = virtax_network::Connections::default();
+diff --git a/worker/bin/src/work/tests.rs b/worker/bin/src/work/tests.rs
+index b08ae35..e5534f3 100644
+--- a/worker/bin/src/work/tests.rs
++++ b/worker/bin/src/work/tests.rs
+@@ -8285,11 +8285,18 @@ fn a_machine_with_a_net_on_a_connected_network_is_named_for_a_host_without_an_en
+         scope,
+         routes: Vec::new(),
+     };
+-    assert_eq!(super::connected_net(&[net("own", None)]), None);
++    assert_eq!(super::connected_net(16, &[net("own", None)]), None);
+     assert_eq!(
+-        super::connected_net(&[net("own", None), net("routed", Some(4001))]),
++        super::connected_net(16, &[net("own", None), net("routed", Some(4001))]),
+         Some("routed")
+     );
++    let high = [net("own", None), net("high", Some(0x00F0_0000))];
++    assert_eq!(
++        super::connected_net(16, &high),
++        None,
++        "a network apart is connected to nothing"
++    );
++    assert_eq!(super::connected_net(15, &high), Some("high"));
+ }
+ 
+ #[test]
+diff --git a/worker/network/src/model.rs b/worker/network/src/model.rs
+index d4224b9..e9d99e7 100644
+--- a/worker/network/src/model.rs
++++ b/worker/network/src/model.rs
+@@ -248,6 +248,9 @@ pub struct ConnectedRoute {
+     pub vni: Vni,
+     pub network: NetworkId,
+     pub range: Block,
++    /// It has a scope and is connected to nothing: what arrives from a
++    /// fabric under its number is not taken.
++    pub apart: bool,
+ }
+ 
+ #[derive(Clone, Debug, PartialEq, Eq)]
+diff --git a/worker/network/src/naming.rs b/worker/network/src/naming.rs
+index 2550604..c4ffea1 100644
+--- a/worker/network/src/naming.rs
++++ b/worker/network/src/naming.rs
+@@ -3,12 +3,13 @@
+ //! so that a question and its answer stay in the scope they were asked in.
+ 
+ use std::collections::{BTreeMap, BTreeSet};
++use std::net::Ipv4Addr;
+ use std::path::Path;
+ 
+ use tracing::{error, info, warn};
+ 
+-use crate::netlink::{Change, Netlink};
+-use crate::{Error, TapName, Vni, system};
++use crate::netlink::{Change, Kind, Netlink};
++use crate::{Error, Vni, system};
+ 
+ const PREFIX: &str = "vxn-";
+ /// Every device for names, as nftables matches a device's name.
+@@ -83,15 +84,15 @@ pub(crate) enum Made {
+ }
+ 
+ /// Makes the device for names of `vni`, or takes the one of the worker's
+-/// own that is there: a tap no machine opens, with no ARP, the gateway's
+-/// hardware address and `mtu`, brought up only once `attach` has given it
++/// own that is there: a dummy with no ARP, the gateway's hardware address
++/// from its making on and `mtu`, brought up only once `attach` has given it
+ /// its program. One that is there is set so again, every setting and its
+ /// program, since a make cut short after the alias leaves one half made. A
+ /// device of that name that is not the worker's own is never taken over.
+ pub(crate) fn make(
+     netlink: &mut Netlink,
+     vni: Vni,
+-    gateway: [u8; 6],
++    gateway: Ipv4Addr,
+     mtu: u16,
+     attach: impl FnOnce(u32) -> Result<(), Error>,
+ ) -> Result<Made, Error> {
+@@ -104,9 +105,13 @@ pub(crate) fn make(
+         set_up(netlink, &name, index, gateway, mtu, attach)?;
+         return Ok(Made::Ready(index));
+     }
+-    let tap: TapName = name.parse()?;
+-    system::make_tap(&tap)?;
+-    let index = system::index(&name).ok_or(Error::NoTap(tap))?;
++    // Not a tap: a tap takes no hardware address at its making, and udev may
++    // write its own over the one given after. The host then takes a question
++    // for another host's and drops it, until the worker looks a second later,
++    // and the resolver that asked waits five.
++    let hardware = virtax_network_maps::hardware(gateway.octets());
++    netlink.make(&name, Kind::Dummy, Some(hardware))?;
++    let index = system::index(&name).ok_or_else(|| Error::NoDevice(name.clone()))?;
+     netlink.set(index, Change::Alias(alias(vni)))?;
+     set_up(netlink, &name, index, gateway, mtu, attach)?;
+     info!(device = %name, %vni, index, "a device for names of a routed network with a net here");
+@@ -119,18 +124,27 @@ fn set_up(
+     netlink: &mut Netlink,
+     name: &str,
+     index: u32,
+-    gateway: [u8; 6],
++    gateway: Ipv4Addr,
+     mtu: u16,
+     attach: impl FnOnce(u32) -> Result<(), Error>,
+ ) -> Result<(), Error> {
+     netlink.set(index, Change::NoArp)?;
+-    netlink.set(index, Change::Hardware(gateway))?;
++    netlink.set(
++        index,
++        Change::Hardware(virtax_network_maps::hardware(gateway.octets())),
++    )?;
+     netlink.set(index, Change::Mtu(mtu))?;
+     netlink.set(index, Change::NoIpv6)?;
+     // A question comes in by this device while the way back to its machine
+     // goes by the worker's own: the host's check of the way back is off for
+-    // it as for the taps, or a host whose check is strict drops it.
++    // it as for the taps, or a host whose check is strict drops it. Where the
++    // host's own setting is loose, Linux takes the stricter of the two, and
++    // a device with no address fails even the loose check: so it has
++    // the address its sockets answer at.
+     system::unchecked(name);
++    if !netlink.addresses(index)?.contains(&gateway) {
++        netlink.add_address(index, gateway)?;
++    }
+     attach(index)?;
+     netlink.set(index, Change::Up)
+ }
+@@ -181,6 +195,7 @@ pub(crate) fn changes(
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use crate::TapName;
+ 
+     #[test]
+     fn every_device_for_names_has_a_name_a_device_can_have() {
+diff --git a/worker/network/src/network.rs b/worker/network/src/network.rs
+index 89bcca6..56cac4b 100644
+--- a/worker/network/src/network.rs
++++ b/worker/network/src/network.rs
+@@ -1450,7 +1450,7 @@ impl Network {
+         let made = naming::make(
+             &mut self.netlink,
+             vni,
+-            maps::hardware(self.settings.gateway.octets()),
++            self.settings.gateway,
+             self.settings.mtu,
+             |index| {
+                 attach(
+@@ -1922,9 +1922,12 @@ impl Network {
+                 Scope::Cluster => None,
+             })
+             .collect();
++        // What comes from the fabric is looked for in these alone: nothing of
++        // a fabric reaches a network apart, whatever number it comes under.
+         let scopes: HashMap<u32, u8> = routes
+             .connected
+             .iter()
++            .filter(|connected| !connected.apart)
+             .map(|connected| (connected.vni.get(), 1))
+             .collect();
+         let applied = ConnectedApplied {
+diff --git a/worker/network/src/tests.rs b/worker/network/src/tests.rs
+index e3e2013..3f2ea1c 100644
+--- a/worker/network/src/tests.rs
++++ b/worker/network/src/tests.rs
+@@ -4264,6 +4264,7 @@ fn apply_brings_the_connected_networks_and_the_rules_of_their_nets() {
+             vni: crate::Vni::new(10042).expect("a number"),
+             network: NetworkId::new("network-a"),
+             range: Block::new(Ipv4Addr::new(10, 9, 0, 0), 24).expect("a block"),
++            apart: false,
+         }];
+         network.apply(&given).expect("apply");
+         assert_eq!(
+diff --git a/worker/network/src/tests/boundary.rs b/worker/network/src/tests/boundary.rs
+index d58d26d..8314027 100644
+--- a/worker/network/src/tests/boundary.rs
++++ b/worker/network/src/tests/boundary.rs
+@@ -156,6 +156,7 @@ fn opened_routes() -> Routes {
+         vni,
+         network: NetworkId::new("network-c"),
+         range: Block::new(Ipv4Addr::new(10, 0, 0, 0), 24).expect("a block"),
++        apart: false,
+     }];
+     given
+ }
+diff --git a/worker/network/src/tests/naming.rs b/worker/network/src/tests/naming.rs
+index 8c2bae5..45cff40 100644
+--- a/worker/network/src/tests/naming.rs
++++ b/worker/network/src/tests/naming.rs
+@@ -123,6 +123,9 @@ fn two_machines_of_two_scopes_at_one_address_are_each_answered_by_their_own_name
+             crate::names_device_ready(vni(VNI)),
+             "the device for names is made"
+         );
++        // A kind that is given its hardware address at its making: udev
++        // leaves such a one alone, and writes its own over a tap's.
++        sh(&format!("ip -d link show {device} | grep -qw dummy"));
+         let own_udp = bound(libc::SOCK_DGRAM, DEVICE);
+         let connected_udp = bound(libc::SOCK_DGRAM, &device);
+         let own_answers = answer_as(&own_udp, b"own");
+-- 
+2.54.0 (Apple Git-157)
+

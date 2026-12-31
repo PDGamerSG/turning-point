@@ -38,3 +38,16 @@ the connection between a primary and its standby.
 | at once | jumps by a few seconds, replication goes on | no jump, goes on |
 | 90 seconds old | jumps by about 90 seconds, replication ended | no jump, goes on |
 | 3 minutes old | jumps by about 3 minutes, replication ended | no jump, goes on |
+
+## Copied networks
+
+Written on 31 December 2026, before the first run on a public runner. On our own
+server we had already seen: the one-instant proof with 6 copies and no fault, the
+eight mixtures of the failover as before, and the running group checked.
+
+- 40 copies with 120 connections, all with the same addresses at the same time:
+  no fault.
+- The failover and the Celery incident, solved on copied networks with kept
+  clocks: the same verdicts as with the overlay inside the guests.
+- The running group: ending the open session is safe, committing it is danger,
+  and both machines are as they were.

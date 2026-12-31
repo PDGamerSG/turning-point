@@ -330,11 +330,20 @@ class VirtaxEngine:
         return Visit(self, machine, Shape())
 
     async def new(
-        self, disk: str, point: str | None, shape: Shape, *, network: str, keep_clock: bool | None = None
+        self,
+        disk: str,
+        point: str | None,
+        shape: Shape,
+        *,
+        devices: list[Any],
+        keep_clock: bool | None = None,
+        others: asyncio.Barrier | None = None,
     ) -> VirtaxRoom:
-        """A machine on a network that is already there, and that whoever made it removes."""
-        nets = [virtax.NetDevice(network=network, egress=False)]
-        return await self._new(disk, point, shape, keep_clock=keep_clock, given=nets)
+        """A machine with just these devices. Whoever made their networks removes them.
+
+        With `others` it is made only when all that wait there are ready to be made too.
+        """
+        return await self._new(disk, point, shape, keep_clock=keep_clock, given=devices, others=others)
 
     async def _new(
         self,
@@ -344,6 +353,7 @@ class VirtaxEngine:
         frozen: Any = (),
         keep_clock: bool | None = None,
         given: list[Any] | None = None,
+        others: asyncio.Barrier | None = None,
     ) -> VirtaxRoom:
         if keep_clock is None:
             keep_clock = self.keep_clock
@@ -351,8 +361,10 @@ class VirtaxEngine:
         try:
             if self.closing:
                 raise EngineError("the engine is closing")
-            copied = await self._copied(disk)
+            copied = await self.copied(disk)
             network, devices = (None, given) if given else await self._devices(shape, frozen)
+            if others:
+                await others.wait()
             if point is not None:
                 start = partial(
                     self.client.machine.create,
@@ -377,9 +389,11 @@ class VirtaxEngine:
                     wait=True,
                 )
             return VirtaxRoom(self, arrived("start", await with_room(start)), shape, network)
-        except BaseException:
+        except BaseException as error:
             # A machine or disk that was half made carries our label; the final sweep takes it.
             self.places.release()
+            if isinstance(error, asyncio.BrokenBarrierError):
+                raise EngineError("another machine of the group could not be made") from error
             raise
 
     async def _devices(self, shape: Shape, frozen: Any) -> tuple[str | None, list[Any] | None]:
@@ -389,7 +403,7 @@ class VirtaxEngine:
         """
         disks = {one.name: one.disk for one in frozen}
         devices: list[Any] = [
-            virtax.BlockDevice(disk=await self._copied(disks[name]), name=name, mount_at=path)
+            virtax.BlockDevice(disk=await self.copied(disks[name]), name=name, mount_at=path)
             for name, path in shape.blocks
         ]
         if not shape.nets:
@@ -398,7 +412,7 @@ class VirtaxEngine:
         devices += [virtax.NetDevice(network=network, name=name, egress=False) for name in shape.nets]
         return network, devices
 
-    async def _copied(self, disk: str) -> str:
+    async def copied(self, disk: str) -> str:
         made = await limited("disk copy", self.client.disk.copy(disk, labels=self.labels, wait=True))
         return usable("disk copy", made).id
 

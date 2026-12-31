@@ -1,25 +1,16 @@
 #!/usr/bin/env bash
-# Use only on the empty single-node cluster from scripts/install-virtax.sh.
+# Use only on the empty single-node cluster from scripts/install-virtax.sh, and throw that cluster away afterwards.
+# There is no way back: the patched programs raise the cluster to rules that no released Virtax knows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=/usr/local/bin
-backup=/var/lib/virtax/clock-original
 unit=virtax-worker.service
-mode=${1:-install}
-case $mode in
-    install)
-        source_dir=$PWD/runs/clock/bin
-        (cd "$source_dir" && sha256sum --check SHA256SUMS)
-        : "${ROOM_IMAGE:?Run scripts/room-image.sh incidents/restic first}" "${ROOM_USER:?}" "${ROOM_TOKEN:?}"
-        : "${VIRTAX_API:?Run scripts/install-virtax.sh first}" "${VIRTAX_API_KEY:?}"
-        ;;
-    restore)
-        source_dir=$backup
-        sudo test -f "$backup/SHA256SUMS" || { echo "No original binaries saved"; exit 1; }
-        sudo sh -c 'cd "$1" && sha256sum --check SHA256SUMS' sh "$backup"
-        ;;
-    *) echo "usage: $0 [install|restore]" >&2; exit 2 ;;
-esac
+control=virtax-control.service
+ingress=virtax-ingress.service # it applies the cluster's changes too, so without it the rules stay as they are
+source_dir=$PWD/runs/clock/bin
+(cd "$source_dir" && sha256sum --check SHA256SUMS)
+: "${ROOM_IMAGE:?Run scripts/room-image.sh FOLDER first}" "${ROOM_USER:?}" "${ROOM_TOKEN:?}"
+: "${VIRTAX_API:?Run scripts/install-virtax.sh first}" "${VIRTAX_API_KEY:?}"
 
 # KillMode=process leaves the spare VMMs running across a worker restart.
 # Follow installer/node/install-node.sh. Never end a VMM holding a machine.
@@ -36,37 +27,34 @@ if machines != {} or regions or any(pathlib.Path("/sys/class/net").glob("virtax-
     raise SystemExit(f"Worker still holds machines or devices ({len(machines)} machines, {regions} regions)")
 PY
 }
-if [[ $mode == install ]]; then sudo systemctl is-active "$unit"; fi
+sudo systemctl is-active "$unit"
 # The worker can release the last machine just after the API reports it gone.
 for _ in {1..15}; do
     if empty 2>/dev/null; then break; fi
     sleep 1
 done
 empty
-if [[ $mode == install ]] && ! sudo test -e "$backup"; then
-    sudo install -d -m 700 "$backup"
-    sudo cp -p "$bin"/virtax-{worker,vmm} "$backup/"
-    sudo sh -c 'cd "$1" && sha256sum virtax-worker virtax-vmm > SHA256SUMS' sh "$backup"
-fi
-if [[ $mode == install ]]; then
-    sudo sh -c 'cd "$1" && sha256sum --check SHA256SUMS' sh "$backup"
-fi
-sudo systemctl stop "$unit"
-trap 'sudo systemctl start "$unit"' EXIT
+sudo systemctl stop "$unit" "$ingress" "$control"
+trap 'sudo systemctl start "$control" "$ingress" "$unit"' EXIT
 empty
 if pgrep -x virtax-vmm >/dev/null; then
     sudo systemctl kill --kill-whom=all --signal=SIGTERM "$unit" || echo "Checking for remaining VMMs"
     for _ in {1..100}; do pgrep -x virtax-vmm >/dev/null || break; sleep 0.1; done
     if pgrep -a -x virtax-vmm; then echo "Old VMMs still running"; exit 1; fi
 fi
-for name in virtax-vmm virtax-worker; do
+for name in virtax-control virtax-ingress virtax-vmm virtax-worker; do
     sudo install -m 755 "$source_dir/$name" "$bin/$name.clock"
 done
-for name in virtax-vmm virtax-worker; do
+for name in virtax-control virtax-ingress virtax-vmm virtax-worker; do
     sudo mv -f "$bin/$name.clock" "$bin/$name"
     sudo sha256sum "$bin/$name"
 done
-sudo systemctl start "$unit"
+# Virtax raises its rules once all nodes have known the new ones for an hour, so that one can still go back.
+# This cluster is thrown away.
+if ! sudo grep -q '^raise_after' /etc/virtax/control.toml; then
+    sudo sed -i '0,/^\[common\]$/s//[common]\nraise_after = 5/' /etc/virtax/control.toml
+fi
+sudo systemctl start "$control" "$ingress" "$unit"
 trap - EXIT
 # The single-node installer configures spare VMMs. Wait for the new pool.
 for _ in {1..60}; do
@@ -77,13 +65,9 @@ sudo systemctl is-active "$unit"
 spares=$(pgrep -x virtax-vmm) || { echo "No new VMM within 60 seconds"; exit 1; }
 pid=$(systemctl show -p MainPID --value "$unit")
 sudo cmp "$source_dir/virtax-worker" "/proc/$pid/exe"
+sudo cmp "$source_dir/virtax-control" "/proc/$(systemctl show -p MainPID --value "$control")/exe"
+sudo cmp "$source_dir/virtax-ingress" "/proc/$(systemctl show -p MainPID --value "$ingress")/exe"
 echo "Verified worker PID $pid"
-if [[ $mode == restore ]]; then
-    for spare in $spares; do sudo cmp "$source_dir/virtax-vmm" "/proc/$spare/exe"; done
-    echo "Verified the original VMMs"
-    exit 0
-fi
-
 # Verify the executable of every VMM while a newly booted guest answers.
 uv run --no-sync python - <<'PY'
 import asyncio, os, subprocess
@@ -102,6 +86,14 @@ async def smoke():
         for pid in pids:
             subprocess.run(["sudo", "cmp", "runs/clock/bin/virtax-vmm", f"/proc/{pid}/exe"], check=True)
         print(f"Machine {room.id} answered. Verified VMM PIDs {pids}.")
+        for _ in range(60):
+            version = await engine.client.cluster.version()
+            if version.rules >= 16:
+                break
+            await asyncio.sleep(1)
+        else:
+            raise SystemExit(f"The cluster does not raise its rules: {version}")
+        print(f"The cluster applies rules {version.rules}")
     finally:
         await engine.close()
 

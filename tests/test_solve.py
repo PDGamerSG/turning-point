@@ -240,3 +240,20 @@ async def test_an_incident_that_is_no_incident(passes_at_start):
 
     table = await Solver(FakeEngine(boot, shell), incident(moves=[], passes=always)).solve()
     assert table.positions[0].wins_in == (0 if passes_at_start else None)
+
+
+async def test_the_audit_looks_again_at_a_step_in_between_as_the_solver_does():
+    """After `resubmit` the first look at each machine still shows the payment on its way."""
+
+    def slow(state, command, user):
+        if command == "resubmit":
+            state.memory["on_its_way"] = True
+        elif command == "look" and state.memory.pop("on_its_way", False):
+            return Result(0, f"moving {state.disk['paid']}")
+        return shell(state, command, user)
+
+    engine = FakeEngine(boot, slow)
+    table = await Solver(engine, incident()).solve(audits=20)
+    assert {one.state["work"] for one in table.positions} == {"paused", "none"}
+    assert table.audit["different"] == 0 and table.audit["moves_compared"] > 0
+    assert not engine.rooms and not engine.moments

@@ -68,9 +68,9 @@ passes = "bash /srv/solved"
 LOOK = "bash /srv/state; cat /srv/bank; ls /srv /run/pay; cut -d' ' -f22 /proc/1/stat"
 
 
-async def sh(client: virtax.AsyncClient, machine: str, command: str) -> tuple[int, str]:
+async def sh(client: virtax.AsyncClient, machine: str, command: str, shell: str = "bash") -> tuple[int, str]:
     out, code = b"", -1
-    call = await client.inside.exec(machine, ["bash", "-c", command], timeout=timedelta(seconds=20))
+    call = await client.inside.exec(machine, [shell, "-c", command], timeout=timedelta(seconds=20))
     async with call as process:
         await process.end()
         async for word in process:
