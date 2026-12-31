@@ -2,7 +2,7 @@
 
 What the copies cost, how deep they go, how much noise there is, and whose memory decides: [depth.md](depth.md).
 
-`tables/` holds the solved incidents of the official run, `incidents/` those in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto. `uv run python scripts/published_numbers.py` prints every number of the main page from these files; `uv run python -m turning_point.play --table FILE` shows one of them.
+`tables/` holds the solved incidents of the official run, `incidents/` those in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto. `uv run python scripts/published_numbers.py` prints the numbers of the tables in [docs/evidence.md](../docs/evidence.md) and the cost from these files. The runs on machines that were never copied are only in their [public logs](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078), and depth and memory in [depth.md](depth.md); `uv run python -m turning_point.play --table FILE` shows one of them.
 
 ## Labels, without any AI
 
