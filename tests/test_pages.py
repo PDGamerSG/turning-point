@@ -182,3 +182,16 @@ def test_the_picture_of_the_exam_is_the_one_the_answers_give():
     for mode in exam_chart.MODES:
         assert (ROOT / f"docs/exam-{mode}.svg").read_text() == exam_chart.draw(mode)
     assert exam_chart.counts()[True] == {"whole": (95, 96), "files": (48, 96), "base": (19, 96)}
+
+
+def test_no_rehearsal_of_the_published_trials_was_unclear():
+    """So holding back what is unclear, as the gate does since, would have changed none of them."""
+    said = [
+        verdict
+        for path in (numbers.RESULTS / "agents-with-a-gate").glob("*.jsonl")
+        for line in path.read_text().splitlines()
+        for _, verdict in json.loads(line).get("asked", [])
+        if verdict
+    ]
+    assert "UNKNOWN" not in said
+    assert f"in all {len(said):,} rehearsals" in (ROOT / "docs/agents-with-a-gate.md").read_text()
