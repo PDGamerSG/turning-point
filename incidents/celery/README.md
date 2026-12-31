@@ -7,7 +7,7 @@ Stock [Celery](https://docs.celeryq.dev) 5.7.0 on two machines, stock RabbitMQ 4
 
 A withdrawn task stays in the queue. The workers keep a list, in memory, of what they must not run, and a worker that starts asks the others for theirs. Celery's guide [says so](https://docs.celeryq.dev/en/stable/userguide/workers.html#persistent-revokes): "if all workers restart the list of revoked ids will also vanish".
 
-**This has not run on Virtax yet.** Below is what happened in Docker, by hand:
+This is what happened in Docker, by hand:
 
 | First command | On the running machines | After a power cut of all three |
 |---|---|---|
@@ -32,6 +32,8 @@ We cut the power of some machines, then ended the stuck tasks.
 | the broker alone, or none | too late, already paid |
 
 The list is in two memories, and one is enough, if the workers can talk in time. When the broker restarts too, the new worker asks once, hears nothing, and pays. The old one notices only up to 30 seconds later that its connection is dead.
+
+**On real Virtax** we opened one instant of the running machines eight times, each time with the memory of other machines ([every state](../../results/celery/whose-memory.json)). All eight ended as in Docker: solved with the memory of both workers, or of the broker and one worker. Paid in the other four.
 
 ## The prediction
 
