@@ -5,6 +5,12 @@
 # overlay in memory, so the files themselves stay as they are.
 set -euo pipefail
 shopt -s inherit_errexit
+docker info > /dev/null 2>&1  # without Docker everything would look stopped
+
+# Virtax gives each command its own view of what is mounted. What is mounted here has to be seen by Docker.
+docker=$(pgrep -xo dockerd)
+[ "$(readlink /proc/self/ns/mnt)" = "$(readlink "/proc/$docker/ns/mnt")" ] || exec nsenter -t "$docker" -m "$0" "$@"
+
 IMAGE=dbre-academy/mysql:8.4
 LAB=/opt/dbre-academy/labs
 
@@ -67,7 +73,6 @@ metadata-lock)
     ;;
 esac
 
-docker info > /dev/null 2>&1  # without Docker everything would look stopped
 
 # The replica may still be connecting, or applying what it has: that ends by itself, so wait for it.
 for _ in $(seq 60); do

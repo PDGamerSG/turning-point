@@ -48,7 +48,7 @@ async def main() -> None:
         moment = await room.save("armed")
         print(f"saved in {time.monotonic() - since:.1f}")
         await room.close()
-        for keep in ("files",):
+        for keep in ("files", "whole", "files"):
             since = time.monotonic()
             copy = await engine.open(moment, keep=keep)
             print(f"=== {keep} copy after {time.monotonic() - since:.1f} s")
@@ -58,13 +58,6 @@ async def main() -> None:
                 await asyncio.sleep(1)
             await run(copy, "state", said["state"])
             await run(copy, "state", said["state"])
-            if keep == "files":
-                look = """uname -r; zcat /proc/config.gz | grep -E 'XATTR|OVERLAY|TMPFS|AIO|URING'; dmesg | tail -15
-                mount | grep look; touch /run/look-primary/all/x && echo written
-                docker run --name why --network none -v /run/look-primary/all:/var/lib/mysql \
-                -v /opt/dbre-academy/labs/mysql/primary.cnf:/etc/mysql/conf.d/dbre.cnf:ro -d dbre-academy/mysql:8.4
-                sleep 8; docker logs why 2>&1 | tail -40"""
-                await run(copy, "why", look)
             await run(copy, "passes", said["passes"])
             await run(copy, "containers", "docker ps -a; free -m; uptime")
             await copy.close()
