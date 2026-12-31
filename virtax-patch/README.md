@@ -111,7 +111,7 @@ its source, at the same time as the source and as every other copy. Nothing is
 put into the machines, so any image will do, and running machines of somebody
 else's too.
 
-### How it works
+### How a copied network works
 
 Virtax already keeps address spaces apart. A network that is connected to an
 EVPN fabric has a scope of its own, and the packet programs look for a machine
@@ -150,7 +150,7 @@ for a real fabric. So the patch is small: about 200 lines without its tests.
   address that Virtax gives it. Until Virtax looks again, a second later, the kernel
   takes every question for another computer's and drops it without a word. In 8,053
   copies this happened 9 times, and packet captures of all 9 show it. On the overlay
-  inside the guests it happened in 0 of 4,988. It concerns every connected network in
+  inside the guests it happened in 0 of 4,988, and with the cure below in 0 of 8,314. It concerns every connected network in
   its first second, not only ours. Now the device is of a kind that has its address from
   the start, as Virtax's other devices have.
 

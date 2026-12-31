@@ -32,7 +32,7 @@ We [predicted all eight](incidents/failover/PREDICTION.md). [A free runner](http
 ## Under the hood
 
 - **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [147](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
-- **Virtax changed so that a whole network can be copied.** A copied group normally needs new addresses, and its connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source, at the same time. So the check can be pointed at running machines from any images, with nothing put into them ([proof](scripts/prove_check_group.py)).
+- **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source, at the same time. So the check works on running machines of any image ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), now cured.
 - **Virtax changed so that a copy can keep its clock.** Otherwise PostgreSQL ends healthy replication in copies older than 60 seconds ([patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point)).
 - **A point for every new state,** and copies of copies until no new state appears. Tested to [72 levels](results/depth.md).
 - **Networks with no way out:** a command that pays reaches nobody.
