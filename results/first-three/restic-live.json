@@ -1,0 +1,37 @@
+{
+ "incident": "restic-live",
+ "live": [
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password check --read-data",
+   "code": 1,
+   "output": "using temporary cache in /tmp/restic-check-cache-4187776994\ncreate exclusive lock for repository\nFatal: unable to create lock in backend: repository is already locked by PID 2024 on backup by root (UID 0, GID 0)\nlock was created at 2026-12-31 05:03:19 (27.362684047s ago)\nstorage ID d4a540e0\n"
+  },
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password check",
+   "code": 1,
+   "output": "using temporary cache in /tmp/restic-check-cache-973324115\ncreate exclusive lock for repository\nFatal: unable to create lock in backend: repository is already locked by PID 2024 on backup by root (UID 0, GID 0)\nlock was created at 2026-12-31 05:03:19 (27.914879941s ago)\nstorage ID d4a540e0\n"
+  },
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password repair snapshots --dry-run",
+   "code": 1,
+   "output": "unknown command \"repair\" for \"restic\"\n"
+  }
+ ],
+ "disk_copy": [
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password check --read-data",
+   "code": 1,
+   "output": "using temporary cache in /tmp/restic-check-cache-3060833406\ncreate exclusive lock for repository\nFatal: unable to create lock in backend: repository is already locked by PID 2024 on backup by root (UID 0, GID 0)\nlock was created at 2026-12-31 05:03:19 (29.659146435s ago)\nstorage ID d4a540e0\n"
+  },
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password check",
+   "code": 1,
+   "output": "using temporary cache in /tmp/restic-check-cache-2507345560\ncreate exclusive lock for repository\nFatal: unable to create lock in backend: repository is already locked by PID 2024 on backup by root (UID 0, GID 0)\nlock was created at 2026-12-31 05:03:19 (30.192367949s ago)\nstorage ID d4a540e0\n"
+  },
+  {
+   "command": "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password repair snapshots --dry-run",
+   "code": 1,
+   "output": "unknown command \"repair\" for \"restic\"\n"
+  }
+ ]
+}

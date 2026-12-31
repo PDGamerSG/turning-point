@@ -9,7 +9,7 @@ In our [forgotten delete](../incidents/postgres-queue/README.md) somebody could 
 | `pg_locks` where not granted, the first query on the wiki's page | a process waits for transaction 742. That is the number of `batch-417` in `pg_prepared_xacts`, for who thinks of looking there. It does not say what the process wants to do | the same, with another number |
 | the full list, `pg_stat_activity` | shown: waits for a lock, `delete from orders` | shown |
 
-An agent chose the pages by a fixed rule, without knowing what is broken ([the rule](https://github.com/PDGamerSG/turning-point/blob/run/first-three/docs/first-three-commands.md)). In our two other PostgreSQL incidents both queries work.
+An agent chose the pages by a fixed rule, without knowing what is broken ([the rule](first-three-commands.md)). In our two other PostgreSQL incidents both queries work.
 
 **Why.** The blocker is a prepared transaction. It has no process. The manual says so in two places: [`pg_locks.pid`](https://www.postgresql.org/docs/17/view-pg-locks.html) is null for it, and [`pg_blocking_pids()`](https://www.postgresql.org/docs/17/functions-info.html) gives 0. Both queries join the two sides on the process number, and a join on null drops the row. This is not a fault of PostgreSQL. It needs prepared transactions, which are off by default. All of this is known, see the post below.
 

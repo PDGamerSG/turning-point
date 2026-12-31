@@ -12,6 +12,7 @@ state = "/incident/state.sh"
 passes = "/incident/solved.sh"
 command_seconds = 360  # a backup takes almost four minutes
 settle_seconds = 60
+same_name = true  # restic decides by the name of the machine whether a lock is left over
 
 moves = [
     { say = "look at the locks", run = "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password list locks --no-lock" },

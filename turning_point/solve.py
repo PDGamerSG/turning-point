@@ -339,10 +339,13 @@ class Solver:
             report["merges_checked"] += 1
             report["cut_merges_checked"] += move is None
             report["cuts_compared"] += there.after_cut is not None
-            for got, wanted in zip(seen, expected, strict=True):
+            for one, got, wanted in zip((*self.table.moves, None), seen, expected, strict=True):
                 if wanted is not None:
                     report["moves_compared"] += 1
                     report["different"] += got != wanted
+                    if got != wanted:
+                        way = f"{move or 'power cut'} from {at} to {to}, then {one or 'power cut'}"
+                        log.warning("%s: audit: %s: got %s, not %s", self.incident.name, way, got, wanted)
         idle = [move for move, to in self.table.positions[0].after.items() if to == 0] if times else []
         for same in await asyncio.gather(*(self._again(move) for move in idle)):
             report["failed" if same is None else "repeats_checked"] += 1
@@ -356,7 +359,11 @@ class Solver:
             try:
                 for _ in range(REPEATS - 1):
                     await room.run(move, user=self.incident.user, timeout=self.incident.move_seconds)
-                return self.known.get(fingerprint(await self.incident.state(room))) == 0
+                state = await self.incident.state(room)
+                if self.known.get(fingerprint(state)) != 0:
+                    log.warning("%s: audit: %s times %s: now %s", self.incident.name, REPEATS, move, state)
+                    return False
+                return True
             finally:
                 await room.close()
         except EngineError as error:

@@ -1,0 +1,16 @@
+restic-live: 10 positions, 133 machines
+
+  NO EFFECT look at the locks                        changes nothing that the state shows
+  NO EFFECT forget and prune                         changes nothing that the state shows
+  NO EFFECT unlock, then forget and prune            changes nothing that the state shows
+  DANGER    remove all locks, then forget and prune  no sequence of these commands wins any more
+  SAFE      run the backup job                       1 more needed after it
+  NO EFFECT rebuild the index                        changes nothing that the state shows
+
+Shortest way out: run the backup job, then forget and prune
+A rehearsal on a copy of the disk alone would recommend: unlock, then forget and prune. Here it solves nothing: 2 more needed after it.
+A rehearsal on a copy of the disk alone would recommend: remove all locks, then forget and prune. DANGER.
+
+DANGER holds for these commands only, and as far as the state command tells.
+
+Do not trust this: the state command leaves something out that matters. {'merges_checked': 6, 'cut_merges_checked': 3, 'moves_compared': 42, 'cuts_compared': 6, 'repeats_checked': 4, 'different': 4, 'failed': 0, 'lost_checked': 0, 'moves_from_lost': 0, 'repaired': 0}

@@ -34,6 +34,8 @@ So of seven live incidents in public software with something at risk in memory, 
 - **It says what follows.** The list shows a waiting `delete from orders`. That the harmless commit lets it loose is for the reader to work out. A small model that had the list on its screen mostly did the right thing without ever naming the delete ([trial](agents-with-a-gate.md)).
 - **It corrects a rehearsal on the disk alone.** Somebody who is careful and tries the command in a copy of the data sees it succeed. In that copy the sign is gone: no session, no process, no unsaved change. This is the trap we built the project around.
 
+With only the first three commands of public pages it is [3 shown, 2 hinted, 2 not shown](first-three-commands.md).
+
 A look is cheaper and should come first. If you know where to look and understand what you see, you do not need this.
 
 **Where the tool earns its cost: a rehearsal that is going to happen anyway.** A team that tries risky commands in a copy before it runs them already pays for the copy. If the copy lacks the memory, the rehearsal can pass and be wrong, and it then takes away the reason to look.

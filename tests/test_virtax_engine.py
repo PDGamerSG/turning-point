@@ -46,3 +46,63 @@ async def test_a_full_worker_is_waited_for_and_other_refusals_are_not(monkeypatc
     with pytest.raises(EngineError):
         await engine.with_room(start(virtax.Conflict))
     assert len(calls) == 1
+
+
+async def test_a_whole_copy_can_be_called_as_its_original_was(monkeypatch):
+    from types import SimpleNamespace as Some
+
+    from turning_point.engine import EngineError, Moment, Result
+    from turning_point.engine import virtax as engine
+
+    ran = []
+
+    class Copy:
+        code = 0
+
+        async def run(self, command, *, user, timeout=20):
+            ran.append(command)
+            return Result(self.code, "")
+
+        async def close(self):
+            ran.append("closed")
+
+    async def new(*_):
+        return Copy()
+
+    one = engine.VirtaxEngine(client=object(), same_name=True)
+    monkeypatch.setattr(one, "_new", new)
+    moment = Moment("p1", "a", handle=(Some(id="p1", disks=[Some(name="boot", disk="d")]), engine.Shape()))
+    one.names["p1"] = "back up"
+    await one.open(moment, keep="whole")
+    assert ran == ["hostname 'back up'"]
+    await one.open(moment, keep="files")  # it names itself at boot
+    assert len(ran) == 1
+    monkeypatch.setattr(Copy, "code", 1)
+    with pytest.raises(EngineError):
+        await one.open(moment, keep="whole")
+    assert ran[-1] == "closed"
+
+
+async def test_the_name_is_asked_before_the_machine_is_held(monkeypatch):
+    from turning_point.engine import Result
+    from turning_point.engine import virtax as engine
+
+    held = []
+    one = engine.VirtaxEngine(client=object(), same_name=True)
+    room = engine.VirtaxRoom(one, "m1", engine.Shape())
+
+    async def run(command, *, user, timeout=20):
+        assert not held, "a held machine cannot run anything"
+        return Result(0, "backup\n" if command == "hostname" else "")
+
+    async def capture(machine, label):
+        from types import SimpleNamespace as Some
+
+        return Some(id="p1"), {}
+
+    monkeypatch.setattr(room, "run", run)
+    monkeypatch.setattr(one, "capture", capture)
+    await room.flush()
+    held.append(True)
+    await room.save("a")
+    assert one.names == {"p1": "backup"}

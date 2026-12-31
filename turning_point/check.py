@@ -55,6 +55,7 @@ OPTIONAL = {
     "quiet_seconds": (int, float),
     "command_seconds": (int, float),
     "wait_seconds": int,
+    "same_name": bool,
 }
 
 
@@ -340,9 +341,17 @@ async def main() -> int:
         )
         return 3
 
+    if given.machine and said.get("same_name"):
+        # Nothing is run in somebody else's machine, not even to ask for its name.
+        print("same_name has no effect with --machine: every copy has a name of its own", file=sys.stderr)
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     try:
-        engine = VirtaxEngine(Shape(memory=given.memory << 20), at_once=given.rooms, credentials=login)
+        engine = VirtaxEngine(
+            Shape(memory=given.memory << 20),
+            at_once=given.rooms,
+            credentials=login,
+            same_name=said.get("same_name", False),
+        )
         await engine.reach()
     except EngineError as error:
         print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
