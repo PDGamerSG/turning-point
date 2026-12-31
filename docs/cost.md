@@ -14,3 +14,17 @@ All 96 practice incidents together: **75,132 machines in 13.4 hours of runner ti
 The student's own attempts ran in the same jobs after the solving, and are not in these times.
 
 What sets the cost is the number of different states times the number of commands, not the number of sequences. `held_lock` has 96 states and is ten times as dear as `wrong_config` with 12.
+
+## Do more copies at once make it faster?
+
+A little. The same two incidents, `unsent_buffer` 0 and 1, solved with another number of copies at once, twice each, on free runners with 4 processors (31 December 2026). Time for the first of them, 492 machines:
+
+| Copies at once | Run 1 | Run 2 |
+|---|---|---|
+| 4 | 317 s | 260 s |
+| 8 | 289 s | 253 s |
+| 12 | 215 s | 249 s |
+| 20 | 223 s | 307 s |
+| 32 | 192 s | 211 s |
+
+Eight times as many copies saved about a third. Two runs with the same setting differ by up to 84 s, so the order of the middle rows means nothing. Memory was not the limit; with 4 processors, more copies mostly wait for each other. What would help is a machine with more processors, or several runners side by side, which is how the 96 incidents were solved. How many copies fit at all, and what stops them: [results/depth.md](../results/depth.md#what-limits-the-number-of-copies).
