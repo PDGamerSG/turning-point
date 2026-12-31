@@ -1,0 +1,40 @@
+# What the first commands of public runbooks show, and whether a copy's own name changes what restic does.
+name: first-three
+on:
+  push:
+    branches: [run/first-three]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  look:
+    name: ${{ matrix.folder }}
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [incidents/postgres, incidents/postgres-queue, incidents/redis, incidents/restic]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      FOLDER: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./scripts/room-image.sh "$FOLDER"
+      - run: ./scripts/install-virtax.sh
+      - name: The query on GitLab's page, read from there and not copied into this repository
+        if: startsWith(matrix.folder, 'incidents/postgres')
+        run: |
+          curl -sf https://gitlab.com/gitlab-com/runbooks/-/raw/master/docs/patroni/postgresql-locking.md |
+            sed -n '/^with recursive l as (/,/^order by/p' | sed '/^order by/q' > /tmp/gitlab.sql
+          cat /tmp/gitlab.sql; grep -q '^from tree' /tmp/gitlab.sql
+          echo "GITLAB_QUERY=/tmp/gitlab.sql" >> "$GITHUB_ENV"
+      - run: uv run python scripts/looks.py "$FOLDER" --first
+      - if: matrix.folder == 'incidents/restic'
+        run: uv run python scripts/restic_names.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: first-${{ strategy.job-index }}
+          path: runs

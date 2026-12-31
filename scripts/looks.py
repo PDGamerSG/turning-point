@@ -74,6 +74,52 @@ LOOKS = {
     ],
     "incidents/restic/live.toml": [PROCESSES, f"{RESTIC} list locks", f"{RESTIC} snapshots"],
 }
+
+
+def first_three(base: str) -> list[str]:
+    """What two public pages on lock waits name first. The second query has the joins of the one on
+    https://wiki.postgresql.org/wiki/Lock_Monitoring, the third is read from the file GITLAB_QUERY names."""
+    file, ask = os.environ.get("GITLAB_QUERY"), f"psql -X -U postgres -d {base}"
+    waits = (
+        "select w.pid as blocked_pid, wa.query as blocked_statement, h.pid as blocking_pid, "
+        "ha.query as blocking_statement from pg_locks w join pg_stat_activity wa on wa.pid = w.pid "
+        "join pg_locks h on h.locktype = w.locktype "
+        + "".join(
+            f"and h.{one} is not distinct from w.{one} "
+            for one in [
+                "database",
+                "relation",
+                "page",
+                "tuple",
+                "virtualxid",
+                "transactionid",
+                "classid",
+                "objid",
+                "objsubid",
+            ]
+        )
+        + "and h.pid <> w.pid join pg_stat_activity ha on ha.pid = h.pid where not w.granted"
+    )
+    return [
+        f'{ask} -c "select relation::regclass, locktype, pid, mode, granted from pg_locks where not granted"',
+        f'{ask} -c "{waits}"',
+        *([f"{ask} -f - <<'QUERY'\n{Path(file).read_text()}\nQUERY"] if file else []),
+    ]
+
+
+FIRST = {
+    "incidents/postgres/incident.toml": first_three("bank"),
+    "incidents/postgres/batch-live.toml": first_three("books"),
+    "incidents/postgres-queue/live.toml": first_three("shop"),
+    "incidents/redis/incident.toml": ["redis-cli info persistence", "redis-cli config get dir"],
+    "incidents/restic/live.toml": [
+        "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password check --read-data",
+        "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password check",
+        "restic -r rest:http://127.0.0.1:8000/backup -p /srv/password repair snapshots --dry-run",
+    ],
+}
+"""The first commands that only read, from public pages, with --first. Graphile Worker's and Mosquitto's pages
+name none."""
 OURS = {
     "export_job": ["svc status", "batches list"],
     "held_lock": ["svc status", "db sessions", "imports status"],
@@ -124,6 +170,7 @@ async def main() -> None:
     ask.add_argument("folder")
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"))
     ask.add_argument("--out", type=Path, default=Path("runs/looks"))
+    ask.add_argument("--first", action="store_true", help="only what public pages name first")
     given = ask.parse_args()
     if given.folder == "rooms/ops":
         cases = [
@@ -132,7 +179,7 @@ async def main() -> None:
         ]
     else:
         cases = []
-        for file, commands in LOOKS.items():
+        for file, commands in (FIRST if given.first else LOOKS).items():
             if file.startswith(given.folder + "/"):
                 said = read(Path(file).read_text())
                 cases.append(
