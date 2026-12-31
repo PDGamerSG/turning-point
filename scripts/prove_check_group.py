@@ -119,7 +119,13 @@ async def main() -> int:
                 return {str(getattr(await client.machine.get(one), what)) for one in mine.values()}
 
             for when, by in (("asked to pause", signal.SIGINT), ("paused", signal.SIGTERM)):
-                ended = subprocess.Popen(words, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                # A shell lets what it runs in the background ignore SIGINT, and so would the check.
+                def heard() -> None:
+                    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+                ended = subprocess.Popen(
+                    words, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, preexec_fn=heard
+                )
                 while ended.poll() is None and (
                     "paused" not in await both("wanted")
                     if by == signal.SIGINT
