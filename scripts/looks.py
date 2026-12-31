@@ -18,6 +18,7 @@ from pathlib import Path
 
 from turning_point import problems
 from turning_point.check import incident, read
+from turning_point.engine import EngineError
 from turning_point.engine.virtax import Shape, VirtaxEngine
 from turning_point.tasks import incident as of_problem
 
@@ -61,7 +62,7 @@ LOOKS = {
         "tail -n 15 /run/mosquitto.log",
         "cat /etc/mosquitto.conf",
         "ls -ln /data/broker",
-        "mosquitto_sub -u shop -P shop -v -W 2 -t '$SYS/broker/clients/#' -t '$SYS/broker/messages/#' "
+        "mosquitto_sub -u shop -P shop -v -W 13 -t '$SYS/broker/clients/#' -t '$SYS/broker/messages/#' "
         "-t '$SYS/broker/store/#' -t '$SYS/broker/subscriptions/#' -t '$SYS/broker/retained messages/#'",
         "cat /data/booked",
     ],
@@ -101,7 +102,14 @@ async def look(engine: VirtaxEngine, broken, commands: list[str], name: str) -> 
     for keep in ("whole", "files"):
         copy = await engine.open(moment, keep=keep)
         try:
-            await broken.ready(copy)
+            try:
+                await broken.ready(copy)
+            except EngineError as error:  # look all the same: this is what an operator would find
+                print(f"{name}, {keep}: {error}", flush=True)
+                logs = await copy.run(
+                    "tail -n 40 /var/log/*.log /run/*.log; ls -la /data; free -m", user="root"
+                )
+                print(logs.output, flush=True)
             seen[keep] = []
             for command in commands:
                 done = await copy.run(command, user=broken.user, timeout=30)
