@@ -47,6 +47,8 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
             if one == arm and "dead" not in incident
         )
 
+    unsolved = sum(count["not solved"] for (_, one), count in agents.items() if one == "whole-quiet")
+
     return {
         "how many positions": (r"\b(\d{3}) positions (?:of|where a command)", (total,)),
         "how many incidents": (r"\b(\d+) published incidents", (every,)),
@@ -77,8 +79,13 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
             (passed["always-continue"], passed["always-redo"]),
         ),
         "agents, silent gates": (
-            r"(\d+) of 40 (?:attempts, with whole copies|lost behind the disk gate,) (\d+) of 40",
+            r"(\d+) of 40 (?:attempts, behind the same gate with whole copies|lost behind the disk gate,)"
+            r" (\d+) of 40",
             (lost_by("files-quiet"), lost_by("whole-quiet")),
+        ),
+        "agents, in short": (
+            r"lost (\d+) of 40 attempts, with disk copies (\d+), with whole copies (\d+), but (\d+)",
+            (*map(lost_by, ("none", "files-quiet", "whole-quiet")), unsolved),
         ),
         "agents, first test": (
             r"(\d+) of 40 lost with disk copies \(.*?\), (\d+) of 40 with whole",
