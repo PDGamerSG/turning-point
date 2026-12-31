@@ -11,6 +11,11 @@ fi
 # The process that the authors' setup wrote down. Its memory holds the messages.
 before=$(cat /opt/labs/linux-lab/.state/scenario.pid)
 docker exec -i lnx-srv bash -s "$before" <<'S' | jq -cS .
+# A server that is just starting goes on by itself, so wait for it, as the authors' own wait_boot does.
+for _ in $(seq 90); do
+    case $(systemctl is-system-running 2> /dev/null) in running | degraded) break ;; esac
+    sleep 1
+done
 pid=$(systemctl show -p MainPID --value queue-worker)
 yes() { if "$@"; then echo true; else echo false; fi; }
 holds_deleted() { readlink "/proc/$pid"/fd/* | grep -qx '/data/queue.journal (deleted)'; }
