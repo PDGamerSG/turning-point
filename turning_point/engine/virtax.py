@@ -265,10 +265,11 @@ class VirtaxEngine:
         disk = await self._image(image)
         return await self._new(disk, None, self.shape)
 
-    async def open(self, moment: Moment, *, keep: Keep = "whole") -> VirtaxRoom:
+    async def open(self, moment: Moment, *, keep: Keep = "whole", keep_clock: bool = False) -> VirtaxRoom:
+        """Ask a patched worker to keep a whole point's clock. Stock Virtax ignores the label."""
         point, shape = moment.handle
         boot = next(one.disk for one in point.disks if one.name == "boot")
-        room = await self._new(boot, point.id if keep == "whole" else None, shape, point.disks)
+        room = await self._new(boot, point.id if keep == "whole" else None, shape, point.disks, keep_clock)
         if keep == "whole" and (name := self.names.get(moment.id)):
             # A machine that starts from the disk alone names itself at boot, as the original did.
             done = await room.run(f"hostname {shlex.quote(name)}", user="root")
@@ -318,7 +319,9 @@ class VirtaxEngine:
         """A machine that is not ours, to run a command in it. It holds no place, and must never be closed."""
         return Visit(self, machine, Shape())
 
-    async def _new(self, disk: str, point: str | None, shape: Shape, frozen: Any = ()) -> VirtaxRoom:
+    async def _new(
+        self, disk: str, point: str | None, shape: Shape, frozen: Any = (), keep_clock: bool = False
+    ) -> VirtaxRoom:
         await self.places.acquire()
         try:
             if self.closing:
@@ -330,7 +333,7 @@ class VirtaxEngine:
                     self.client.machine.create,
                     virtax.FromPoint(point=point, disk=copied),
                     devices=devices,
-                    labels=self.labels,
+                    labels=self.labels | {"virtax-keep-clock": "true"} if keep_clock else self.labels,
                     wait=True,
                 )
             else:

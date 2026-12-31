@@ -106,3 +106,29 @@ async def test_the_name_is_asked_before_the_machine_is_held(monkeypatch):
     held.append(True)
     await room.save("a")
     assert one.names == {"p1": "backup"}
+
+
+async def test_only_the_whole_copy_that_asks_keeps_the_clock(monkeypatch):
+    from types import SimpleNamespace as Some
+    from unittest.mock import AsyncMock
+
+    from turning_point.engine import Moment
+    from turning_point.engine import virtax as engine
+
+    create = AsyncMock()
+    client = Some(
+        machine=Some(create=create), disk=Some(copy=AsyncMock(return_value=Some(id="d2", failed=None)))
+    )
+    one = engine.VirtaxEngine(client=client, run_id="test")
+    monkeypatch.setattr(engine, "arrived", lambda *_: "m")
+    moment = Moment("p1", "a", handle=(Some(id="p1", disks=[Some(name="boot", disk="d")]), engine.Shape()))
+    await one.open(moment, keep_clock=True)
+    await one.open(moment)
+    await one.open(moment, keep="files", keep_clock=True)
+    plain = {"turning-point-run": "test"}
+    assert [call.kwargs["labels"] for call in create.await_args_list] == [
+        plain | {"virtax-keep-clock": "true"},
+        plain,
+        plain,
+    ]
+    assert all(call.kwargs["labels"] == plain for call in client.disk.copy.await_args_list)
