@@ -22,7 +22,7 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk r
 
 **Try it yourself:** open [`docs/view.html`](docs/view.html) from a clone, one file and no server, and give both copies the same command. Judges: [a two-minute and a ten-minute path](JUDGES.md).
 
-**Software that is not ours.** We arranged these incidents. By the times of our own commits, each prediction in this table was written before its incident was built. Both were pushed together, so nobody else can check the order; what can be checked is that no solve on Virtax had run. Two of them were written by [test users who knew nothing of the project](docs/your-own-incident.md#has-a-stranger-managed-it), automated agents, and solved on Virtax at the first attempt ([Redis](https://github.com/PDGamerSG/turning-point/actions/runs/52873092333), [Mosquitto](https://github.com/PDGamerSG/turning-point/actions/runs/52874733019)).
+**Software that is not ours.** We arranged these incidents. By the times of our own commits, each prediction in this table was written before its incident was built, or, for the two by test users, before its first test. Both were pushed together, so nobody else can check the order; what can be checked is that no solve on Virtax had run. Two of them were written by [test users who knew nothing of the project](docs/your-own-incident.md#has-a-stranger-managed-it), automated agents, and solved on Virtax at the first attempt ([Redis](https://github.com/PDGamerSG/turning-point/actions/runs/52873092333), [Mosquitto](https://github.com/PDGamerSG/turning-point/actions/runs/52874733019)).
 
 | | A copy of the disk recommends | On the live machine | As predicted? |
 |---|---|---|---|
