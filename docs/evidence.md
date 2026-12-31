@@ -168,6 +168,8 @@ So the harm is real but specific: it needs unfinished work that lives only in me
 
 **The one test,** `whole` against `files`: only `whole` passed 54, only `files` 4, of 168 problems with a result for both; +23 to +38 points, p < 0.001, exact McNemar. With every sitting without a result counted as a fail: p < 0.001. Without `held_lock`: p < 0.001. The test treats the problems as independent, but those of one kind share a mechanism, so it is too sure of itself.
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="exam-dark.svg"><img src="exam-light.svg" alt="In the kinds of problem in the lessons: 95, 48 and 19 of 96. In new kinds: 57, 54 and 33 of 72."></picture>
+
 The parts below have no test of their own.
 
 | | untrained | lessons from the disk | lessons from whole copies |
@@ -202,11 +204,17 @@ Rules without thinking, for comparison: always continue 108, always do it again 
 **What it does not show.**
 
 - **The gain is on the kinds it practised:** 95 against 48 of 96, only `whole` passed 47, only `files` none. **On kinds never practised we found no clear difference:** 57 against 54 of 72, only `whole` passed 7, only `files` 4. By kind, `whole` is ahead in 4 of 7 and `files` in 1.
-- **In the new kinds neither shows judgement.** `poison_job` says nothing: the untrained student passes all 24 too. In `leader_lease` `whole` forced the change although the holder was alive in 4 of 12 cases, `files` in 1. In `sign_off` `whole` passes 11 of 12 live problems and 2 of 12 dead ones, nearly always with the same two commands. That looks like a habit.
+- **In the new kinds neither shows judgement.** `poison_job` says nothing: the untrained student passes all 24 too. For the other two see below.
 - **Not all of it is about doing live work again.** 23 of the 50 problems between them come from `held_lock`: a forgotten lock that a copy of the disk does not have. We had said so before.
 - **Not clearly better than one simple rule.** "Continue, and do it again only if the machine refuses" passes 144 of 168 without looking at the machine. `whole` has 152; only `whole` passed 13, only the rule 5, p = 0.10, a comparison we had not planned. A rule with the fixed list for `held_lock` would reach 156, partly on paper, and `whole` stays below it.
 - **168 problems are not 168 pieces of evidence.** Within a kind nearly all attempts are one pattern of commands. What separates the two students is three mechanisms: `export_job`, `unsent_buffer` and `held_lock`.
 - One small model, one training run for each arm, problems written by us. So these two trained models differ. That full copies train better agents in general does not follow.
+
+**Why the lesson did not carry over.** We read the answers of the student of the whole copies in the two new kinds.
+
+In `leader_lease` a role has to move to another node. If the holder is alive it must hand over, otherwise its open work is sent twice. In the four failed problems the student read "I hold the role, 9 item(s) in hand" (or 3, or 5) and then forced the change all the same. What it did depended less on the answer than on which command it had looked with. After `role status` it forced in 14 of 16 cases: in 10 the holder was gone and that was right, in 4 it was alive. After `svc status`, which shows the same words, it passed 8 of 8. That is a look that no lesson had taught it. We do not know why it did better with it. The rest is what a learned chain of commands looks like, and not somebody who asks "is it alive?".
+
+In `sign_off` a mailing needs a signature, and a crew that waits for it. The student looked at the list of signatures, signed, and said DONE. That is right if a crew is waiting, 11 of 12, and leaves the mailing unsent if none is, 10 of 12. In none of the 24 problems did it ask whether a crew was there. The student of the disk copies asked in 17 of 24, but mostly could not use the answer. No lesson showed a problem that needs two right commands of two different tools.
 
 **Did one instruction help?** The untrained student with the whole lesson in its instructions passes 49 of 168, no more than without it ([follow-up](follow-up.md)). It was one wording, and an untrained student that rarely acts. More wordings are being tried.
 
