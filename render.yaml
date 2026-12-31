@@ -1,0 +1,29 @@
+# The website, as a static site on Render. docs/view.html and results/exam.json are read during the build and lie
+# outside site/, so there is no rootDir: Render would hide them from the build.
+services:
+  - type: web
+    name: turning-point
+    runtime: static
+    branch: main
+    buildCommand: cd site && npm ci && npm run build
+    staticPublishPath: ./site/dist
+    buildFilter:
+      paths:
+        - site/**
+        - docs/view.html
+        - results/exam.json
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: SKIP_INSTALL_DEPS # the Python packages of the repository are not needed for the page
+        value: "true"
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+    domains:
+      - turning-point.pallabdas.me
