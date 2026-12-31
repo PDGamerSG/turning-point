@@ -9,9 +9,9 @@ captured in the middle of that, and each capture is opened twice. Checked in eve
                 and TCP throws them away as old, without a word. But the tokens are new, so for these numbers
                 the two ends remember different ones.
   goes on       every connection stays open, and its numbers go on without a gap
-  alone         a copy reaches neither the outside nor the machines it was copied from. With --own-network they
-                all have the same addresses at the same time, so a message that went astray would show as a gap
-                or as another token
+  alone         a copy reaches neither the outside nor the machines it was copied from. With --own-network
+                they all have the same addresses at the same time, so a message that went astray would show
+                as a gap or as another token
 
 `--careless` captures the machines one after another while they run. It must find
 messages that were never sent, or the check is blind.
