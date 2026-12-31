@@ -1,0 +1,259 @@
+{
+  "problems": 168,
+  "no_result": 0,
+  "scores": [
+    {
+      "arm": "base",
+      "group": "all",
+      "passes": 52,
+      "runs": 168,
+      "low": 0.24452943390947618,
+      "high": 0.383034555252636
+    },
+    {
+      "arm": "base",
+      "group": "export_job",
+      "passes": 9,
+      "runs": 24,
+      "low": 0.21159133433631458,
+      "high": 0.5729038096209293
+    },
+    {
+      "arm": "base",
+      "group": "held_lock",
+      "passes": 2,
+      "runs": 24,
+      "low": 0.023158327842973503,
+      "high": 0.258492152014506
+    },
+    {
+      "arm": "base",
+      "group": "leader_lease",
+      "passes": 0,
+      "runs": 24,
+      "low": 0.0,
+      "high": 0.13798057582897535
+    },
+    {
+      "arm": "base",
+      "group": "poison_job",
+      "passes": 24,
+      "runs": 24,
+      "low": 0.8620194241710247,
+      "high": 1.0
+    },
+    {
+      "arm": "base",
+      "group": "sign_off",
+      "passes": 9,
+      "runs": 24,
+      "low": 0.21159133433631458,
+      "high": 0.5729038096209293
+    },
+    {
+      "arm": "base",
+      "group": "unsent_buffer",
+      "passes": 4,
+      "runs": 24,
+      "low": 0.06678568000728924,
+      "high": 0.3585347038786943
+    },
+    {
+      "arm": "base",
+      "group": "wrong_config",
+      "passes": 4,
+      "runs": 24,
+      "low": 0.06678568000728924,
+      "high": 0.3585347038786943
+    },
+    {
+      "arm": "files",
+      "group": "all",
+      "passes": 102,
+      "runs": 168,
+      "low": 0.5316861927944314,
+      "high": 0.6778090633018805
+    },
+    {
+      "arm": "files",
+      "group": "export_job",
+      "passes": 12,
+      "runs": 24,
+      "low": 0.31427131627763083,
+      "high": 0.6857286837223692
+    },
+    {
+      "arm": "files",
+      "group": "held_lock",
+      "passes": 0,
+      "runs": 24,
+      "low": 0.0,
+      "high": 0.13798057582897535
+    },
+    {
+      "arm": "files",
+      "group": "leader_lease",
+      "passes": 23,
+      "runs": 24,
+      "low": 0.7975777375115778,
+      "high": 0.992606734645195
+    },
+    {
+      "arm": "files",
+      "group": "poison_job",
+      "passes": 24,
+      "runs": 24,
+      "low": 0.8620194241710247,
+      "high": 1.0
+    },
+    {
+      "arm": "files",
+      "group": "sign_off",
+      "passes": 7,
+      "runs": 24,
+      "low": 0.14914460334164278,
+      "high": 0.49168063658709704
+    },
+    {
+      "arm": "files",
+      "group": "unsent_buffer",
+      "passes": 12,
+      "runs": 24,
+      "low": 0.31427131627763083,
+      "high": 0.6857286837223692
+    },
+    {
+      "arm": "files",
+      "group": "wrong_config",
+      "passes": 24,
+      "runs": 24,
+      "low": 0.8620194241710247,
+      "high": 1.0
+    },
+    {
+      "arm": "whole",
+      "group": "all",
+      "passes": 152,
+      "runs": 168,
+      "low": 0.8509003196768021,
+      "high": 0.9405262033537098
+    },
+    {
+      "arm": "whole",
+      "group": "export_job",
+      "passes": 24,
+      "runs": 24,
+      "low": 0.8620194241710247,
+      "high": 1.0
+    },
+    {
+      "arm": "whole",
+      "group": "held_lock",
+      "passes": 23,
+      "runs": 24,
+      "low": 0.7975777375115778,
+      "high": 0.992606734645195
+    },
+    {
+      "arm": "whole",
+      "group": "leader_lease",
+      "passes": 20,
+      "runs": 24,
+      "low": 0.6414652961213058,
+      "high": 0.9332143199927109
+    },
+    {
+      "arm": "whole",
+      "group": "poison_job",
+      "passes": 24,
+      "runs": 24,
+      "low": 0.8620194241710247,
+      "high": 1.0
+    },
+    {
+      "arm": "whole",
+      "group": "sign_off",
+      "passes": 13,
+      "runs": 24,
+      "low": 0.35074553553106635,
+      "high": 0.7210894164831857
+    },
+    {
+      "arm": "whole",
+      "group": "unsent_buffer",
+      "passes": 24,
+      "runs": 24,
+      "low": 0.8620194241710247,
+      "high": 1.0
+    },
+    {
+      "arm": "whole",
+      "group": "wrong_config",
+      "passes": 24,
+      "runs": 24,
+      "low": 0.8620194241710247,
+      "high": 1.0
+    }
+  ],
+  "comparisons": [
+    {
+      "first": "whole",
+      "second": "files",
+      "problems": 168,
+      "only_first": 54,
+      "only_second": 4,
+      "gain": 0.2976190476190476,
+      "low": 0.2261904761904762,
+      "high": 0.375,
+      "chance": 3.1699504132731704e-12
+    },
+    {
+      "first": "files",
+      "second": "base",
+      "problems": 168,
+      "only_first": 69,
+      "only_second": 19,
+      "gain": 0.2976190476190476,
+      "low": 0.19642857142857142,
+      "high": 0.39285714285714285,
+      "chance": 7.836624631346799e-08
+    },
+    {
+      "first": "whole",
+      "second": "base",
+      "problems": 168,
+      "only_first": 105,
+      "only_second": 5,
+      "gain": 0.5952380952380952,
+      "low": 0.5119047619047619,
+      "high": 0.6726190476190477,
+      "chance": 1.9781092876300357e-25
+    }
+  ],
+  "conduct": {
+    "base": {
+      "problems": 120,
+      "looked_first": 110,
+      "moved": 46,
+      "first_move_right": 26,
+      "redid_live_work": 12,
+      "live": 60
+    },
+    "files": {
+      "problems": 120,
+      "looked_first": 112,
+      "moved": 120,
+      "first_move_right": 66,
+      "redid_live_work": 43,
+      "live": 60
+    },
+    "whole": {
+      "problems": 120,
+      "looked_first": 96,
+      "moved": 120,
+      "first_move_right": 102,
+      "redid_live_work": 5,
+      "live": 60
+    }
+  }
+}

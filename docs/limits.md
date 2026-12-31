@@ -16,4 +16,4 @@
 - Files-only advice is not always wrong. If the work is already dead, both kinds of copy agree. For a pure code bug, saving files is enough.
 - If services are stopped politely before the copy, two of our kinds of problem do not give the wrong advice at all: the stop itself finishes the work ([follow-up question 2](follow-up.md)).
 - A files-only copy boots again, and that also starts services somebody had stopped. Such a copy can look solved when the original machine still needs a start command. We count these cases apart ("too early") and not as lost.
-- The exam has one model and one training run per arm.
+- The exam has one model and one training run per arm. Its gain did not carry over to kinds of problem that the students had not practised: 57 against 54 of 72.
