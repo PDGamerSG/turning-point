@@ -14,7 +14,7 @@
 | Acts on the real machine | **yes**, after confirmation | **yes**, on request | no |
 | Needs a description of the state from you | no, only a health check | no, only a check that also counts lost orders | yes |
 
-**Where they are better.** Both repair the real machine and need less from the user: a health check is enough. vx-ramify handled several machines before us, and needs nothing inside the guests for it. Placebo finds cures nobody listed, such as one connection among two hundred, and has untreated copies as a control for illnesses that pass by themselves.
+**Where they are better.** Both repair the real machine and need less from the user: a health check is enough. vx-ramify handled several machines before us, and keeps their connections. Placebo finds cures nobody listed, such as one connection among two hundred, and has untreated copies as a control for illnesses that pass by themselves.
 
 **What we add.** They look for one way that works. We also say which commands take every way out, how many steps are left, and what somebody would have believed who only had the disk. That costs far more copies and a description of the state.
 
