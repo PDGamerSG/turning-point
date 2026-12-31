@@ -1,4 +1,12 @@
-# A copy keeps the clock of its point
+# Two patches to Virtax 0.1.28
+
+Both exist because of something a rehearsal needs: a copy that goes on exactly as the original would. Both change
+nothing for anybody who does not ask for them. They apply one after the other.
+
+1. [A copy keeps the clock of its point](#a-copy-keeps-the-clock-of-its-point): [`keep-clock.patch`](keep-clock.patch)
+2. [A copied network keeps its addresses](#a-copied-network-keeps-its-addresses): [`network-apart.patch`](network-apart.patch)
+
+## A copy keeps the clock of its point
 
 A backup can give up before anyone tries a command. The
 [earlier run](../docs/what-a-copy-changes.md) found that restic lost its lock
@@ -8,7 +16,7 @@ wall clock. Its uptime had barely changed.
 [This patch](keep-clock.patch) lets a whole copy start at the time of the
 point. It is off by default. The [predictions](PREDICTION.md) came first.
 
-## Two PostgreSQL servers
+### Two PostgreSQL servers
 
 A primary and a standby that follows it, stock PostgreSQL 17 with its default
 limit: a replication connection that was silent for 60 seconds is ended. Both
@@ -34,7 +42,7 @@ ordinary = await engine.open(point)
 kept = await engine.open(point, keep_clock=True)
 ```
 
-## A live backup
+### A live backup
 
 One point of a running restic backup, opened at three ages on
 [a free GitHub runner](https://github.com/PDGamerSG/turning-point/actions/runs/52969519004).
@@ -50,12 +58,12 @@ All nine clock readings and both ends were as predicted.
 | 24 minutes old, default | 1,440.16 s | **gave up**: `failed to refresh lock in time` |
 | 24 minutes old, kept | 0.02 s | **saved the day** |
 
-## Tests
+### Tests
 
 With the patch, 1,551 of Virtax's own worker and VMM tests pass, and 191 are
 ignored as in Virtax itself. We ran them in Docker on Arm, where no test needs KVM.
 
-## How it works
+### How it works
 
 The engine puts the label `virtax-keep-clock=true` on the new machine alone.
 A stock worker ignores it. The worker can read labels in the cluster record.
@@ -89,11 +97,72 @@ external services or a guest that sets its own time again. Outside clocks
 keep going. A certificate can look too new. A token can look valid after
 the issuer has stopped accepting it.
 
+## A copied network keeps its addresses
+
+A machine that is started from a point may have the address of its original, but
+not while the original has it. So a copy of several machines gets new addresses,
+and every connection between them dies. The usual way around it puts something
+into each machine: an overlay network, address translation, an agent. We had
+[one too](../turning_point/engine/group.py).
+
+With [this patch](network-apart.patch) a copy of a network has the addresses of
+its source, at the same time as the source and as every other copy. Nothing is
+put into the machines, so any image will do, and running machines of somebody
+else's too.
+
+### How it works
+
+Virtax already keeps address spaces apart. A network that is connected to an
+EVPN fabric has a scope of its own, and the packet programs look for a machine
+by scope and address. Their source says it: "Two nets of two scopes may have one
+address, and nothing of the one reaches the other." Only the rules around it ask
+for a real fabric. So the patch is small: about 100 lines without its tests.
+
+- The last 1,048,576 network numbers, from `0xF00000`, name no routed network
+  any more. A network with such a number is **apart**: a scope of its own, and
+  connected to nothing.
+- Its range may be the cluster's own. Its machines go on any worker whose build
+  keeps scopes. No session with a fabric is needed.
+- No speaker is told of it. Nothing that comes from a fabric is looked for in it,
+  and what its machines send elsewhere is dropped.
+- Names are answered inside each copy, by Virtax's own name server. That took two
+  changes. The server listened on every device of a host without a fabric, so it
+  could not listen in a second scope. And the device for names had no address, so
+  Linux dropped the questions wherever `rp_filter` is 2, as on Ubuntu.
+
+The caller asks with what is there already, `virtax.Evpn(vni=...)` and any route
+target. No field is new, in the API or the SDKs. [`apart.py`](../turning_point/engine/apart.py)
+does it, and tries another number if one is taken.
+
+### What it allows
+
+```sh
+python -m turning_point.check incident.toml --own-network --machine db=ID --machine desk=ID
+```
+
+Running machines that work together are held for some tenths of a second and
+captured. Then every command is tried on copies of all of them, with their
+addresses, names and open connections.
+[`prove_check_group.py`](../scripts/prove_check_group.py) does that to two
+machines from two official images, with nothing of ours in them.
+
+### What it does not do
+
+- **It takes numbers away from fabrics.** Somebody whose fabric uses a number from
+  `0xF00000` up cannot connect that network any more. For Virtax itself a kind of
+  network of its own would be better. It needs a new field in the API and the
+  SDKs, and we did not want to change those.
+- We ran it on one worker. The programs carry scopes between workers too, but we
+  did not try that with this patch.
+- A public port cannot lead to a machine on such a network. Virtax has that rule
+  for every network with a scope.
+- The copies hold the secrets of their originals, as every whole copy does.
+
 ## Run on a disposable single node
 
-The [clock workflow](../.github/workflows/clock.yml) uses two free x86-64
-Ubuntu runners. The build has 22 minutes. The proof has 38 minutes including
-cluster setup and cleanup. The build passes the two binaries, checksums and
+The workflow [patch](../.github/workflows/patch.yml) uses free x86-64 Ubuntu
+runners: one to build, and a fresh one for each proof. The build passes the
+three binaries, checksums and
 licence files to the proof job. There is no need for a cluster key in GitHub.
 
 Run the commands below from the project root in separate Actions steps.
@@ -118,7 +187,7 @@ The installer compares the running worker and every VMM with the build.
 It leaves the storage and speaker services running. Restore uses the same
 empty-worker checks. It needs no build directory.
 
-## Read the proof
+### Read the proof
 
 Both modes use one patched worker. Default rows exercise its stock clock
 path. The script takes one point of the live restic incident. It opens
