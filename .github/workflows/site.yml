@@ -1,0 +1,46 @@
+name: site
+on:
+  push:
+    branches: [main]
+    paths: [site/**, docs/view.html, results/exam.json, .github/workflows/site.yml]
+  pull_request:
+    paths: [site/**, docs/view.html, results/exam.json, .github/workflows/site.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+      - run: npm ci
+        working-directory: site
+      - run: npm run build
+        working-directory: site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site/dist
+  publish:
+    # Only once somebody has switched GitHub Pages on for this repository.
+    if: github.ref == 'refs/heads/main' && github.event.repository.has_pages
+    needs: build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

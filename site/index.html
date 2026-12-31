@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Turning Point: rehearse on the machine as it is, memory included</title>
+    <meta
+      name="description"
+      content="Turning Point tries every command of your runbook in whole copies of a live machine and shows which ones you can never take back."
+    />
+    <meta name="theme-color" content="#bfc7cc" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <noscript>
+      The copies and the map on this page need JavaScript. Everything they show is also in the
+      <a href="https://github.com/PDGamerSG/turning-point">repository</a>.
+    </noscript>
+    <a class="skip" href="#main">Skip to the content</a>
+    <header class="bar-top">
+      <a class="mark" href="#main">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="14" fill="#f7f9fa" />
+          <path d="M2 16a14 14 0 0 0 28 0z" fill="#14191d" />
+          <circle cx="16" cy="16" r="14" fill="none" stroke="#14191d" stroke-width="2.5" />
+        </svg>
+        Turning Point
+      </a>
+      <nav aria-label="Main">
+        <a href="#map">Map</a>
+        <a href="#findings">Findings</a>
+        <a href="#exam">Exam</a>
+        <a href="#limits">Limits</a>
+        <a class="button small" href="https://github.com/PDGamerSG/turning-point">GitHub</a>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero">
+        <canvas aria-hidden="true"></canvas>
+        <div class="says">
+          <h1>The rehearsal passed. Then it lost every order.</h1>
+          <p>
+            Stock PostgreSQL 17. Last night’s batch marked 40 of 436 orders as paid and still has to be committed. Behind
+            it waits a <mark>delete</mark> that somebody typed into the wrong window. Only the memory knows about it.
+          </p>
+        </div>
+        <div class="frame"></div>
+        <div class="sides" aria-live="polite">
+          <div class="side" data-side="whole">
+            <h2>Whole copy</h2>
+            <p class="kept">Memory, processes and disk</p>
+            <p class="count"><number-flow></number-flow> orders</p>
+            <p class="verdict"></p>
+          </div>
+          <div class="side" data-side="disk">
+            <h2>Copy of the disk</h2>
+            <p class="kept">Started again without its memory</p>
+            <p class="count"><number-flow></number-flow> orders</p>
+            <p class="verdict"></p>
+          </div>
+        </div>
+        <div class="tries">
+          <button type="button" class="button" data-try>Commit the batch in both</button>
+          <button type="button" class="button quiet" data-try>End the delete first, then commit</button>
+          <button type="button" class="button" data-rewind>Rewind both</button>
+          <p class="after" aria-live="polite"></p>
+        </div>
+      </section>
+
+      <section class="what">
+        <p class="big">
+          Turning Point tries every command of your runbook in whole copies of a live machine, from every state they lead
+          to. It shows which ones solve the incident, and after which ones nothing on your list helps any more.
+        </p>
+        <p>
+          It works in <a href="https://virtax.dev">Virtax</a> copies on private networks with no way out. The original is
+          only captured. No command is ever given to it.
+        </p>
+      </section>
+
+      <section class="map" id="map">
+        <div class="intro">
+          <h2>Above the line you can still win</h2>
+          <p>
+            Every dot is a state of the machine, every curve a command. Below the line, no listed command helps any more,
+            in any order. The commands that cross it are the ones you want to know before you type them.
+          </p>
+          <label>
+            <span>Incident</span>
+            <select></select>
+          </label>
+          <p class="story"></p>
+        </div>
+        <div class="field">
+          <svg aria-hidden="true"></svg>
+          <div class="panel" data-lenis-prevent>
+            <div class="state" aria-live="polite">
+              <b></b>
+              <ul></ul>
+            </div>
+            <h3>Give a command</h3>
+            <ul class="moves"></ul>
+            <button type="button" class="again">Go back to the start</button>
+          </div>
+          <p class="size"></p>
+        </div>
+        <p class="key">
+          <span><i class="k memory"></i>Something that matters is only in memory</span>
+          <span><i class="k"></i>Can be solved</span>
+          <span><i class="k solved"></i>Solved</span>
+          <span><i class="k lost"></i>Lost</span>
+        </p>
+      </section>
+
+      <section class="findings" id="findings">
+        <h2>What a copy of the disk recommends, and what that does to the live machine</h2>
+        <p class="lead">
+          Five incidents in software that is not ours. We or our test users, which were AI agents, arranged them. In the
+          last one the copy of the disk was right.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Incident</th>
+              <th scope="col">The disk copy recommends</th>
+              <th scope="col">On the live machine</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><a href="#map" data-open="postgres-queue-live">PostgreSQL, a forgotten delete</a></th>
+              <td data-head="The disk copy recommends">Commit the batch</td>
+              <td data-head="On the live machine"><strong>Every order is lost</strong></td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#map" data-open="graphile-worker-live">Graphile Worker, a locked job</a></th>
+              <td data-head="The disk copy recommends">Force-unlock the worker</td>
+              <td data-head="On the live machine"><strong>The partner gets the order twice</strong></td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#map" data-open="mosquitto-new-password">Mosquitto, a new password</a></th>
+              <td data-head="The disk copy recommends">Send the orders again</td>
+              <td data-head="On the live machine"><strong>Every order is booked twice</strong></td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#map" data-open="redis-misconf">Redis, every write refused</a></th>
+              <td data-head="The disk copy recommends">Nothing. It looks healthy, and 36 orders are gone</td>
+              <td data-head="On the live machine"><strong>A restart loses them.</strong> Two other commands save all</td>
+            </tr>
+            <tr>
+              <th scope="row"><a href="#map" data-open="etcd-space-exceeded">etcd, out of space</a></th>
+              <td data-head="The disk copy recommends">Compact or disarm</td>
+              <td data-head="On the live machine">The same. The disk copy is right</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="rule">
+          <p class="big">
+            In 25 published incidents, the disk copy’s advice lost 16 times, in whole or in part. All 16 had something that
+            existed <mark>only in memory</mark>.
+          </p>
+          <p>
+            Where nothing did, and every service ran, its advice was right in 29 of 29. So you often do not need this tool,
+            and there is
+            <a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/when-is-a-disk-copy-enough.md"
+              >a rule for telling when</a
+            >.
+          </p>
+        </div>
+      </section>
+
+      <section class="exam" id="exam">
+        <div>
+          <h2>We taught one small model twice</h2>
+          <p>
+            Same model, same conversations, same settings. The only difference: whether the teacher’s copies had kept the
+            memory. Then both sat an exam of 168 problems.
+          </p>
+          <p>
+            The one taught by whole copies passed 152, the other 102. Trained again from another start: 144 against 91.
+          </p>
+          <p>
+            <strong>The gain is on the kinds of problem it had practised.</strong> On new kinds there is no clear
+            difference, and a fixed rule that only reacts to a refusal passes 144 of 168 too.
+          </p>
+          <p>
+            <a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/evidence.md#the-exam"
+              >Read the plan, the scores and the weak points</a
+            >
+          </p>
+        </div>
+        <div class="plots">
+          <h3>Problems passed, kinds it had practised</h3>
+          <div data-group="practised"></div>
+          <h3>Problems passed, new kinds</h3>
+          <div data-group="new"></div>
+          <details id="kinds">
+            <summary>Scores for each kind of problem</summary>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Kind</th>
+                    <th scope="col">Whole copies</th>
+                    <th scope="col">Disk copies</th>
+                    <th scope="col">Not taught</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section class="how">
+        <h2>How one incident is solved</h2>
+        <ol>
+          <li><b>Capture.</b> One instant of the running machine: memory, processes and disk.</li>
+          <li><b>Try everything.</b> Each command runs in its own new machine from that instant.</li>
+          <li><b>Copy the copies.</b> Every new state is captured too, until no new state appears.</li>
+          <li><b>Cut the power.</b> The same frozen disk starts without its memory. That is the control.</li>
+          <li><b>Work backwards.</b> From the solved states to the start, each command is marked.</li>
+        </ol>
+        <p>
+          The solver checks itself: it repeated 1,260 of its steps on another path, and all ended the same.
+          <a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/how-it-uses-virtax.md"
+            >How it uses Virtax, call by call</a
+          >
+        </p>
+      </section>
+
+      <section class="limits" id="limits">
+        <h2>What it cannot tell you</h2>
+        <ul>
+          <li>How often real incidents are of the losing kind. We or our test users arranged every one of these.</li>
+          <li>
+            Whether a command that is not on your list would help. “Lost” holds for the listed commands, and for what the
+            incident’s own state command shows.
+          </li>
+          <li>
+            Whether you needed a rehearsal at all. In five of our seven live incidents in public software with work at risk
+            in memory, a standard command already shows the danger. So look first.
+          </li>
+          <li>
+            The truth about software that checks who it is. A copy has a new name, and in one incident, restic, that made
+            the whole copy wrong and the disk copy right.
+          </li>
+        </ul>
+        <p>
+          <a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/limits.md">All limits</a> and
+          <a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/hard-questions.md">ten hard questions</a>
+        </p>
+      </section>
+
+      <section class="run" id="run">
+        <h2>Try it on your own runbook</h2>
+        <p>
+          Describe your machine, its commands, and how to tell that it is solved. The first check needs only
+          <a href="https://docs.astral.sh/uv/">uv</a> and Docker.
+        </p>
+        <div class="line">
+          <code>git clone https://github.com/PDGamerSG/turning-point</code>
+          <button type="button" data-copy>Copy</button>
+        </div>
+        <div class="line">
+          <code>uv run python -m turning_point.check incidents/my-incident/incident.toml --docker</code>
+          <button type="button" data-copy>Copy</button>
+        </div>
+        <p class="ways">
+          <a class="button" href="https://github.com/PDGamerSG/turning-point/blob/main/docs/your-own-incident.md"
+            >Describe your incident</a
+          >
+          <a class="button quiet" href="https://github.com/PDGamerSG/turning-point/blob/main/docs/running-it.md"
+            >Run it on Virtax without a server</a
+          >
+        </p>
+      </section>
+    </main>
+
+    <footer data-step="on">
+      <ul class="lines">
+        <li class="gone">a delete that waits for its turn</li>
+        <li>436 orders in a table</li>
+        <li class="gone">a payout, sent but not yet booked</li>
+        <li class="gone">36 orders nobody has saved</li>
+        <li>a log that says: committed</li>
+        <li class="gone">a job the partner is still working on</li>
+      </ul>
+      <div class="switch">
+        <button type="button" class="button" data-power></button>
+        <p data-says aria-live="polite"></p>
+      </div>
+      <p class="end">
+        Made for the Virtax holiday hackathon. <a href="https://github.com/PDGamerSG/turning-point">Source</a>,
+        <a href="https://github.com/PDGamerSG/turning-point/blob/main/LICENSE">Apache-2.0</a>. PostgreSQL, Graphile Worker,
+        Mosquitto, Redis, etcd and Virtax are the work of others.
+      </p>
+    </footer>
+  </body>
+</html>
