@@ -1,26 +1,15 @@
 #!/usr/bin/env bash
-# Use only on the empty single-node cluster from scripts/install-virtax.sh.
+# Use only on the empty single-node cluster from scripts/install-virtax.sh, and throw that cluster away afterwards.
+# There is no way back: the patched programs raise the cluster to rules that no released Virtax knows.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=/usr/local/bin
-backup=/var/lib/virtax/clock-original
 unit=virtax-worker.service
 control=virtax-control.service
-mode=${1:-install}
-case $mode in
-    install)
-        source_dir=$PWD/runs/clock/bin
-        (cd "$source_dir" && sha256sum --check SHA256SUMS)
-        : "${ROOM_IMAGE:?Run scripts/room-image.sh incidents/restic first}" "${ROOM_USER:?}" "${ROOM_TOKEN:?}"
-        : "${VIRTAX_API:?Run scripts/install-virtax.sh first}" "${VIRTAX_API_KEY:?}"
-        ;;
-    restore)
-        source_dir=$backup
-        sudo test -f "$backup/SHA256SUMS" || { echo "No original binaries saved"; exit 1; }
-        sudo sh -c 'cd "$1" && sha256sum --check SHA256SUMS' sh "$backup"
-        ;;
-    *) echo "usage: $0 [install|restore]" >&2; exit 2 ;;
-esac
+source_dir=$PWD/runs/clock/bin
+(cd "$source_dir" && sha256sum --check SHA256SUMS)
+: "${ROOM_IMAGE:?Run scripts/room-image.sh FOLDER first}" "${ROOM_USER:?}" "${ROOM_TOKEN:?}"
+: "${VIRTAX_API:?Run scripts/install-virtax.sh first}" "${VIRTAX_API_KEY:?}"
 
 # KillMode=process leaves the spare VMMs running across a worker restart.
 # Follow installer/node/install-node.sh. Never end a VMM holding a machine.
@@ -37,21 +26,13 @@ if machines != {} or regions or any(pathlib.Path("/sys/class/net").glob("virtax-
     raise SystemExit(f"Worker still holds machines or devices ({len(machines)} machines, {regions} regions)")
 PY
 }
-if [[ $mode == install ]]; then sudo systemctl is-active "$unit"; fi
+sudo systemctl is-active "$unit"
 # The worker can release the last machine just after the API reports it gone.
 for _ in {1..15}; do
     if empty 2>/dev/null; then break; fi
     sleep 1
 done
 empty
-if [[ $mode == install ]] && ! sudo test -e "$backup"; then
-    sudo install -d -m 700 "$backup"
-    sudo cp -p "$bin"/virtax-{worker,vmm,control} "$backup/"
-    sudo sh -c 'cd "$1" && sha256sum virtax-worker virtax-vmm virtax-control > SHA256SUMS' sh "$backup"
-fi
-if [[ $mode == install ]]; then
-    sudo sh -c 'cd "$1" && sha256sum --check SHA256SUMS' sh "$backup"
-fi
 sudo systemctl stop "$unit" "$control"
 trap 'sudo systemctl start "$control" "$unit"' EXIT
 empty
@@ -80,15 +61,10 @@ pid=$(systemctl show -p MainPID --value "$unit")
 sudo cmp "$source_dir/virtax-worker" "/proc/$pid/exe"
 sudo cmp "$source_dir/virtax-control" "/proc/$(systemctl show -p MainPID --value "$control")/exe"
 echo "Verified worker PID $pid"
-if [[ $mode == restore ]]; then
-    for spare in $spares; do sudo cmp "$source_dir/virtax-vmm" "/proc/$spare/exe"; done
-    echo "Verified the original VMMs"
-    exit 0
-fi
-
 # Verify the executable of every VMM while a newly booted guest answers.
 uv run --no-sync python - <<'PY'
 import asyncio, os, subprocess
+import virtax
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
 async def smoke():
@@ -104,6 +80,18 @@ async def smoke():
         for pid in pids:
             subprocess.run(["sudo", "cmp", "runs/clock/bin/virtax-vmm", f"/proc/{pid}/exe"], check=True)
         print(f"Machine {room.id} answered. Verified VMM PIDs {pids}.")
+        # The control node raises the rules by itself once every node has said that it knows them.
+        for left in reversed(range(60)):
+            scope = virtax.Evpn(vni=0xF00000, import_=["65535:0"], export=["65535:0"])
+            try:
+                made = await engine.client.network.create(range="10.64.0.0/24", extern=scope)
+                break
+            except virtax.VirtaxError:
+                if not left:
+                    raise
+                await asyncio.sleep(1)
+        await engine.client.network.remove(made.id)
+        print("Networks apart can be made")
     finally:
         await engine.close()
 

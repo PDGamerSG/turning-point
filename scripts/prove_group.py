@@ -11,7 +11,8 @@ captured in the middle of that, and each capture is opened twice. Checked in eve
   goes on       every connection stays open, and its numbers go on without a gap
   alone         a copy reaches neither the outside nor the machines it was copied from. With --own-network
                 they all have the same addresses at the same time, so a message that went astray would show
-                as a gap or as another token
+                as a gap or as another token. There it must also not reach a door that this script opens on
+                the host, and get no answer for a name of the internet
 
 `--careless` captures the machines one after another while they run. It must find
 messages that were never sent, or the check is blind.
@@ -101,6 +102,8 @@ print(json.dumps(kept | {"compared": len(both), "other_token": other}))
 """
 
 REACH = "python3 -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 2)'"
+GATEWAY = """python3 -c 'print(next(l.split()[1] for l in open("/etc/resolv.conf") if l[:4] == "name"))'"""
+DOOR = 7002
 NEXT = dict(zip(NAMES, (*NAMES[1:], NAMES[0]), strict=True))
 BEFORE = {there: here for here, there in NEXT.items()}
 
@@ -170,7 +173,12 @@ async def main() -> int:
                 if seen["received"] <= first[name]["received"]:
                     faults.append(f"{link}: it does not go on")
             elsewhere = [("the outside", "1.1.1.1", 53)]
-            if not given.own_network:
+            if given.own_network:
+                gateway = (await copy.run(f"a: {GATEWAY}", user="root")).output.strip()
+                elsewhere += [("the host", address, DOOR) for address in {gateway, host} if address]
+                if not (await copy.run("a: timeout 8 getent hosts example.com", user="root")).code:
+                    faults.append(f"{at}: a name of the internet is answered")
+            else:
                 elsewhere.append(("the original", outer, 7001))
             for where, address, port in elsewhere:
                 if names := await reached(copy, address, port):
@@ -178,7 +186,15 @@ async def main() -> int:
         finally:
             await copy.close()
 
+    async def hang_up(_, writer: asyncio.StreamWriter) -> None:
+        writer.close()
+
+    host = os.environ.get("VIRTAX_API", "").removeprefix("https://").split(":")[0]
+    door = await asyncio.start_server(hang_up, "0.0.0.0", DOOR)
     try:
+        if given.own_network and host:
+            # If the door did not work, nobody could reach it, and that would prove nothing.
+            (await asyncio.open_connection(host, DOOR))[1].close()
         original = await engine.start(os.environ["ROOM_IMAGE"])
         for name in NAMES:
             count = f"python3 -c {shlex.quote(COUNTER)} {NEXT[name]}"
@@ -201,6 +217,7 @@ async def main() -> int:
             await engine.drop(moment)
         await original.close()
     finally:
+        door.close()
         await one.close()
     print(f"{given.captures} captures of three machines, {len(opened)} copies, {3 * len(opened)} connections")
     print(f"{compared:,} messages compared at both ends")

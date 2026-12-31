@@ -8,7 +8,13 @@ on:
       - "scripts/prove_clock.py"
       - "scripts/prove_clock_group.py"
       - "scripts/prove_check_group.py"
+      - "scripts/prove_check.py"
+      - "scripts/prove_group.py"
+      - "scripts/whose_memory.py"
+      - "turning_point/check.py"
       - "turning_point/engine/apart.py"
+      - "turning_point/engine/group.py"
+      - "turning_point/engine/virtax.py"
       - ".github/workflows/patch.yml"
 
 permissions:
@@ -43,6 +49,30 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  tests:
+    name: Virtax's own tests, ${{ matrix.package }}
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [virtax-cluster, virtax-network, virtax-worker]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/go/pkg/mod
+          key: tests-26-x64-v0.1.28
+      - name: Install what the build of the packet programs needs
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "linux-headers-$(uname -r)" libelf-dev zstd
+      - run: ./virtax-patch/build.sh test ${{ matrix.package }}
+
   proof:
     needs: build
     runs-on: ubuntu-26.04
@@ -70,12 +100,6 @@ jobs:
           df -h /
           sudo journalctl --no-pager -n 120 -u virtax-worker -u virtax-storage -u virtax-control
           sudo find /run/virtax/vmm -name '*.log' -type f -exec tail -n 20 {} + || true
-      - name: Put the released programs back
-        if: always() && !cancelled()
-        run: |
-          if sudo test -f /var/lib/virtax/clock-original/SHA256SUMS; then
-            ./virtax-patch/install.sh restore
-          fi
 
   servers:
     name: two PostgreSQL servers

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Build the three server programs on Linux x86-64. See v0.1.28 setup and release/build.
+# With `test PACKAGE...` run Virtax's own tests of these packages instead, with both patches.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
@@ -42,6 +43,16 @@ zig version
 go version
 bpf-linker --version
 ./setup --go-modules
+if [[ ${1:-} == test ]]; then
+    shift
+    cargo fmt --all --check
+    # One of the tests asks cargo for the crates of every platform, and may not fetch them itself.
+    cargo fetch --locked
+    # The compiler overflows its usual stack on some of the tests.
+    export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+    for package in "$@"; do cargo test --locked --package "$package" --lib --bins; done
+    exit
+fi
 VIRTAX_RELEASE=0.1.28 VIRTAX_COMMIT="$commit" cargo build --release --locked \
     --package virtax-vmm --package virtax-worker --package virtax-control
 install -m 755 "$CARGO_TARGET_DIR"/release/virtax-{worker,vmm,control} "$out/bin/"
