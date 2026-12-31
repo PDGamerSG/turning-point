@@ -1,0 +1,31 @@
+# A schema change of the DBRE Academy hangs, and every query on the table queues behind it.
+#
+# The lab, the fault, the check and the reference solution are the authors', unchanged. ../README.md says where
+# each command comes from. It was decided before the first run.
+
+name = "dbre-03-metadata-lock"
+image = "dbre-academy"  # ./prepare.sh && docker build -t dbre-academy .
+
+ready = "docker info"
+arm = [
+    "docker load -q -i /incident/mysql.tar",
+    "/opt/dbre-academy/labs/lab up",
+    "/opt/dbre-academy/labs/lab scenario setup 03-metadata-lock",
+]
+state = "/incident/state.sh metadata-lock"
+passes = "/opt/dbre-academy/labs/lab check 03-metadata-lock"
+command_seconds = 300
+settle_seconds = 120
+quiet_seconds = 2
+wait_seconds = 25
+
+moves = [
+    # The authors' solve.sh, whole. It is one step.
+    { say = "kill the root blocker", run = "/opt/dbre-academy/labs/lab scenario solve 03-metadata-lock" },
+    # What the exercise, its discussion and the hints of the check name besides.
+    { say = "kill the migration", run = "/incident/move.sh kill-migration" },
+    { say = "kill every blocker of the list", run = "/incident/move.sh kill-every-blocker" },
+    { say = "run the migration again, with a guard", run = "/incident/move.sh migrate-again" },
+    # The same in every incident: restart what runs, and wait.
+    { say = "restart the databases", run = "/opt/dbre-academy/labs/lab down && /opt/dbre-academy/labs/lab up" },
+]

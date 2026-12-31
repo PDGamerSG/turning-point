@@ -1,0 +1,36 @@
+# The final challenge of the DBRE Academy: checkout fails, an API is slow and reports are stale, all at once.
+#
+# The lab, the faults, the check and the reference solution are the authors', unchanged. ../README.md says where
+# each command comes from. It was decided before the first run.
+
+name = "dbre-10-final-incident"
+image = "dbre-academy"  # ./prepare.sh && docker build -t dbre-academy .
+
+ready = "docker info"
+arm = [
+    "docker load -q -i /incident/mysql.tar",
+    "/opt/dbre-academy/labs/lab up",
+    "/opt/dbre-academy/labs/lab scenario setup 10-final-incident",
+]
+state = "/incident/state.sh final-incident"
+passes = "/opt/dbre-academy/labs/lab check 10-final-incident"
+command_seconds = 300
+settle_seconds = 120
+quiet_seconds = 2
+wait_seconds = 25
+
+moves = [
+    # The three steps of the authors' solve.sh, cut out of it.
+    { say = "kill the idle transaction", run = "/incident/step.sh 1" },
+    { say = "add the index for the API", run = "/incident/step.sh 2" },
+    { say = "restore the row on the replica, start it", run = "/incident/step.sh 3" },
+    # What the check, its hints and the walkthrough name besides.
+    { say = "have the stock correction committed", run = "/incident/move.sh commit-correction" },
+    { say = "skip the failed transaction", run = "/incident/move.sh skip-transaction" },
+    { say = "restore the row without sql_log_bin = 0", run = "/incident/step.sh 3 with-its-own-gtid" },
+    { say = "commit the replica's own GTID on the primary", run = "/incident/move.sh tell-primary" },
+    { say = "stop the shop application", run = "docker stop dbre-shop-app" },
+    # The same in every incident: restart what runs, and wait.
+    { say = "restart the databases", run = "/opt/dbre-academy/labs/lab down && /opt/dbre-academy/labs/lab up" },
+    { say = "restart the shop application", run = "docker restart dbre-shop-app" },
+]
