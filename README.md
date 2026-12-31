@@ -6,7 +6,7 @@ It tries every command you list in copies of live machines, memory included, fro
 
 ## One example
 
-Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and still has to be committed. Behind it hangs a `delete from orders`. Somebody typed it into the wrong window and closed the terminal, but the server has not noticed. How do you finish the batch?
+Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and still has to be committed. Behind it hangs a `delete from orders`. Somebody typed it into the wrong window and closed the terminal. The server has not noticed. How do you finish the batch?
 
 | The same instant, tried in | commit the batch | end whoever waits, then commit |
 |---|---|---|
@@ -54,18 +54,19 @@ In software that is not ours, on incidents that we or test users arranged. **The
 | | A copy of the disk recommends | On the live machine |
 |---|---|---|
 | [PostgreSQL, a forgotten delete](incidents/postgres-queue/README.md) | commit the batch | **every order is lost** |
+| [Celery, three machines, stuck workers](incidents/celery/README.md) | nothing; it has already paid | restart all: **9,000 euros are paid by mistake** |
 | [Graphile Worker, a locked job](incidents/graphile-worker/README.md) | force-unlock the worker | **the partner gets the order twice** |
 | [Mosquitto, a new password](incidents/mosquitto/README.md), by a test user | send the orders again | **every order is booked twice** |
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-One more is [rebuilt from a user's report](incidents/restic/README.md) of a broken restic repository. Its command ruined the running backup on 5 of 5 live machines, and the page says which part of the result we do not trust.
+One more is [rebuilt from a user's report](incidents/restic/README.md) of a broken restic repository. The page says which part of the result we do not trust.
 
 25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
-The solver checks itself: it repeated 1,260 of its steps on another path, and all ended the same. [All evidence](docs/evidence.md).
+It checks itself: it repeated 1,260 of its steps on another path, all ended alike. [All evidence](docs/evidence.md).
 
-**Would a look at the live machine not do?** Mostly, yes. In five of our seven live incidents on one machine a standard command shows the danger, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what a command causes.
+**Would a look at the live machine not do?** Mostly, yes. In five of our seven live incidents on one machine a standard command shows the danger, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first.
 
 **For AI agents.** A small model repaired two of these machines, 40 attempts each way. With its commands first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. With disk copies, or none, 17 to 28 of 40 did ([all attempts](docs/agents-with-a-gate.md)). Taught by whole copies, the same model passes 152 of 168 exam problems, taught by disk copies 102 (p < 0.001), [trained again](docs/follow-up.md#3-does-the-result-repeat) 144 against 91. **The gain is on the kinds of problem it had practised**, and a rule that never looks passes 144 too ([all scores](docs/evidence.md#the-exam)).
 
@@ -80,6 +81,6 @@ The solver checks itself: it repeated 1,260 of its steps on another path, and al
 
 ## Made for this hackathon
 
-All written for it, from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Redis, Mosquitto, restic, rest-server, Qwen3-4B and llama.cpp are others' work.
+All written for it, from 30 December 2026. Virtax, PostgreSQL, Celery, RabbitMQ, Graphile Worker, Node.js, etcd, Redis, Mosquitto, restic, rest-server, Qwen3-4B and llama.cpp are others' work.
 
 License: [Apache-2.0](LICENSE).
