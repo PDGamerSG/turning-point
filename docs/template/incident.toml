@@ -1,0 +1,14 @@
+# Three letters have not gone out. The worker still holds them in its memory, but nobody can see that.
+name = "letters"
+image = "turning-point-letters"          # docker build -t turning-point-letters docs/template
+
+ready = "test -e /run/worker.held"       # succeeds when the machine is up, also after a power cut
+arm = ["/incident/arm.sh"]               # breaks it; every command must succeed
+state = "/incident/state.sh"
+passes = "/incident/solved.sh"
+
+moves = [
+    { say = "let the worker send them", run = "/incident/worker.sh tell send" },
+    { say = "send them again from the list", run = "seq 3 >> /data/sent" },
+    { say = "restart the worker", run = "/incident/worker.sh restart" },
+]

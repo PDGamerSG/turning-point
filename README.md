@@ -18,6 +18,8 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and is s
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk recommends exactly the command that sets it free. [Solved on real Virtax](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md), and [what we expected, committed before anything was built](incidents/postgres-queue/PREDICTION.md).
 
+**An operator?** [Check your own runbook](docs/your-own-incident.md): a template, and a first check that needs only Docker and takes a minute.
+
 **Try it yourself:** open [`docs/view.html`](docs/view.html) from a clone, one file and no server, and give both copies the same command. Judges: [a two-minute and a ten-minute path](JUDGES.md).
 
 **Software that is not ours.** We arranged these incidents. By the times of our own commits, each prediction in this table was written before its incident was built. Both were pushed together, so nobody else can check the order; what can be checked is that no solve on Virtax had run.
@@ -192,7 +194,7 @@ A failed Virtax call is "no result". It is tried again, and if it keeps failing 
 
 **The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](incidents) is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds), and its verdicts are on the run's summary page.
 
-**On your own Virtax.** Set `VIRTAX_API` and `VIRTAX_API_KEY`. The room is an OCI image that your workers must be able to pull. [`scripts/room-image.sh`](scripts/room-image.sh) builds it and serves it from a registry on a Linux machine with Docker:
+**On your own Virtax.** Set `VIRTAX_API` (a bare address such as `10.0.0.5`, without `http://`) and `VIRTAX_API_KEY`. The room is an OCI image that your workers must be able to pull. [`scripts/room-image.sh`](scripts/room-image.sh) builds it and serves it from a registry on a Linux machine with Docker:
 
 ```sh
 uv sync --extra virtax
@@ -225,7 +227,7 @@ Shortest way out: bash /srv/finish
 
 `call-out` opens a connection to the internet. It works in the owner's machine and in none of the copies. Afterwards the machine was as before, nothing was left in the cluster, and the half-done payment still finished in it. That incident is a small one of our own on a stock Debian image.
 
-`turning_point/check.py` solves an incident of yours and says which commands of your runbook are safe right now. You describe the incident in a file:
+**[Step by step, with a template and all entries of the file](docs/your-own-incident.md).** In short: `turning_point/check.py` solves an incident of yours and says which commands of your runbook are safe right now. You describe the incident in a file:
 
 ```toml
 name = "stuck-queue"
@@ -240,6 +242,7 @@ wait_seconds = 60                               # optional: also try doing nothi
 ```
 
 ```sh
+uv run python -m turning_point.check incident.toml --docker        # only: is the file sound? Needs no Virtax
 uv run python -m turning_point.check incident.toml                 # a broken machine made from the file
 uv run python -m turning_point.check incident.toml --machine ID    # a running machine of yours, as it is now
 ```

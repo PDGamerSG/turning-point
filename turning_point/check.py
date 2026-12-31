@@ -341,7 +341,12 @@ async def main() -> int:
         return 3
 
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
-    engine = VirtaxEngine(Shape(memory=given.memory << 20), at_once=given.rooms, credentials=login)
+    try:
+        engine = VirtaxEngine(Shape(memory=given.memory << 20), at_once=given.rooms, credentials=login)
+        await engine.reach()
+    except EngineError as error:
+        print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
+        return 2
     try:
         moment = await engine.moment_of(given.machine) if given.machine else None
         if moment and given.compare:

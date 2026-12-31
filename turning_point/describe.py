@@ -104,7 +104,8 @@ async def trial(
             if second != first:
                 out.faults.append(
                     "Two machines broken in the same way show different states, so equal copies would "
-                    f"not be recognised. Leave out clocks, process numbers and random names. {differing(first, second)}"
+                    f"not be recognised. Leave out clocks, process numbers and random names. "
+                    f"{differing(first, second)}"
                 )
             await room.cut()
             await _step("after a power cut, `ready`", broken.ready(room))
@@ -143,7 +144,7 @@ async def _moves(
     out: Trial,
     saw: Callable[[str], None],
 ) -> tuple[list[str], list[str]]:
-    """Give every command once, each to a machine of its own. Answers those that solve it, and the idle ones."""
+    """Give every command once, each to its own machine. Answers those that solve it, and the idle ones."""
     solving, idle = [], []
     for move in broken.moves:
         name, room = names.get(move, move), await fresh()

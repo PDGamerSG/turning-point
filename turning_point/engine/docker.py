@@ -52,7 +52,7 @@ class DockerRoom:
 
     async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result:
         # `timeout` runs inside: killing the docker client would leave the command running.
-        inside = ["timeout", "--kill-after=1", f"{timeout:g}", "sh", "-c", command]
+        inside = ["timeout", "-k", "1", f"{timeout:g}", "sh", "-c", command]
         try:
             code, text = await docker("exec", "--user", user, self.id, *inside, timeout=timeout + 10)
         except TimeoutError:

@@ -36,6 +36,9 @@ async def limited[T](what: str, call: Awaitable[T], seconds: float = WAIT) -> T:
         raise EngineError(f"{what}: {error}") from error
 
 
+ADDRESS = "VIRTAX_API is a bare address such as 10.0.0.5, without http://, and VIRTAX_API_KEY its key"
+
+
 def is_missing(error: BaseException) -> bool:
     return isinstance(error.__cause__, virtax.Missing)
 
@@ -208,7 +211,10 @@ class VirtaxEngine:
         run_id: str | None = None,
     ) -> None:
         self.owns_client = client is None
-        self.client = client or virtax.AsyncClient()
+        try:
+            self.client = client or virtax.AsyncClient()
+        except virtax.VirtaxError as error:
+            raise EngineError(f"{error}. {ADDRESS}") from error
         self.shape = shape or Shape()
         self.credentials = credentials
         self.labels = {"turning-point-run": run_id or uuid.uuid4().hex[:12]}
@@ -360,6 +366,15 @@ class VirtaxEngine:
 
     async def remove_network(self, network: str) -> None:
         await removed("remove network", lambda: self.client.network.remove(network))
+
+    async def reach(self, seconds: float = 20) -> None:
+        """Ask the server for anything. Without an answer nothing of ours is there, and nothing is swept."""
+        try:
+            await limited("Virtax", self.client.machine.list(labels=self.labels), seconds)
+        except EngineError as error:
+            if self.owns_client:
+                await self.client.aclose()
+            raise EngineError(f"no Virtax server answers ({error}). {ADDRESS}") from error
 
     async def close(self, seconds: float = 300) -> None:
         """Sweep until nothing with our label is left. Raises EngineError naming what would not go in time."""
