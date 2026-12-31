@@ -16,7 +16,7 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-**Would a look at the live machine not do?** Here, yes: the list of sessions shows the delete. In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes. It earns its cost where a rehearsal happens anyway.
+**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. The usual query for who blocks whom [comes back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes. It earns its cost where a rehearsal happens anyway.
 
 ## Try it
 
@@ -36,7 +36,7 @@ In software that is not ours, on incidents that we arranged, or test users. **Th
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**One more follows a user's report.** In 2023 a script removed all locks of a restic repository by force, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on the live machine it ruins the running backup. The loss is final only by our rule that the source is then deleted. Docker only so far.
+**One more follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on the live machine it ruins the running backup. The loss is final only by our rule that the source is then deleted. Docker only so far.
 
 Over all 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. That gives [a rule for operators](docs/when-is-a-disk-copy-enough.md).
 
@@ -61,11 +61,11 @@ All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solve
 
 - We or our test users, AI agents, arranged every incident, and chose the one that follows a real report. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves out something that matters, a verdict can be wrong.
-- These are mistakes of an operator, not faults of the software. In the example, prepared transactions are switched on (off by default), and a backup would restore the orders.
+- These are operators' mistakes, not faults of the software. In the example, prepared transactions are switched on (off by default), and a backup would restore the orders.
 - The audits are samples. They can find a mistake, not rule one out.
 - One machine at a time.
 
-[All limits](docs/limits.md), [ten hard questions](docs/hard-questions.md), [what is new and what is not](docs/what-is-new.md), [two neighbours in this hackathon](docs/neighbours.md).
+[All limits](docs/limits.md), [ten hard questions](docs/hard-questions.md), [what is new](docs/what-is-new.md), [neighbours in this hackathon](docs/neighbours.md).
 
 ## Made for this hackathon
 
