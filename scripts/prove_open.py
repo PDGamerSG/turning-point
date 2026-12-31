@@ -3,9 +3,8 @@
     python scripts/prove_open.py results/tables/held_lock-0.json results/tables/held_lock-1.json --times 3
 
 Each time a fresh machine is started and armed. It is never captured. It gets the commands that lead to the
-open position, and the state it is then in must be the one in the table. Then it gets the way from paper, and is
-graded.
-The exit code is 1 if anything ends otherwise.
+open position, and the state it is then in must be the one in the table. Then it gets the way from paper, and
+is graded. The exit code is 1 if anything ends otherwise.
 """
 
 from __future__ import annotations
