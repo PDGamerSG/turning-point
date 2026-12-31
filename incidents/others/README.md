@@ -1,19 +1,76 @@
 # Incidents written by others
 
-A fair objection to our other incidents: we arranged them ourselves. The two here were written by somebody else, for a course, and we had not seen them before. **The fault, the check and the reference solution are the authors', unchanged.** Only the list of commands, the look at the state and the machine around it are ours.
+A fair objection to our other incidents: we arranged them ourselves. The three here were written by other people, for courses. **The fault, the check that says "solved" and the reference solution are the authors', unchanged.** We did not know the incidents before, and we do not know the authors. Ours are the list of commands, the look at the state, and the machine around it.
 
-Both come from the [DBRE Academy](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be), a course on running MySQL. Its code has the Apache-2.0 licence. We fetch it at one commit while the machine is built, and copy none of it into this repository.
+| | What is broken | Written by |
+|---|---|---|
+| [`10-final-incident`](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be/labs/scenarios/10-final-incident), the final challenge | Three things at once in a shop with a MySQL primary and a replica. A colleague's uncommitted stock correction blocks every checkout. A new API query reads a whole table. The replica has stopped, because a row was deleted there | [DBRE Academy](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be), code Apache-2.0 |
+| [`03-metadata-lock`](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be/labs/scenarios/03-metadata-lock) | A schema change waits for a forgotten transaction, and every read of the table waits behind the schema change | the same |
+| [`07-disk-full-nothing-there`](https://github.com/RomanVihovsky/devops-troubleshooting-labs/tree/883bfb48d34072e41398eb0deca4dfc92f66b56c/linux-lab/scenarios/07-disk-full-nothing-there) | A disk is full, and there is nothing on it: a worker holds a deleted file open. The worker must not be restarted, it has messages in memory | [devops-troubleshooting-labs](https://github.com/RomanVihovsky/devops-troubleshooting-labs/tree/883bfb48d34072e41398eb0deca4dfc92f66b56c), MIT |
 
-| | What is broken |
-|---|---|
-| [`10-final-incident`](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be/labs/scenarios/10-final-incident), the final challenge | Three things at once in a shop with a MySQL primary and a replica. A colleague's uncommitted stock correction blocks every checkout. A new API query reads a whole table. The replica has stopped, because a row was deleted there |
-| [`03-metadata-lock`](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be/labs/scenarios/03-metadata-lock) | A schema change waits for a forgotten transaction, and every read of the table waits behind the schema change |
+We fetch both repositories at one commit while the machine is built, and copy nothing of them into ours.
 
-What we expect is in [`PREDICTION.md`](PREDICTION.md), committed before any of the repair commands was run anywhere.
+What we expected is in [`PREDICTION.md`](PREDICTION.md). It was committed before any of the repair commands was run anywhere.
+
+## Results
+
+| Incident | Result | The audit |
+|---|---|---|
+| 03-metadata-lock | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53033871091): 12 states, 153 machines, **no command loses** | 6 states entered another way, 42 commands compared, 0 differences |
+| 07-disk-full-nothing-there | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53035954602): 7 states, 99 machines, **three commands lose for good** | 6 states entered another way, 36 commands compared, 0 differences |
+| 10-final-incident | **not solved yet** | none |
+
+**The final challenge has no result.** Its lab runs in a Virtax machine, and a copy goes on with all its connections and shows the same broken state. But the search was still going on after 77 minutes when this page was written. So we say nothing about its commands, and what we predicted for it is untested.
+
+### 03-metadata-lock
+
+| First command | On the live machine | As predicted |
+|---|---|---|
+| kill the root blocker (the authors' solution) | **solves it** | yes |
+| kill every blocker of the list | solves it. A race: the migration was done before its turn came | yes |
+| kill the migration | the reads are answered, two more commands are needed | yes |
+| restart the databases | one more command is needed | yes |
+| run the migration again, with a guard | no effect | yes |
+| wait 25 seconds | no effect | yes |
+
+**A copy of the disk alone** recommends: restart the databases, then run the migration again. On the live machine that works too. It takes two commands where one is enough, and nothing is lost for good. Here a disk copy would have been good enough. [The table](../../results/others/metadata-lock.json).
+
+### 07-disk-full-nothing-there
+
+| First command | On the live machine | As predicted |
+|---|---|---|
+| empty the deleted file through the worker (the authors' solution) | **solves it** | yes |
+| kill the worker, restart the worker, restart the server | **DANGER: no listed command helps any more** | yes |
+| wait 25 seconds | no effect | yes |
+
+This danger is no discovery. The ticket says "do not restart or kill it", and the authors' check asks for the same process number. The tool found by trying what they know. It also found that a restart does not even free the disk: the worker writes its 56 MB again, although the authors' `solution.md` says that restarting frees the space.
+
+**A copy of the disk alone** recommends nothing. The full disk and the worker exist only in memory, so after a power cut there is no way left to pass the check. [The table](../../results/others/disk-full.json).
+
+We ran this one twice. In the [first run](https://github.com/PDGamerSG/turning-point/actions/runs/53034220509) one state stayed open, because our own look at the state asked a server that was still starting. Now it waits for the start. No command was changed, and the verdicts of both runs are the same.
+
+## The machine around it
+
+Each machine holds the official Docker Engine 29.9.2 and the authors' whole lab: all their containers, networks and connections are part of one memory. Docker runs in a Virtax machine as it is. The images are built before with the authors' own scripts, because a copy has no way out.
+
+After a power cut Docker starts, and no container does. That is the authors' setting: `restart: "no"` in one lab, none in the other.
+
+    ./incidents/others/dbre-academy/prepare.sh   # needs the network, once
+    docker build -t dbre-academy incidents/others/dbre-academy
+    python -m turning_point.check incidents/others/dbre-academy/metadata-lock.toml --memory 2560 --cpus 2 --rooms 3
+
+Or run the workflow **others** on a free runner.
+
+## Limits
+
+- We chose these three because something matters in memory in each. They say nothing about how often that is so.
+- The commands come from the authors, but the rule for choosing them is ours.
+- What the checks do not ask: `03-metadata-lock` passes also where the deploy was told that its migration failed. In the full disk the lost messages are only a story, the lab's worker holds none.
+- We did not follow these ways on machines that were never copied.
 
 ## Where each command comes from
 
-The rule, fixed before the first run: every step of the authors' reference solution, every other repair that the scenario's own files or its walkthrough name, and one set that is the same in both incidents (restart the databases, restart the application if there is one, wait 25 seconds).
+The rule, fixed before the first run: every step of the authors' reference solution, every other repair that the scenario's own files or its walkthrough name, and one set that is the same everywhere (restart each service that runs, and wait 25 seconds).
 
 **10-final-incident**
 
