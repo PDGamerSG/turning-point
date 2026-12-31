@@ -1,8 +1,9 @@
 """Read the follow-up of docs/tell-more.md: python scripts/told.py [FOLDER...]
 
-The folders hold the answers.jsonl files of the four new arms, as the run gives them. Without a folder the
-published ones in results/exam are read, as are the arms they are compared with. Written before the new arms' answers were opened. Prints markdown, and shows no score unless
-every new arm sat exactly the exam's problems.
+The folders hold the answers.jsonl files of the four new arms, as the run gives them. Without a folder
+the published ones in results/exam are read, as are the arms they are compared with. Written before the
+new arms' answers were opened. Prints markdown, and shows no score unless every new arm sat exactly the
+exam's problems.
 """
 
 from __future__ import annotations
