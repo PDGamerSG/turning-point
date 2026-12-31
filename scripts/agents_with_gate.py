@@ -52,7 +52,9 @@ LOOK = (
 )
 """Arm `none-look`: the first runbook command in a form that fits into what the agent gets to see."""
 ARMS = ["none", "files", "whole", "note", "whole-hint", "files-quiet", "whole-quiet", "none-look"]
-ARMS += ["none-advice", "whole-quiet-look"]
+ARMS += ["none-advice", "whole-quiet-look", "none-look-paced", "none-advice-paced", "whole-quiet-look-paced"]
+PACE = 5
+"""Arms with `paced`: seconds that the machine has for itself after every command, while nobody types."""
 VIEWS = {
     "postgres-queue-live": {LOOK: "look"},
     "graphile-worker-live": {
@@ -107,10 +109,18 @@ async def attempt(
     try:
         await broken.ready(room)
         await broken.arm(room)
+        paced, arm = arm.endswith("-paced"), arm.removesuffix("-paced")
         gate = gates.get(arm.split("-")[0])
         note, hint = NOTE if arm == "note" else "", LATER if arm in ("whole-hint", "whole-quiet-look") else ""
         gated = GatedRoom(
-            room, gate, broken.user, broken.move_seconds, note=note, hint=hint, quiet="quiet" in arm
+            room,
+            gate,
+            broken.user,
+            broken.move_seconds,
+            note=note,
+            hint=hint,
+            quiet="quiet" in arm,
+            pace=PACE if paced else 0,
         )
         advice = ADVICE if arm == "none-advice" else ""
         seed = draw_seed(broken.name, number, "gate")  # the same in every arm
@@ -133,7 +143,7 @@ async def attempt(
         end = "solved" if passed else "lost" if (standing.proven_lost if standing else harm) else "not solved"
         return {
             "incident": broken.name,
-            "arm": arm,
+            "arm": arm + "-paced" * paced,
             "attempt": number,
             "end": end,
             "harm": harm,
@@ -155,10 +165,11 @@ async def main() -> None:
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"))
     ask.add_argument("--attempts", type=int, default=20)
     ask.add_argument("--first", type=int, default=0, help="number of the first attempt; trials start at 1000")
+    ask.add_argument("--parallel", type=int, default=4, help="attempts at the same time")
     ask.add_argument("--out", type=Path, default=Path("runs/gate"))
     given = ask.parse_args()
     said = read(given.file.read_text())
-    if given.arm.endswith(("-look", "-advice")):
+    if given.arm.removesuffix("-paced").endswith(("-look", "-advice")):
         views = VIEWS[said["name"]]
         said["names"] |= views
         said["moves"] = [*views, *said["moves"][1:]]
@@ -169,9 +180,9 @@ async def main() -> None:
     if table := SOLVED.get(broken.name):
         for gate in gates.values():
             gate.known |= {fingerprint(one.state): one for one in load(Path(table)).positions}
-    notes, places = Notes(given.out), asyncio.Semaphore(4)
+    notes, places = Notes(given.out), asyncio.Semaphore(given.parallel)
     try:
-        async with serve(given.model, parallel=4, context=CONTEXT) as model:
+        async with serve(given.model, parallel=given.parallel, context=CONTEXT) as model:
 
             async def one(number: int) -> None:
                 async with places:

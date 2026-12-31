@@ -1,3 +1,5 @@
+import time
+
 from test_check import FILE, boot, shell
 
 from turning_point.agent import run_attempt
@@ -85,3 +87,11 @@ async def test_the_two_arms_of_the_second_trial_change_only_words():
     more = GatedRoom(await machine(engine), gate(engine), "root", 20, hint="Later, perhaps.")
     refused = await more.run("resubmit")
     assert refused.output.startswith("NOT CARRIED OUT") and refused.output.endswith("Later, perhaps.")
+
+
+async def test_a_paced_room_gives_the_machine_time_after_every_command():
+    engine = FakeEngine(boot, shell)
+    began = time.monotonic()
+    paced = GatedRoom(await machine(engine), gate(engine), "root", 20, pace=0.2)
+    assert (await paced.run("resubmit")).output.startswith("NOT CARRIED OUT")
+    assert time.monotonic() - began >= 0.2
