@@ -33,6 +33,22 @@ ordinary = await engine.open(point)
 kept = await engine.open(point, keep_clock=True)
 ```
 
+## A live backup
+
+One point of a running restic backup, opened at three ages on
+[a free GitHub runner](https://github.com/PDGamerSG/turning-point/actions/runs/52969519004).
+All nine clock readings and both ends were as predicted.
+[Output](../results/clock/restic.txt).
+
+| Copy | Clock jumped by | The backup |
+|---|---|---|
+| 60 seconds old, default | 60.13 s | still running when we closed the copy |
+| 60 seconds old, kept | 0.02 s | the same |
+| the same kept copy after a pause of 10 seconds | 0.04 s | the same |
+| a copy of that copy | 0.02 s | the same |
+| 24 minutes old, default | 1,440.16 s | **gave up**: `failed to refresh lock in time` |
+| 24 minutes old, kept | 0.02 s | **saved the day** |
+
 ## How it works
 
 The engine puts the label `virtax-keep-clock=true` on the new machine alone.

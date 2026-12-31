@@ -62,6 +62,10 @@ So the cause is the clock. That our three failed audits had the same cause fits 
 
 **For you:** open a point within minutes, or set the clock back in the copy, if your software counts time.
 
+**The repair, in Virtax itself.** Setting the clock back in a copy comes too late: a program may already have looked. So we wrote [a small patch to Virtax](../virtax-patch/README.md) with which a copy can keep the clock of its point. With it, the backup in a copy that is 24 minutes old saves the day. Without it, on the same worker, it gives up.
+
+**It is not only restic.** Two PostgreSQL servers end a healthy replication connection in every copy that is older than 60 seconds. [Our audit found that](../incidents/failover/README.md#solved-to-the-end-and-what-the-audit-found) when it refused a result.
+
 ## What the machines that were never copied prove about it
 
 [55 machines](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) on 11 routes of the forgotten delete, Graphile Worker and etcd ended as the tables say. On these routes a new name, address and clock made no difference. They do not cover Redis, Mosquitto, the other PostgreSQL incidents, or a command that the tables call without effect. In our own kinds of problem whole copies ranked two rival commands as the machine that was never copied, [120 of 120](../results/README.md).
