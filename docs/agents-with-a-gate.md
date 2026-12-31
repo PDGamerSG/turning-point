@@ -100,6 +100,8 @@ Two things about time. The machine stands still while the model thinks, as in ev
 
 **We expect:** `none-look` loses at least half. `whole-quiet-look` loses none. `none-advice` loses less often than `none-look`, but we do not know how much. **The one test:** lost attempts, `none-look` against `whole-quiet-look`, Fisher's exact test, two-sided, 5%. If the advice does as much as the gate, we say so.
 
+**Not run yet.** The result will stand here, whatever it is.
+
 ## What to take from it
 
 1. If commands are rehearsed before they reach a live machine, rehearse in copies with their memory. Disk copies let both losing commands through, in every form we tried.
