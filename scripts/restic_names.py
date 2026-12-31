@@ -2,8 +2,8 @@
 
     python scripts/restic_names.py
 
-First the machine with the dead backup: its name, and what `unlock` does, on the original, in a whole copy, and
-in a copy of the disk. Then the ways that incidents/restic/PREDICTION.md names, on fresh
+First the machine with the dead backup: its name, and what `unlock` does, on the original, in a whole copy
+and in a copy of the disk. Then the ways that incidents/restic/PREDICTION.md names, on fresh
 machines of which no point is ever taken.
 """
 
