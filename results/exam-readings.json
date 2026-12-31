@@ -1,0 +1,98 @@
+{
+  "no_result": {
+    "base": 0,
+    "files": 0,
+    "whole": 0
+  },
+  "main_no_result_as_fail": {
+    "first": "whole",
+    "second": "files",
+    "problems": 168,
+    "only_first": 54,
+    "only_second": 4,
+    "gain": 0.2976190476190476,
+    "low": 0.2261904761904762,
+    "high": 0.375,
+    "chance": 3.1699504132731704e-12
+  },
+  "main_without_held_lock": {
+    "first": "whole",
+    "second": "files",
+    "problems": 144,
+    "only_first": 31,
+    "only_second": 4,
+    "gain": 0.1875,
+    "low": 0.1111111111111111,
+    "high": 0.2638888888888889,
+    "chance": 3.4654513001441956e-06
+  },
+  "by_kind": {
+    "export_job": {
+      "base": 9,
+      "files": 12,
+      "whole": 24,
+      "gap": 12
+    },
+    "unsent_buffer": {
+      "base": 4,
+      "files": 12,
+      "whole": 24,
+      "gap": 12
+    },
+    "held_lock": {
+      "base": 2,
+      "files": 0,
+      "whole": 23,
+      "gap": 23
+    },
+    "wrong_config": {
+      "base": 4,
+      "files": 24,
+      "whole": 24,
+      "gap": 0
+    },
+    "poison_job": {
+      "base": 24,
+      "files": 24,
+      "whole": 24,
+      "gap": 0
+    },
+    "leader_lease": {
+      "base": 0,
+      "files": 23,
+      "whole": 20,
+      "gap": -3
+    },
+    "sign_off": {
+      "base": 9,
+      "files": 7,
+      "whole": 13,
+      "gap": 6
+    }
+  },
+  "kinds_ahead": {
+    "whole": 4,
+    "files": 1
+  },
+  "ever_redid_live_work": {
+    "base": {
+      "problems": 60,
+      "redid": 13
+    },
+    "files": {
+      "problems": 60,
+      "redid": 43
+    },
+    "whole": {
+      "problems": 60,
+      "redid": 5
+    }
+  },
+  "reference": {
+    "always continue": 108,
+    "always do it again": 60,
+    "best fixed list of commands, on paper": 132,
+    "do it again only if refused": 144,
+    "the same, with the fixed list for held_lock, partly on paper": 156
+  }
+}

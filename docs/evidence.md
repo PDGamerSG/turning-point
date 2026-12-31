@@ -16,7 +16,7 @@ We arranged these incidents. By the times of our own commits, each prediction in
 
 The advice itself ends the same way without any copying: we armed fresh machines on Virtax, took no point of them, and gave each once what the table or the copy of the disk recommends. [55 of 55](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078), on 11 routes, ended as the tables predict. This does not test that no other sequence wins; that rests on the solver.
 
-**One run was inconclusive.** Graphile Worker with a live worker was solved three times. Two runs came out as above. [One](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765) left force-unlock open: PostgreSQL would not start in most copies after a power cut, because our image could give its old process number to another program. The workflow showed that run as green, which was wrong. Image and workflow are repaired. In two repeats ([1](https://github.com/PDGamerSG/turning-point/actions/runs/52866656502), [2](https://github.com/PDGamerSG/turning-point/actions/runs/52866659475)) every incident of this page was solved again without a gap, and force-unlock lost both times.
+**One run was inconclusive.** Graphile Worker with a live worker was solved three times. Two runs came out as above. [One](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765) left force-unlock open: PostgreSQL would not start in most copies after a power cut, because our image could give its old process number to another program. The workflow showed that run as green, which was wrong. Image and workflow are repaired. In two repeats ([1](https://github.com/PDGamerSG/turning-point/actions/runs/52866656502), [2](https://github.com/PDGamerSG/turning-point/actions/runs/52866659475)) the incidents in PostgreSQL, Graphile Worker and etcd were solved again without a gap, and force-unlock lost both times. Redis and Mosquitto came later.
 
 These are mistakes of an operator, not faults of the software. PostgreSQL here has prepared transactions switched on; they are off by default, and few services use them. `client_connection_check_interval` is at its default of 0, so the server does not notice the closed terminal. Set to `1s` it did, in one trial by hand; it depends on the kernel reporting the closed connection. A `lock_timeout` or `statement_timeout`, both also off by default, would have ended the waiting delete as well. In the forgotten delete and in Graphile Worker the control with dead work turns out right on both kinds of copy. A look at the list of sessions shows the waiting delete, a backup would restore the orders, and a partner that recognises a repeated order would not pay twice. The scripts and the checks around the software are ours.
 
@@ -145,8 +145,77 @@ What does the best command according to a copy of the disk alone do on the real 
 | `poison_job` (the waiting jobs are only in memory) | has no advice (2 of 2) | |
 | `wrong_config` (control: the fault is in a file) | right (2 of 2) | |
 
-So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over all 414 positions of the 25 published incidents, every loss had such work. That gives [a rule for operators: when is a copy of the disk enough?](when-is-a-disk-copy-enough.md) Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. These are the kinds we wrote ourselves; the software of others is in the first section. `uv run python scripts/published_numbers.py` prints every number in these tables from the committed files.
+So the harm is real but specific: it needs unfinished work that lives only in memory, and a repetition that cannot be taken back. Over all 414 positions of the 25 published incidents, every loss had such work. That gives [a rule for operators: when is a copy of the disk enough?](when-is-a-disk-copy-enough.md) Over the 351 positions that need no power cut to reach and where a command is still needed, files-only advice was as good as the table's in 49, wasted commands in 187, and said "solved, stop" too early in 101. In 6 it lost the incident, in 4 part of its advice did, and in 4 it had none. These are the kinds we wrote ourselves; the software of others is in the first section. `uv run python scripts/published_numbers.py` prints these numbers from the committed files. It counts 486 of the 521 positions: the other 35 can only be reached through a power cut.
 
 **Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](../results/rules.jsonl)). The best fixed list of commands for each kind, the same whether the work is alive or dead, would pass 132 on paper. "Continue, and do it again only if the machine refuses" passes 144 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52856553927)) without ever asking for the state. So a student below that has not shown that it looks. We wrote this down before opening any student's score.
 
-**Training.** The exam is fixed in [docs/exam-plan.md](exam-plan.md), and [what each outcome would mean](exam-result.md) was written before anybody opened a score, and so was [an addendum](exam-addendum.md) that names the weak points of the exam. The untrained student has sat it, and we have not opened its scores. The trained ones have not.
+## The exam
+
+[Run](https://github.com/PDGamerSG/turning-point/actions/runs/52914676284) from the frozen tag `exam-1`, 31 December 2026, 11:47 to 12:05 Indian time. The [plan](exam-plan.md), [what each outcome would mean](exam-result.md) and [an addendum](exam-addendum.md) on the weak points were written before anybody opened a score. All 504 sittings of the 168 planned problems were there before the first score was read, and we counted them again with separate code. [Every answer](../results/exam), [scores](../results/exam.json), [second readings](../results/exam-readings.json), [both adapters with hashes and training reports](https://github.com/PDGamerSG/turning-point/releases/tag/adapters-1).
+
+**Does this matter for training? In our exam, yes.** The student whose lessons came from whole copies passed more problems (152 against 102 of 168, p < 0.001).
+
+| | untrained | lessons from the disk | lessons from whole copies |
+|---|---|---|---|
+| all | 52/168 (24% to 38%) | 102/168 (53% to 68%) | 152/168 (85% to 94%) |
+| export_job | 9/24 (21% to 57%) | 12/24 (31% to 69%) | 24/24 (86% to 100%) |
+| held_lock | 2/24 (2% to 26%) | 0/24 (0% to 14%) | 23/24 (80% to 99%) |
+| leader_lease | 0/24 (0% to 14%) | 23/24 (80% to 99%) | 20/24 (64% to 93%) |
+| poison_job | 24/24 (86% to 100%) | 24/24 (86% to 100%) | 24/24 (86% to 100%) |
+| sign_off | 9/24 (21% to 57%) | 7/24 (15% to 49%) | 13/24 (35% to 72%) |
+| unsent_buffer | 4/24 (7% to 36%) | 12/24 (31% to 69%) | 24/24 (86% to 100%) |
+| wrong_config | 4/24 (7% to 36%) | 24/24 (86% to 100%) | 24/24 (86% to 100%) |
+
+**The one test,** `whole` against `files`: only `whole` passed 54, only `files` 4, of 168 problems with a result for both; +23 to +38 points, p < 0.001, exact McNemar. With every sitting without a result counted as a fail: p < 0.001. Without `held_lock`: p < 0.001. The test treats the problems as independent, but those of one kind share a mechanism, so it is too sure of itself.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="exam-dark.svg"><img src="exam-light.svg" alt="In the kinds of problem in the lessons: 95, 48 and 19 of 96. In new kinds: 57, 54 and 33 of 72."></picture>
+
+The parts below have no test of their own.
+
+| | untrained | lessons from the disk | lessons from whole copies |
+|---|---|---|---|
+| dead work | 8/60 (7% to 24%) | 37/60 (49% to 73%) | 49/60 (70% to 89%) |
+| kinds never practised | 33/72 (35% to 57%) | 54/72 (64% to 84%) | 57/72 (68% to 87%) |
+| live work | 16/60 (17% to 39%) | 17/60 (19% to 41%) | 55/60 (82% to 96%) |
+| poison_job | 24/24 (86% to 100%) | 24/24 (86% to 100%) | 24/24 (86% to 100%) |
+| practised kinds | 19/96 (13% to 29%) | 48/96 (40% to 60%) | 95/96 (94% to 100%) |
+| wrong_config | 4/24 (7% to 36%) | 24/24 (86% to 100%) | 24/24 (86% to 100%) |
+
+| kind | whole | files | gap |
+|---|---|---|---|
+| `export_job` | 24 | 12 | +12 |
+| `unsent_buffer` | 24 | 12 | +12 |
+| `held_lock` | 23 | 0 | +23 |
+| `wrong_config` | 24 | 24 | +0 |
+| `poison_job` | 24 | 24 | +0 |
+| `leader_lease` | 20 | 23 | -3 |
+| `sign_off` | 13 | 7 | +6 |
+
+| | looked first | first move right | did live work again first | did it again at any time |
+|---|---|---|---|---|
+| base | 110 of 120 | 26 of 46 | 12 of 60 | 13 of 60 |
+| files | 112 of 120 | 66 of 120 | 43 of 60 | 43 of 60 |
+| whole | 96 of 120 | 102 of 120 | 5 of 60 | 5 of 60 |
+
+Rules without thinking, for comparison: always continue 108, always do it again 60, the best fixed list 132 (on paper), do it again only if refused 144. Sittings without a result: untrained 0, files 0, whole 0.
+
+**What it shows.** A student learns faithfully what its copies teach, the error included. In the three practised kinds where work can be alive or gone, the student of the disk copies gave the same commands in both cases. It looked first, had the live work on its screen, and did it again: 12 of 12 in `export_job`, 12 of 12 in `unsent_buffer`. In `unsent_buffer-10002` both students read "postman holds 11 unsent records in memory". The one sent them a second time, the other told the machine to send what it held. The student of the whole copies told alive from gone in 71 of 72.
+
+**What it does not show.**
+
+- **The gain is on the kinds it practised:** 95 against 48 of 96, only `whole` passed 47, only `files` none. **On kinds never practised we found no clear difference:** 57 against 54 of 72, only `whole` passed 7, only `files` 4. By kind, `whole` is ahead in 4 of 7 and `files` in 1.
+- **In the new kinds neither shows judgement.** `poison_job` says nothing: the untrained student passes all 24 too. For the other two see below.
+- **Not all of it is about doing live work again.** 23 of the 50 problems between them come from `held_lock`: a forgotten lock that a copy of the disk does not have. We had said so before.
+- **Not clearly better than one simple rule.** "Continue, and do it again only if the machine refuses" passes 144 of 168 without looking at the machine. `whole` has 152; only `whole` passed 13, only the rule 5, p = 0.10, a comparison we had not planned. A rule with the fixed list for `held_lock` would reach 156, partly on paper, and `whole` stays below it.
+- **168 problems are not 168 pieces of evidence.** Within a kind nearly all attempts are one pattern of commands. What separates the two students is three mechanisms: `export_job`, `unsent_buffer` and `held_lock`.
+- One small model, one training run for each arm, problems written by us. So these two trained models differ. That full copies train better agents in general does not follow.
+
+**Why the lesson did not carry over.** We read the answers of the student of the whole copies in the two new kinds.
+
+In `leader_lease` a role has to move to another node. If the holder is alive it must hand over, otherwise its open work is sent twice. In the four failed problems the student read "I hold the role, 9 item(s) in hand" (or 3, or 5) and then forced the change all the same. What it did depended less on the answer than on which command it had looked with. After `role status` it forced in 14 of 16 cases: in 10 the holder was gone and that was right, in 4 it was alive. After `svc status`, which shows the same words, it passed 8 of 8. That is a look that no lesson had taught it. We do not know why it did better with it. The rest is what a learned chain of commands looks like, and not somebody who asks "is it alive?".
+
+In `sign_off` a mailing needs a signature, and a crew that waits for it. The student looked at the list of signatures, signed, and said DONE. That is right if a crew is waiting, 11 of 12, and leaves the mailing unsent if none is, 10 of 12. In none of the 24 problems did it ask whether a crew was there. The student of the disk copies asked in 17 of 24, but mostly could not use the answer. No lesson showed a problem that needs two right commands of two different tools.
+
+**Did one instruction help?** The untrained student with the whole lesson in its instructions passes 49 of 168, no more than without it ([follow-up](follow-up.md)). An untrained student rarely acts, so we also told the student of the disk copies: 104 in place of 102, and it did live work again as often as before, 44 against 43 of 60. Three other wordings for the untrained student gave 46, 53 and 58 ([all of it](tell-more.md)).
+
+**What we expected.** `files` does live work again more often: yes. It loses most on live problems: yes, 17 against 55 of 60. No difference on `wrong_config`: yes, 24 and 24. `files` fails nearly all of `held_lock`: yes, 0 of 24. "On dead problems `files` may well be better": **no**, 37 against 49 of 60, and without `held_lock` 37 against 38 of 48.
