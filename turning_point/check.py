@@ -286,6 +286,7 @@ async def main() -> int:
     ask.add_argument("--memory", type=int, default=512, help="MiB, for a machine made from the file")
     ask.add_argument("--rooms", type=int, default=8, help="copies at the same time")
     ask.add_argument("--audits", type=int, default=6)
+    ask.add_argument("--strict", action="store_true", help="no answer (exit code 2) if anything stayed open")
     ask.add_argument("--max-positions", type=int, default=200)
     ask.add_argument("--table", type=Path, help="write the whole solved table here, for turning_point.play")
     given = ask.parse_args()
@@ -336,6 +337,10 @@ async def main() -> int:
         print(f"\n{failed} steps of the audit could not be run, {worked} could.")
         if not worked:
             return 2
+    gaps = sum(bool(one.open_because) for one in table.positions)
+    if given.strict and (gaps or failed):
+        print(f"\nINCONCLUSIVE: {gaps} of {len(table.positions)} positions could not be tried to the end.")
+        return 2
     return 1 if any(word == "DANGER" for _, word, _ in verdicts(table)) else 0
 
 

@@ -6,7 +6,7 @@ A copy of the disk is cheaper than a copy of the whole machine, and most systems
 
 Ask two things about the machine **as it is now**, before you rehearse:
 
-1. **Is any unfinished work only in memory?** A job that is running or paused, records waiting to be sent, an open transaction, a lock or a lease somebody holds, a command that waits for its turn.
+1. **Is anything that matters only in memory?** That is, would it be gone if the power failed now, with nothing to bring it back at boot? Mostly this is *unfinished work*: a job that is running or paused, records waiting to be sent, an open transaction, a lock or a lease somebody holds, a command that waits for its turn. It can also be *finished work that was never saved*: a firewall rule added by hand, a setting changed at run time.
 2. **Is any service stopped that starts at boot?**
 
 | Answers | Rehearse on | Why |
@@ -15,7 +15,7 @@ Ask two things about the machine **as it is now**, before you rehearse:
 | no, yes | a copy of the disk, but stop the same services in it first | The copy starts them at boot, and then looks better than the machine |
 | yes | a copy with its memory | In the copy the work looks as if it had never begun. "Do it again" then looks right |
 
-If you cannot tell, the answer to the first question is yes. A quick way to find out: what would be gone if the power failed now, and would anybody start it again?
+If you cannot tell, the answer to the first question is yes.
 
 ## Tested against everything we solved
 
@@ -29,10 +29,11 @@ We applied the two questions to every position of our 23 published incidents tha
 
 **Every loss is in the last row, and none is outside it.**
 
-The rule was published on 30 December at 23:07 UTC, from 18 incidents. The 5 incidents in public software that came after it ([PostgreSQL with a forgotten delete](../incidents/postgres-queue/README.md), [Graphile Worker](../incidents/graphile-worker/README.md), [etcd](../incidents/etcd/README.md)) were solved later that night, and it held for all of them. We chose them ourselves, and one of them because we expected no loss.
+The rule was published on 30 December at 23:07 UTC, from 18 incidents. Five incidents in public software were solved after that ([PostgreSQL with a forgotten delete](../incidents/postgres-queue/README.md), [Graphile Worker](../incidents/graphile-worker/README.md), [etcd](../incidents/etcd/README.md)), and it held for all of them. This is weaker than it sounds: Graphile Worker was already built by then, and the etcd case already predicted. Only the two with the forgotten delete were both predicted and built afterwards. We chose all of them ourselves.
 
 ## Where the rule fails
 
+- **Its first version missed a case, and none of our incidents has it.** Until 31 December the first question asked only for unfinished work. A reviewer named a counterexample: a firewall block that somebody added by hand and never saved. Nothing is unfinished, but a copy of the disk boots without the block. The question above now covers it. We have not run such an incident, so the table says nothing about it.
 - **It is too careful.** In 16 of the 138 positions with work in memory the copy of the disk was right all the same, and in 97 it only cost time. In `held_lock-0` and `postgres-batch-dead`, for example, a forgotten session is all that is in memory. The import itself is dead, so running it again is right. The rule sends you to the dearer copy without need.
 - **The middle row is a repair we have not tested.** That the copy misleads because it starts what was stopped, we saw in the tables. That stopping the same services in it first is enough, we have not tried.
 - **It needs an honest answer to the first question.** We read it from a command that prints all that can still matter. In a real system somebody has to know that. For Graphile Worker, for example, we had to decide that an order the partner is still working on counts. Work that nobody knows of makes the rule say "safe" when it is not.

@@ -49,6 +49,12 @@ After a power cut the live machine shows the same state as the dead one.
 
 There is no rule for "beyond repair" here. That two orders cannot be made one has to be found by trying.
 
+## One run without an answer
+
+The live machine was solved three times on Virtax with the first image. Two runs called force-unlock a DANGER. [The third](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765) could not say: most copies after a power cut never became ready, 46 times in all, 10 of 30 positions stayed undecided, and 5 steps of the audit could not be run. The job was green all the same, because the workflow ignored that.
+
+The cause was our image. PostgreSQL leaves `postmaster.pid` on the disk, with its process number. After a power cut `main.sh` started the server and the partner side by side, under the same user. Where the partner got the number that the server had before, the server took it for a second server and did not start. We repeated this in Docker by writing the partner's number into the file. Now the server starts first and alone, and a run with open positions fails.
+
 ## Honest limits
 
 - **Patience wins in both cases:** wait, and force-unlock only if the job is still there. That needs somebody to know how long the partner can take. Here it is 90 seconds.

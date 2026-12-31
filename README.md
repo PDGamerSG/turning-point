@@ -1,6 +1,6 @@
 # Turning Point
 
-Turning Point maps a live incident completely, **in copies**. It never acts on the original machine and repairs nothing by itself: it tells you which commands of your runbook solve the incident, which change nothing, and after which ones no listed command helps any more.
+Turning Point maps a live incident **in copies**: every command you list, from every state that these commands lead to. It never acts on the original machine and repairs nothing by itself: it tells you which commands of your runbook solve the incident, which change nothing, and after which ones no listed command helps any more.
 
 It starts from a real machine with a fault that exists partly in memory, such as a payout that stopped halfway. Every listed command is tried in its own whole [Virtax](https://virtax.dev) copy. Copies that reached the same state are treated as one position, each position is graded in a throwaway copy, and then the map is worked out backwards: won in N commands, lost, or left open. A copy of the disk alone is one more move in the same map, a power cut. So the map also shows where the command that looks best in copies of the disk loses on the real machine.
 
@@ -20,17 +20,19 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk r
 
 **Try it yourself:** open [`docs/view.html`](docs/view.html) from a clone, one file and no server, and give both copies the same command. Judges: [a two-minute and a ten-minute path](JUDGES.md).
 
-**Software that is not ours.** Each prediction in this table was committed before the incident was built.
+**Software that is not ours.** We arranged these incidents. By the times of our own commits, each prediction in this table was written before its incident was built. Both were pushed together, so nobody else can check the order; what can be checked is that no solve on Virtax had run.
 
 | | A copy of the disk recommends | On the live machine | As predicted? |
 |---|---|---|---|
 | [PostgreSQL, a forgotten delete](incidents/postgres-queue/README.md) | commit the batch | **every order is lost** | yes |
-| [Graphile Worker, a locked job](incidents/graphile-worker/README.md) | force-unlock the worker, the documented command for a dead one | **the partner gets the order twice** | yes |
+| [Graphile Worker, a locked job](incidents/graphile-worker/README.md) | force-unlock the worker. [Its documentation](https://worker.graphile.org/docs/admin-functions) offers this for workers that are gone, and warns: not for live ones | **the partner gets the order twice** | yes |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** | the advice yes, two details no |
 
-All of it holds without any copying too: we armed fresh machines on Virtax, took no point of them, and gave each once what the table or the copy of the disk says. [55 of 55](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) ended as the solved tables predict.
+The advice itself ends the same way without any copying: we armed fresh machines on Virtax, took no point of them, and gave each once what the table or the copy of the disk recommends. [55 of 55](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078), on 11 routes, ended as the tables predict. This does not test that no other sequence wins; that rests on the solver.
 
-These are mistakes of an operator, not faults of the software. PostgreSQL here has prepared transactions switched on (they are off by default), and `client_connection_check_interval` at its default of 0, so the server does not notice the closed terminal. Set to `1s`, the harm is gone. In both losing incidents the control with dead work turns out right on both kinds of copy. A look at the list of sessions shows the waiting delete, a backup would restore the orders, and a partner that recognises a repeated order would not pay twice. The scripts and the checks around the software are ours.
+**One run was inconclusive.** Graphile Worker with a live worker was solved three times. Two runs came out as above. [One](https://github.com/PDGamerSG/turning-point/actions/runs/52860182765) left force-unlock open: PostgreSQL would not start in most copies after a power cut, because our image could give its old process number to another program. The workflow showed that run as green, which was wrong. Image and workflow are repaired, and [the repeat](REPEAT) came out as above.
+
+These are mistakes of an operator, not faults of the software. PostgreSQL here has prepared transactions switched on; they are off by default, and few services use them. `client_connection_check_interval` is at its default of 0, so the server does not notice the closed terminal. Set to `1s` it did, in one trial by hand; it depends on the kernel reporting the closed connection. A `lock_timeout` or `statement_timeout`, both also off by default, would have ended the waiting delete as well. In both losing incidents the control with dead work turns out right on both kinds of copy. A look at the list of sessions shows the waiting delete, a backup would restore the orders, and a partner that recognises a repeated order would not pay twice. The scripts and the checks around the software are ours.
 
 **What "proven lost" means here.** None of the listed commands, in any order and number, leads to a machine that passes. It holds for those commands, for positions that we did not leave open, and for machines at rest: we wait until nothing goes on by itself, and a machine that would heal later is not seen. It also rests on our description of the state and on our rules for what is beyond repair. Both are tested on real machines, not proven.
 
@@ -301,6 +303,6 @@ Some do, some do not (documentation read on 31 December 2026). [Runloop](https:/
 
 ## Made for this hackathon
 
-Everything in this repository was written for it. The first commit is from 30 December 2026. Virtax, PostgreSQL, Qwen3-4B and llama.cpp are the work of others and are used unchanged.
+Everything in this repository was written for it. The first commit is from 30 December 2026. Virtax, PostgreSQL, Graphile Worker, Node.js, etcd, Qwen3-4B and llama.cpp are the work of others and are used unchanged.
 
 License: [Apache-2.0](LICENSE).
