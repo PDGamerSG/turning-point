@@ -161,8 +161,8 @@ when all their points are ready. For the small machines of our proofs that is
 about a second. Big ones that write much stand still for longer. Virtax tells only
 when a point is ready, not when its instant is over. However the check ends,
 Ctrl-C and a closed terminal included, it resumes them first, and names any that it
-could not. Only `SIGKILL`, or a crash of the host it runs on, in that second leaves
-them paused. If somebody else resumes one of them meanwhile, there is no result. Then
+could not. If it is killed with `SIGKILL`, a second process that it started before
+resumes them. Only a crash of the computer it runs on leaves them paused. If somebody else resumes one of them meanwhile, there is no result. Then
 every command is tried on copies of all of them, with their
 addresses, names and open connections.
 [`prove_check_group.py`](../scripts/prove_check_group.py) does that to two

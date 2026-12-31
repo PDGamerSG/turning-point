@@ -143,6 +143,23 @@ async def main() -> int:
                 right = (True, {"running"}, {"running"}, True)
                 check(f"ended twice while both are {when}, they go on", now == right, (now, said_last[-600:]))
                 check("and nothing was left behind", await things(client) == all_before)
+            ended = subprocess.Popen(words, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            while ended.poll() is None and await both("phase") != {"paused"}:
+                await asyncio.sleep(0.005)
+            ended.kill()
+            for _ in range(60):
+                if (now := (await both("phase"), await both("wanted"))) == ({"running"}, {"running"}):
+                    break
+                await asyncio.sleep(0.5)
+            check(
+                "killed with SIGKILL while both are paused, they go on",
+                now == ({"running"}, {"running"}),
+                now,
+            )
+            # Nobody could clean up after that. The points it had asked for stay, with the label of the run.
+            for one in await client.point.list():
+                if str(one.id) not in all_before["point"]:
+                    await client.point.remove(one.id)
             done = subprocess.run(words, capture_output=True, text=True, timeout=900, check=False)
         print(done.stdout, done.stderr, sep="\n")
 

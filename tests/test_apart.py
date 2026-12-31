@@ -15,6 +15,7 @@ from test_group import NAMES, One
 from turning_point.check import _yours
 from turning_point.engine import EngineError, Moment
 from turning_point.engine.apart import FIRST, LAST, ApartEngine, block, caught_up
+from turning_point.engine.guard import held
 from turning_point.engine.virtax import Shape
 
 
@@ -228,6 +229,19 @@ async def test_nobody_s_machines_stay_paused_whenever_and_however_often_we_are_c
 
 async def rests(one):
     return {(now.phase, now.wanted) for now in [await one._machine(id) for id in YOURS.values()]}
+
+
+@pytest.mark.parametrize(
+    ("lines", "left"),
+    [
+        (["hold m1", "hold m2"], {"m1", "m2"}),
+        (["hold m1", "hold m2", "free m2"], {"m1"}),
+        (["hold m1", "hold m2", "done "], set()),
+        ([], set()),
+    ],
+)
+def test_the_guard_knows_what_is_still_held_when_we_are_killed(lines, left):
+    assert held(f"{line}\n" for line in lines) == left
 
 
 async def test_a_machine_that_somebody_resumed_meanwhile_gives_no_instant():
