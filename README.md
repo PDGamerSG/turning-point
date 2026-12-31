@@ -33,7 +33,7 @@ We [predicted all eight](incidents/failover/PREDICTION.md), and [a free runner](
 
 - **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 busy connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [130](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
 - **Any mixture of memory and disk** from that instant, machine by machine. The control is exact: the same frozen disk.
-CLOCK
+- **A patch to Virtax itself.** Virtax sets a copy's clock to the present. So PostgreSQL ends a healthy replication connection in every copy older than 60 seconds. With [our patch](virtax-patch/README.md) a copy can keep the clock of its point, and replication goes on.
 - **A point for every new state,** and copies of copies until no new state appears. They held to [72 levels](results/depth.md).
 - **It checks itself.** Equal states are merged, and samples are entered another way: 1,260 steps, 0 differences.
 - **Networks with no way out:** a command that pays reaches nobody.
