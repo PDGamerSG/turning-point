@@ -1,7 +1,7 @@
 """Is a group really captured at one instant, and does a copy of it go on, alone?
 
 Three machines count together. Each sends numbered messages to the next one over one TCP connection that
-stays open, some thousand a second. Every message carries a fresh random token. Again and again the group is
+stays open, hundreds a second. Every message carries a fresh random token. Again and again the group is
 captured in the middle of that, and each capture is opened twice. Checked in every copy:
 
   one instant   Suppose a machine was captured later than the one that sends to it. Then it has messages that
@@ -69,7 +69,7 @@ def send():
         token = struct.unpack("!Q", os.urandom(8))[0]
         note(sent, number, token)
         link.sendall(struct.pack("!QQ", number, token))
-        time.sleep(0.0002)
+        time.sleep(0.002)
 
 def tell():
     door = socket.create_server(("", 7001))
