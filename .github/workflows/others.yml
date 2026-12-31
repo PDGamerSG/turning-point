@@ -1,0 +1,34 @@
+# Incidents that others wrote, with their own check. One machine holds Docker and the authors' whole lab.
+name: others
+on:
+  push:
+    branches: [feat/incidents-by-others]
+concurrency:
+  group: others-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  probe:
+    name: probe ${{ matrix.incident }}
+    strategy:
+      fail-fast: false
+      matrix:
+        incident: [final-incident, metadata-lock]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - run: ./incidents/others/dbre-academy/prepare.sh
+      - run: ./scripts/room-image.sh incidents/others/dbre-academy
+      - run: ./scripts/install-virtax.sh
+      - run: free -m; df -h /; nproc
+      - run: uv run python incidents/others/probe.py "incidents/others/dbre-academy/${{ matrix.incident }}.toml"
+      - name: Virtax logs
+        if: failure()
+        run: sudo journalctl -u 'virtax-*' -n 200 --no-pager

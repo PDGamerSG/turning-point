@@ -399,6 +399,7 @@ async def main() -> int:
         help="needs no Virtax: try the file in Docker and say what is wrong with it; gives no verdicts",
     )
     ask.add_argument("--memory", type=int, default=512, help="MiB, for a machine made from the file")
+    ask.add_argument("--cpus", type=int, default=1, help="processors, for a machine made from the file")
     ask.add_argument("--rooms", type=int, default=8, help="copies at the same time")
     ask.add_argument("--audits", type=int, default=6)
     ask.add_argument(
@@ -450,7 +451,7 @@ async def main() -> int:
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     try:
         engine = VirtaxEngine(
-            Shape(memory=given.memory << 20),
+            Shape(memory=given.memory << 20, cpus=given.cpus),
             at_once=given.rooms,
             credentials=login,
             same_name=said.get("same_name", False),
