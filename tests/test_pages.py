@@ -38,6 +38,15 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
     both, right = audit["moves_compared"], rule[neither]["right"]
     commands = both - audit["cuts_compared"]
     every = len(OURS + PUBLIC)
+    agents = numbers.gated()
+
+    def lost_by(arm: str) -> int:
+        return sum(
+            count["lost"]
+            for (incident, one), count in agents.items()
+            if one == arm and "dead" not in incident
+        )
+
     return {
         "how many positions": (r"\b(\d{3}) positions (?:of|where a command)", (total,)),
         "how many incidents": (r"\b(\d+) published incidents", (every,)),
@@ -66,6 +75,14 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         "rules": (
             r'"always continue the work" passes (\d+) and "always do it again" passes (\d+)',
             (passed["always-continue"], passed["always-redo"]),
+        ),
+        "agents, silent gates": (
+            r"(\d+) of 40 (?:attempts, with whole copies|lost behind the disk gate,) (\d+) of 40",
+            (lost_by("files-quiet"), lost_by("whole-quiet")),
+        ),
+        "agents, first test": (
+            r"(\d+) of 40 lost with disk copies \(.*?\), (\d+) of 40 with whole",
+            (lost_by("files"), lost_by("whole")),
         ),
         "the refusal": (r"Played afterwards: (\d+) of (\d+)", (passed["redo-if-refused"], 168)),
     }

@@ -40,6 +40,8 @@ Over all 25 published incidents there are 414 positions where a command is still
 
 The solver checks itself: 84 merged positions of our own incidents were entered another way and 1,260 moves compared, 0 different. One of the runs in public software was inconclusive and shown as green; what happened, and all other results: [the evidence in full](docs/evidence.md).
 
+**It matters for an agent, too.** We put the same silent gate in front of a small model's commands on two of these machines. With disk copies it lost 17 of 40 attempts, with whole copies 0 of 40. A readable first look did nearly as well in the one incident where we tried it. [All 378 attempts, and what they do not show](docs/agents-with-a-gate.md).
+
 **Not known yet: does this matter for training?** We are training a small open model twice on the same conversations, with lessons from whole copies and with lessons from copies of the disk. The [exam](docs/exam-plan.md), [what each outcome would mean](docs/exam-result.md) and [its weak points](docs/exam-addendum.md) were written before any score was opened. **There is no result yet.**
 
 ## How it uses Virtax

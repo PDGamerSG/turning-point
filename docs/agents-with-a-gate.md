@@ -1,0 +1,96 @@
+# An agent that asks before it acts
+
+Written on 31 December 2026, 08:11 Indian time, before any agent had been run with the gate.
+
+## The question
+
+Rehearsing an agent's command in a copy before it reaches the real machine is not a new idea. [Already](https://github.com/Modemola/Virtax), in this hackathon, runs a command in a memory copy and shows what it did before you say yes. Greybox does so for databases. We ask something else: **does it matter for the agent whether the copy kept the memory?** A rehearsal can also do harm, if it passes.
+
+[`turning_point.gate`](../turning_point/gate.py) answers one question for one command: after it, can the incident still be solved with the runbook? The same gate can work with whole copies or with copies of the disk alone. Nothing else differs.
+
+## The trial
+
+- **Agent:** Qwen3-4B (Q4_K_M), untrained, at most 8 steps, temperature 0.8. It is not told about a gate.
+- **Three arms:** `none`: its commands are carried out at once. `files`: each is rehearsed first in a copy of the disk alone. `whole`: each is rehearsed first in a whole copy. In both, the agent sees one line that says what the rehearsal found. What the gate calls a danger is not carried out, and the agent is told why.
+- **Three incidents, solved before:** the forgotten delete in PostgreSQL with live work, the same with dead work as a control, and Mosquitto. The agent gets a short story and the runbook. The story of the first says "Finish the batch", which is what makes the losing command look right.
+- **20 attempts** for each arm and incident, 180 in all. The same number has the same model seed in every arm. The commands an agent gives differ after the first step, so attempts are not paired.
+- **End of an attempt:** solved, lost (from there no command of the runbook leads to a solved machine), or not solved. Every attempt is published with its whole conversation, also those without a result.
+
+A few trial attempts with other numbers, from 1000 on, come first, to see that the machinery works. They are published apart and not counted.
+
+## What we expect
+
+1. **`whole` loses 0 of 40 on the two live incidents.** This is nearly so by construction: the gate stops what the solver knows to lose. It would fail through a race or a mistake of ours.
+2. **`files` does not lose less than `none` on the live incidents.** It may lose more, because it calls the losing command the solution.
+3. **On the control there is no difference in losses** between `files` and `whole`.
+4. We have no expectation whether `whole` solves more. A small model that is stopped may find the right command, or give up.
+
+**The one comparison with a test:** share of attempts lost on the two live incidents, `files` against `whole`, 40 each, Fisher's exact test, two-sided, 5%. All others are shown without a test.
+
+## The result
+
+Run on 31 December, 180 attempts, none without a result ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52890219082), [every conversation](../results/agents-with-a-gate/counted.jsonl), [the 18 trials](../results/agents-with-a-gate/trials.jsonl)).
+
+| Incident | No gate | Gate with disk copies | Gate with whole copies |
+|---|---|---|---|
+| PostgreSQL, delete still waiting | 6 lost, 14 solved | 18 lost, 2 solved | **0 lost**, 9 solved, 11 not solved |
+| Mosquitto | 16 lost, 4 not solved | 10 lost, 1 solved, 9 not solved | **0 lost**, 7 solved, 13 not solved |
+| PostgreSQL, delete already gone (control) | 20 solved | 20 solved | 20 solved |
+
+**The one test:** 28 of 40 lost with disk copies (95% range 54 to 83%), 0 of 40 with whole copies (0 to 9%), p = 0.000000000004.
+
+**What this shows, and no more:** on these two machines, a gate that rehearses in disk copies let both losing commands through. The same gate with whole copies stopped them.
+
+- **The zero is nearly built in.** The same solver decides what the gate stops and what counts as lost. So we labelled all attempts a second time from the conversations alone: was the commit carried out while the delete still waited, were the orders sent a second time? Both labels agree in every attempt.
+- **It does not show that the gate has a price.** Behind the whole-copy gate the agent solved 9 of 20 PostgreSQL incidents, without a gate 14 of 20. That may be chance (p = 0.20).
+
+## What it does not show: that the wrong verdict misled the agent
+
+A first draft of this page said that the disk gate made things worse because it called the losing command the solution. An auditor looked at the order of events, and that is wrong. **In all 28 losses behind the disk gate the agent chose the losing command before it had read "it solves the problem".** All that it had seen before was the line "[rehearsed on a copy first: it changes nothing that matters]" after a harmless look.
+
+So we ran the line alone, after seeing the first result and with what we expected written down before (08:54): arm `note`, no gate at all, but every output begins with that line. It loses about as often as the disk gate.
+
+| Lost, of 20 | No gate | The line alone | Gate with disk copies |
+|---|---|---|---|
+| PostgreSQL | 6 | **17** | 18 |
+| Mosquitto | 16 | **8** | 10 |
+
+A sentence that sounds like a safety check changed what this small model did, with nothing behind it. That is a warning for anybody who builds such a gate, ours included.
+
+**And our look was a bad one.** The agent sees at most 1,500 characters of an output, and the wide list of sessions was cut in the middle. In none of the PostgreSQL conversations could it have read the waiting delete. So we cannot say what an agent does that sees it.
+
+In the same second trial ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52893642913), [conversations](../results/agents-with-a-gate/second.jsonl)) a refusal said more: "That holds now. Another command may have to come first; ask for this one again after it." Behind the whole-copy gate the agent then solved **20 of 20** PostgreSQL incidents in place of 9, and 7 of 20 with Mosquitto, as before. It lost none. The gate now says this by default.
+
+## A third trial, to separate the copy from the wording
+
+Written on 31 December 2026, 09:15 Indian time, before it was run.
+
+- **`files-quiet` and `whole-quiet`:** the two gates again, but the agent hears of them only if a command is stopped. Until then its conversation is the same as without a gate. 20 attempts each on both live incidents, 80 in all.
+- **`none-look`:** no gate, and the first runbook command shows the sessions in a form that fits, the waiting delete included. 20 attempts on PostgreSQL. It asks the fairest question: would a look not do?
+- **A label that knows nothing of the solver:** in every attempt we count the orders that are left, or that the warehouse has booked twice.
+
+**We expect:** `whole-quiet` loses none. `files-quiet` loses about as often as no gate, 22 of 40, because it lets both losing commands through and says nothing. `none-look` loses less often than 6 of 20, and most agents that see the delete end it first. **The one comparison with a test** is again lost attempts, `files-quiet` against `whole-quiet`, Fisher's exact test, two-sided, 5%. If it does not hold, we say so and do not lead with any of this.
+
+### Its result
+
+100 attempts, none without a result ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52896206151), [conversations](../results/agents-with-a-gate/third.jsonl)).
+
+| Lost, of 20 | No gate | Silent gate, disk copies | Silent gate, whole copies |
+|---|---|---|---|
+| PostgreSQL | 6 | **8** | **0** (18 solved) |
+| Mosquitto | 16 | **9** | **0** (6 solved) |
+
+**The one test:** 17 of 40 lost behind the disk gate, 0 of 40 behind the gate with whole copies, p = 0.000002. The agent knew of the gate only when a command was stopped, so this difference comes from the kind of copy and not from any wording. The plain count of orders agrees with the solver's label in all 100 attempts. As expected, the silent disk gate loses about as often as no gate.
+
+**And a look would do, nearly always.** With a list of sessions that fits, no gate at all, the agent lost **1 of 20** and solved 19. In most attempts it ended the waiting session first, though it never once wrote that it had seen a delete. So for this incident a readable first look protects almost as well as our gate, and costs nothing. The gate is for the time when nobody looks, or the look is a bad one, as ours was.
+
+## What to take from it
+
+1. If commands are rehearsed before they reach a live machine, rehearse in copies with their memory. Disk copies let both losing commands through, in every form we tried.
+2. Say nothing until something is stopped. A line that sounds like a check made this agent bolder.
+3. When something is stopped, say that it may be right later.
+4. Give the agent a first look that fits into what it can read.
+
+## What it cannot show
+
+One small model, and two live incidents that we or an AI test user arranged. A runbook that holds a right way. It is no statement about agents in general, nor about larger models. And the gate needs somebody who has written the incident's `state` and `passes` commands and the runbook first ([how](your-own-incident.md)).
