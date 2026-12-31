@@ -179,15 +179,17 @@ def follow(table: Table, at: int, first: str | None) -> list[str]:
     return way
 
 
+NO_ADVICE = {
+    "silent": "No command wins in the disk copy.",
+    "unknown": "We did not follow the disk copy to the end.",
+}
+
+
 def advised(table: Table) -> dict:
     """What copies of the disk alone recommend at the start, followed until it is solved there."""
     given = play.advice(table, 0)
     if given is None or not given.commands:
-        silent = given is not None and given.worth == "silent"
-        return {
-            "way": [],
-            "note": "No command wins in the disk copy." if silent else "It shows nothing wrong.",
-        }
+        return {"way": [], "note": NO_ADVICE.get(given and given.worth, "It shows nothing wrong.")}
     after = table.positions[0].after
     lost = [one for one in given.commands if one in after and table.positions[after[one]].proven_lost]
     first = (lost or given.commands)[0]
@@ -196,6 +198,8 @@ def advised(table: Table) -> dict:
         note = f"It rates {len(given.commands)} commands equally good."
         if lost:
             note += f" On the live machine {len(lost)} of them would lose. This is one."
+    if given.worth == "unknown":
+        note = f"{note} On the live machine we did not follow all of it to the end.".strip()
     return {"way": follow(table, table.positions[0].after_cut, first), "note": note}
 
 

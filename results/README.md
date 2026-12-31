@@ -6,7 +6,7 @@ What the copies cost, how deep they go, how much noise there is, and whose memor
 
 ## Labels, without any AI
 
-`labels.jsonl`, from [this public run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045) on 30 December 2026, Virtax 0.1.27, GitHub-hosted runners. Six kinds of problem, ten seeds each. For every problem both rival actions were scored in whole copies and in files-only copies of the same instant, and on machines that were never copied (`truth`).
+`labels.jsonl`, from [this public run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045) on 30 December 2026, Virtax 0.1.27, GitHub-hosted runners. Six kinds of problem, ten seeds each. For every problem both rival actions were scored in whole copies and in files-only copies of the same instant, and on machines that were never copied (`truth`). So every problem counts twice, 60 problems and 120 results: did this action solve it there, yes or no?
 
 | Problem | Work is | Whole copies agree with the truth | Files-only copies agree |
 |---|---|---|---|

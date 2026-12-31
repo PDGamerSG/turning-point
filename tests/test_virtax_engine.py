@@ -83,6 +83,38 @@ async def test_a_whole_copy_can_be_called_as_its_original_was(monkeypatch):
     assert ran[-1] == "closed"
 
 
+@pytest.mark.parametrize("failure", ["EngineError", "CancelledError"])
+async def test_a_copy_whose_name_cannot_be_set_gives_its_place_back(monkeypatch, failure):
+    import asyncio
+    from types import SimpleNamespace as Some
+
+    from turning_point.engine import EngineError, Moment
+    from turning_point.engine import virtax as engine
+
+    raised = {"EngineError": EngineError, "CancelledError": asyncio.CancelledError}[failure]
+    one = engine.VirtaxEngine(client=object(), same_name=True, at_once=1)
+    removed = []
+
+    async def new(*_):
+        await one.places.acquire()
+        return engine.VirtaxRoom(one, "m1", engine.Shape())
+
+    async def run(*_, **__):
+        raise raised("no answer in 40 s")
+
+    async def remove(machine):
+        removed.append(machine)
+
+    monkeypatch.setattr(one, "_new", new)
+    monkeypatch.setattr(one, "remove_machine", remove)
+    monkeypatch.setattr(engine.VirtaxRoom, "run", run)
+    moment = Moment("p1", "a", handle=(Some(id="p1", disks=[Some(name="boot", disk="d")]), engine.Shape()))
+    one.names["p1"] = "backup"
+    with pytest.raises(raised):
+        await one.open(moment, keep="whole")
+    assert removed == ["m1"] and not one.places.locked()
+
+
 async def test_the_name_is_asked_before_the_machine_is_held(monkeypatch):
     from turning_point.engine import Result
     from turning_point.engine import virtax as engine

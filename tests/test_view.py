@@ -50,8 +50,10 @@ def test_every_loss_has_unfinished_work_in_memory():
 
     found = numbers.tables(ROOT / "results" / "tables") + numbers.tables(ROOT / "results" / "incidents")
     cases = numbers.by_rule(found)
-    losing = {case for case, count in cases.items() if count.get("loses") or count.get("partly loses")}
-    assert losing == {"something only in memory"}
+    bad = ("loses", "partly loses", "not known")
+    assert {case for case, count in cases.items() if any(count.get(one) for one in bad)} == {
+        "something only in memory"
+    }
     assert set(cases["neither"]) == {"right"}
 
 
@@ -64,3 +66,19 @@ def test_the_ways_for_machines_that_were_never_copied():
     assert found["the table's way"][1] and "commit prepared" in found["the table's way"][0][-1]
     (way, solved) = found["the disk copy's way 1"]
     assert len(way) == 1 and "commit prepared" in way[0] and not solved
+
+
+def test_what_leads_to_an_open_position_is_counted_as_not_known():
+    """Four positions of the two `held_lock` incidents were once counted as losses."""
+    import published_numbers as numbers
+
+    found = numbers.tables(ROOT / "results" / "tables") + numbers.tables(ROOT / "results" / "incidents")
+    unknown = {
+        (table.name, one.id)
+        for table in found
+        for one in table.positions
+        if not one.needs_cut and numbers.advice(table, one.id) == "not known"
+    }
+    assert unknown == {("held_lock-0", 15), ("held_lock-0", 28), ("held_lock-1", 2), ("held_lock-1", 10)}
+    counted = numbers.by_rule(found)["something only in memory"]
+    assert (counted["loses"], counted["partly loses"], counted["not known"]) == (8, 4, 4)

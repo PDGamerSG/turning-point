@@ -11,7 +11,7 @@ import pytest
 from turning_point.blame import Blamer, groups, kill_command, report
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
-from turning_point.solve import Incident
+from turning_point.solve import Incident, work_backwards
 
 SERVICES = ("cache", "database", "worker")
 
@@ -130,6 +130,17 @@ async def test_a_loss_that_cannot_be_made_is_no_result():
 
     with pytest.raises(EngineError):
         await blame(incident(), broken)
+
+
+async def test_a_plan_that_ends_in_an_open_position_is_unclear():
+    found = await blame(incident())
+    twice = next(one for one in found.table.positions if one.lost_because)
+    twice.lost_because, twice.open_because = None, "not followed"
+    work_backwards(found.table.positions)
+    assert found.effect(found.files) == "unclear"
+    assert found.effect((("resubmit",), ("resubmit", "resubmit"))) == "unclear"
+    found.table.positions[0].after_cut = twice.id
+    assert found.files is None
 
 
 async def test_a_copy_in_which_all_is_well_says_that_nothing_is_left_to_do():

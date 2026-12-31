@@ -110,6 +110,52 @@ async def test_advice_that_only_costs_time_is_a_detour_not_right():
     assert (seen.files_right, seen.files_detour, seen.extra_commands) == (0, 1, 2)
 
 
+def fork(*ends: str) -> Table:
+    """The disk copy calls every command in `ends` best. On the real machine each one ends as it says."""
+    start, solved, lost, open_, longer, cut = places = [Position(n, {"at": n}, 0) for n in range(6)]
+    solved.passes, lost.lost_because, open_.open_because = True, "gone", "not followed"
+    places_of = {"wins": solved, "loses": lost, "open": open_, "detour": longer}
+    moves = [f"{number} {end}" for number, end in enumerate(ends)]
+    start.after = {"best": 1} | {
+        m: places_of[e].id for m, e in zip(moves, ends, strict=True) if e != "untried"
+    }
+    longer.after, cut.after, start.after_cut = {"best": 1}, dict.fromkeys(moves, 1), 5
+    work_backwards(places)
+    return Table("toy", ["best", *moves], places)
+
+
+@pytest.mark.parametrize(
+    ("ends", "worth"),
+    [
+        (["wins"], "right"),
+        (["wins", "detour"], "detour"),
+        (["loses", "loses"], "loses"),
+        (["loses", "wins"], "some lose"),
+        (["loses", "open"], "some lose"),
+        (["open"], "unknown"),
+        (["open", "wins"], "unknown"),
+        (["untried"], "unknown"),
+    ],
+)
+def test_advice_is_called_losing_only_where_the_loss_is_proven(ends, worth):
+    table = fork(*ends)
+    assert table.worth(0) == worth
+    seen = findings([table])
+    assert seen.files_unknown == (worth == "unknown")
+    assert seen.files_wrong == (worth == "loses") and seen.files_split == (worth == "some lose")
+
+
+def test_a_disk_copy_that_was_not_followed_to_the_end_is_not_called_silent():
+    table = fork("wins")
+    cut = table.positions[5]
+    cut.after, cut.open_because = {}, "the table is full"
+    work_backwards(table.positions)
+    assert table.worth(0) == "unknown"
+    cut.open_because = None
+    work_backwards(table.positions)
+    assert table.worth(0) == "silent"
+
+
 async def test_a_rule_that_gives_up_too_early_is_caught():
     table = await Solver(
         FakeEngine(boot, shell),
@@ -129,6 +175,30 @@ async def test_a_limit_makes_the_table_incomplete_and_says_so():
     table = await Solver(FakeEngine(boot, shell), incident(), max_positions=2).solve()
     assert len(table.positions) == 2
     assert table.positions[0].open_because == "the table is full" and not table.positions[1].proven_lost
+    assert not table.complete
+
+
+async def test_a_full_table_is_not_complete_even_if_all_it_holds_can_be_won():
+    table = await Solver(
+        FakeEngine(boot, shell), incident(moves=["resume", "resubmit"]), max_positions=3
+    ).solve()
+    assert table.positions[0].wins_in == 1 and table.positions[0].open_because == "the table is full"
+    assert not table.complete
+    assert not Table.from_dict(table.to_dict()).complete
+
+
+async def test_a_table_we_chose_to_stop_is_complete_and_one_that_a_machine_stopped_is_not():
+    stopped = incident(
+        beyond_repair=lambda state: None, too_far=lambda state: "far enough" if state["paid"] > 1 else None
+    )
+    table = await Solver(FakeEngine(boot, shell), stopped).solve()
+    assert table.complete and "far enough" in [one.open_because for one in table.positions]
+
+    async def fails(room):
+        raise EngineError("no answer")
+
+    table = await Solver(FakeEngine(boot, shell), incident(passes=fails)).solve()
+    assert table.positions[0].open_because.startswith("grading") and not table.complete
 
 
 async def test_the_audit_catches_a_state_that_leaves_something_out():

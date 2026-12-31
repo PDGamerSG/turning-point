@@ -16,9 +16,9 @@ import json
 import logging
 import random
 from collections import deque
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 from .engine import Engine, EngineError, Moment, Room
 
@@ -26,8 +26,14 @@ log = logging.getLogger(__name__)
 
 State = dict[str, Any]
 
+Worth = Literal["right", "detour", "some lose", "loses", "unknown", "silent", "too early"]
+"""What files-only advice does on the real machine: `Table.worth`."""
+
 REPEATS = 3
 """How often the audit gives a command that seems to change nothing."""
+
+LOOKS = 3
+"""How often a machine may have changed while its files were written out, before we give up on it."""
 
 
 @dataclass(frozen=True)
@@ -70,6 +76,8 @@ class Position:
     """Only reached through a power cut."""
     open_because: str | None = None
     """Not everything was tried from here."""
+    cut_short: bool = False
+    """Open although we did not choose it: the table was full, or a machine kept failing."""
     wins_in: int | None = None
     """Fewest commands to a position that passes."""
     proven_lost: bool = False
@@ -87,8 +95,12 @@ class Table:
 
     @property
     def complete(self) -> bool:
-        """Every position is proven won or lost, apart from those we chose not to follow further."""
-        return all(one.wins_in is not None or one.proven_lost or one.open_because for one in self.positions)
+        """Every position is proven won or lost, apart from those we chose not to follow further. Nothing was
+        cut short by a full table or a failing machine."""
+        return all(
+            not one.cut_short and (one.wins_in is not None or one.proven_lost or one.open_because)
+            for one in self.positions
+        )
 
     def good(self, at: int) -> dict[str, int]:
         """Commands that keep a win possible, with the number of commands then still needed."""
@@ -105,6 +117,30 @@ class Table:
         cut = self.positions[at].after_cut
         return None if cut is None else self.best(cut) or None
 
+    def worth(self, at: int) -> Worth | None:
+        """What the best commands according to files-only copies do here. Everything that counts asks this.
+
+        A command loses only if the position it leads to is proven lost. If that position is open, or the
+        command could not be tried, nobody knows. None: there is nothing to compare, because no files-only
+        copy was made or no win is known here.
+        """
+        here = self.positions[at]
+        if here.after_cut is None or here.wins_in is None:
+            return None
+        cut = self.positions[here.after_cut]
+        if cut.passes:
+            return "right" if here.passes else "too early"
+        told, good = self.best(cut.id), self.good(at)
+        if not told:
+            return "silent" if cut.proven_lost else "unknown"
+        lost = [move for move in told if move in here.after and self.positions[here.after[move]].proven_lost]
+        if lost:
+            return "loses" if len(lost) == len(told) else "some lose"
+        if any(move not in good for move in told):
+            return "unknown"
+        # Judged by the worst of the commands they call equally good.
+        return "right" if max(good[move] for move in told) + 1 == here.wins_in else "detour"
+
     def to_dict(self) -> dict:
         return asdict(self)
 
@@ -112,6 +148,20 @@ class Table:
     def from_dict(cls, data: dict) -> Table:
         rest = {key: value for key, value in data.items() if key != "positions"}
         return cls(positions=[Position(**one) for one in data["positions"]], **rest)
+
+
+async def together[T](jobs: Iterable[Coroutine[Any, Any, T]]) -> list[T]:
+    """Like asyncio.gather, but nothing goes on after it: if one job fails, the others are ended first.
+
+    Otherwise they would still work with a point or a room that the caller is about to remove.
+    """
+    tasks = [asyncio.ensure_future(one) for one in jobs]
+    try:
+        return await asyncio.gather(*tasks)
+    finally:
+        for one in tasks:
+            one.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 def fingerprint(state: State) -> str:
@@ -182,7 +232,7 @@ class Solver:
             await self._start()
             line = [0]
             while line:
-                found = await asyncio.gather(*(self._expand(at) for at in line))
+                found = await together(self._expand(at) for at in line)
                 line = sorted({new for some in found for new in some})
             walk_forwards(self.table.positions)
             work_backwards(self.table.positions)
@@ -212,9 +262,9 @@ class Solver:
         here = self.table.positions[at]
         if here.lost_because or here.open_because:
             return []
-        new = await asyncio.gather(*(self._move(at, move) for move in (*self.table.moves, None)))
+        new = await together(self._move(at, move) for move in (*self.table.moves, None))
         fresh = [one for one in new if one is not None]
-        await asyncio.gather(*(self._judge(one) for one in fresh))
+        await together(self._judge(one) for one in fresh)
         return fresh
 
     async def _move(self, at: int, move: str | None) -> int | None:
@@ -232,10 +282,10 @@ class Solver:
             except EngineError as error:
                 log.warning("%s: position %d, %s: %s", self.incident.name, at, move or "power cut", error)
                 if not left:
-                    here.open_because = f"{move or 'power cut'}: {error}"
+                    here.open_because, here.cut_short = f"{move or 'power cut'}: {error}", True
                 continue
             if to is None:
-                here.open_because = "the table is full"
+                here.open_because, here.cut_short = "the table is full", True
                 return None
             if move is None:
                 here.after_cut = to
@@ -264,14 +314,16 @@ class Solver:
     async def _arrive(self, room: Room, *, depth: int, by_cut: bool) -> tuple[int | None, bool]:
         """Which position is this room in? A new one is saved, so that it can be copied in its turn."""
         state = await self.incident.state(room)
+        if (known := self.known.get(fingerprint(state))) is not None:
+            return known, False
+        state = await self._still(room, state)
         key = fingerprint(state)
+        # Others are waited for only now, when the room stands still.
         async with self.lock:
             if key in self.known:
                 return self.known[key], False
             if len(self.table.positions) >= self.max_positions:
                 return None, False
-            await room.flush()
-            await room.hold()
             one = Position(len(self.table.positions), state, depth, needs_cut=by_cut)
             one.lost_because = self.incident.beyond_repair(state) or None
             if not one.lost_because:
@@ -281,30 +333,50 @@ class Solver:
             self.table.positions.append(one)
             return one.id, True
 
+    async def _still(self, room: Room, state: State) -> State:
+        """Stop a room, and tell the state it stands in. `state` is what it was a moment ago.
+
+        Its own work may go on while files are written out. So we look again after that, and begin anew if
+        something has changed. Every look waits until the machine has settled, within its own time limit.
+        """
+        for _ in range(LOOKS):
+            await room.flush()
+            before, state = state, await self.incident.state(room)
+            if state == before:
+                await room.hold()
+                return state
+        raise EngineError(f"the state kept changing while files were written out, {LOOKS} times in a row")
+
+    async def _grade(self, moment: Moment) -> bool:
+        """In a copy that is thrown away."""
+        room = await self.engine.open(moment)
+        self.table.machines += 1
+        try:
+            return await self.incident.passes(room)
+        finally:
+            await room.close()
+
     async def _judge(self, at: int) -> None:
         for left in reversed(range(self.tries)):
             try:
-                room = await self.engine.open(self.moments[at])
-                self.table.machines += 1
-                try:
-                    self.table.positions[at].passes = await self.incident.passes(room)
-                    return
-                finally:
-                    await room.close()
+                self.table.positions[at].passes = await self._grade(self.moments[at])
+                return
             except EngineError as error:
                 log.warning("%s: grading position %d: %s", self.incident.name, at, error)
                 if not left:
-                    self.table.positions[at].open_because = f"grading: {error}"
+                    here = self.table.positions[at]
+                    here.open_because, here.cut_short = f"grading: {error}", True
 
     async def _audit(self, times: int, dice: random.Random) -> None:
-        """Were we right to merge? Enter a position the other way, make every move, and compare.
+        """Were we right to merge? Enter a position the other way, grade it, make every move, and compare.
 
         The state we compare is our own description. If it left out something that matters, two ways into one
-        position would sooner or later act differently here. The power cut is compared like any other move.
-        Half of the ways we enter by are power cuts, because what files-only copies advise rests on those.
+        position would sooner or later act differently here, or be graded differently at once. The power cut
+        is compared like any other move. Half of the ways we enter by are power cuts, because what files-only
+        copies advise rests on those.
 
         A command that seems to change nothing at the start is also given `REPEATS` times in one copy. It may
-        count its tries where our description does not look.
+        count its tries where our description does not look. It is graded after that, too.
         """
         followed = {one.id for one in self.table.positions if not (one.lost_because or one.open_because)}
         ways = [one for one in self.twins if one[1] in followed]
@@ -314,20 +386,20 @@ class Solver:
         dice.shuffle(cuts)
         cuts.sort(key=lambda one: one[0] != 0)  # what files-only copies say at the start is always checked
         chosen = cuts[:by_cut] + dice.sample(commands, min(times - by_cut, len(commands)))
-        names = ("merges_checked", "cut_merges_checked", "moves_compared", "cuts_compared", "repeats_checked")
+        names = ("merges_checked", "cut_merges_checked", "grades_compared")
+        names += ("moves_compared", "cuts_compared", "repeats_checked")
         report = dict.fromkeys((*names, "different", "failed"), 0)
         for at, to, move in chosen:
             try:
                 room = await self._open(self.moments[at], move)
                 try:
-                    await self.incident.state(room)
-                    await room.flush()
-                    await room.hold()
+                    state = await self._still(room, await self.incident.state(room))
                     twin = await room.save(f"{self.incident.name}-twin")
                 finally:
                     await room.close()
                 try:
-                    seen = await asyncio.gather(*(self._peek(twin, one) for one in (*self.table.moves, None)))
+                    jobs = [self._peek(twin, one) for one in (*self.table.moves, None)]
+                    passes, *seen = await together([self._grade(twin), *jobs])
                 finally:
                     await self.engine.drop(twin)
             except EngineError as error:
@@ -338,6 +410,13 @@ class Solver:
             expected = [*(there.after.get(one) for one in self.table.moves), there.after_cut]
             report["merges_checked"] += 1
             report["cut_merges_checked"] += move is None
+            report["grades_compared"] += 1
+            if (arrived := self.known.get(fingerprint(state))) != to or passes != there.passes:
+                report["different"] += 1
+                found = f"position {arrived}, passes: {passes}, not {to}, passes: {there.passes}"
+                log.warning(
+                    "%s: audit: %s from %d: got %s", self.incident.name, move or "power cut", at, found
+                )
             report["cuts_compared"] += there.after_cut is not None
             for one, got, wanted in zip((*self.table.moves, None), seen, expected, strict=True):
                 if wanted is not None:
@@ -347,13 +426,13 @@ class Solver:
                         way = f"{move or 'power cut'} from {at} to {to}, then {one or 'power cut'}"
                         log.warning("%s: audit: %s: got %s, not %s", self.incident.name, way, got, wanted)
         idle = [move for move, to in self.table.positions[0].after.items() if to == 0] if times else []
-        for same in await asyncio.gather(*(self._again(move) for move in idle)):
+        for same in await together(self._again(move) for move in idle):
             report["failed" if same is None else "repeats_checked"] += 1
             report["different"] += same is False
         self.table.audit = report
 
     async def _again(self, move: str) -> bool | None:
-        """Does a command that changed nothing still change nothing after `REPEATS` times?"""
+        """Does a command that changed nothing do nothing `REPEATS` times either, and is it graded alike?"""
         try:
             room = await self._open(self.moments[0], move)
             try:
@@ -362,6 +441,10 @@ class Solver:
                 state = await self.incident.state(room)
                 if self.known.get(fingerprint(state)) != 0:
                     log.warning("%s: audit: %s times %s: now %s", self.incident.name, REPEATS, move, state)
+                    return False
+                # Last, because grading may change the room.
+                if await self.incident.passes(room) != self.table.positions[0].passes:
+                    log.warning("%s: audit: %s times %s: graded anew", self.incident.name, REPEATS, move)
                     return False
                 return True
             finally:
@@ -391,7 +474,7 @@ class Solver:
                 return None
 
         jobs = [(one.id, move) for one in lost for move in self.table.moves]
-        for answer in await asyncio.gather(*(still_lost(*job) for job in jobs)):
+        for answer in await together(still_lost(*job) for job in jobs):
             report["moves_from_lost"] += answer is not None
             report["repaired"] += answer is False
             self.table.audit["failed"] += answer is None
@@ -421,9 +504,11 @@ class Findings:
     """The win stays possible, but takes more commands than it had to."""
     extra_commands: int = 0
     files_split: int = 0
-    """Some of the commands they call best win, others lose."""
+    """Some of the commands they call best are proven to lose, but not all."""
     files_wrong: int = 0
-    """Every command they call best throws the win away."""
+    """Every command they call best is proven to throw the win away."""
+    files_unknown: int = 0
+    """None of them is proven to lose, but one leads to an open position, or could not be tried."""
     files_silent: int = 0
     """They see no way to win where there is one."""
     files_say_stop: int = 0
@@ -442,22 +527,15 @@ def findings(tables: Iterable[Table]) -> Findings:
             if one.wins_in in (None, 0) or one.after_cut is None:
                 continue
             out.decisions += 1
-            if table.positions[one.after_cut].passes:
-                out.files_say_stop += 1
-                continue
-            believed, good = table.believed(one.id), table.good(one.id)
-            if not believed:
-                out.files_silent += 1
-                continue
-            keeps = [move for move in believed if move in good]
-            if not keeps:
-                out.files_wrong += 1
-            elif len(keeps) < len(believed):
-                out.files_split += 1
-            else:
-                # Judge them by the worst of the commands they call equally good.
-                extra = max(good[move] for move in keeps) + 1 - one.wins_in
-                out.files_right += extra == 0
-                out.files_detour += extra > 0
-                out.extra_commands += extra
+            worth = table.worth(one.id)
+            out.files_right += worth == "right"
+            out.files_detour += worth == "detour"
+            out.files_split += worth == "some lose"
+            out.files_wrong += worth == "loses"
+            out.files_unknown += worth == "unknown"
+            out.files_silent += worth == "silent"
+            out.files_say_stop += worth == "too early"
+            if worth == "detour":
+                good = table.good(one.id)
+                out.extra_commands += max(good[move] for move in table.believed(one.id)) + 1 - one.wins_in
     return out

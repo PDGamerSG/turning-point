@@ -12,6 +12,7 @@ also wrote the room. A misunderstanding of what a runbook promises could therefo
 shows that the machines do what the author says they do. It does not show that real software is like that.
 
 A position called lost is searched on paper for a win of up to `DEPTH` commands. That is a test, not a proof.
+A position that was left open is searched too, and the way is printed. No machine has tried it.
 """
 
 from __future__ import annotations
@@ -541,6 +542,17 @@ def differences(table: dict[str, Any]) -> Iterator[str]:
             yield f"{at}: called lost, but on paper this wins: {'; '.join(way) or 'nothing more to do'}"
 
 
+def undecided(table: dict[str, Any]) -> Iterator[str]:
+    """What paper says of the positions that the machines left open. No machine has tried it."""
+    family, seed = table["name"].rsplit("-", 1)
+    rules = paper(make(family, int(seed)))
+    for one in table["positions"]:
+        if one.get("open_because") and one["wins_in"] is None:
+            way = way_out(rules, one["state"], table["moves"])
+            found = f"on paper this wins: {'; '.join(way)}" if way else f"no win on paper in {DEPTH} commands"
+            yield f"position {one['id']}: left open; {found}"
+
+
 def tables(paths: Iterable[str]) -> Iterator[tuple[Path, dict[str, Any]]]:
     for path in map(Path, paths):
         for file in sorted(path.rglob("*.json")) if path.is_dir() else [path]:
@@ -563,7 +575,7 @@ def main(paths: Sequence[str]) -> int:
         print(
             f"{table['name']}: {len(positions)} positions, {moves} moves, {len(found)} differences  ({file})"
         )
-        for text in found:
+        for text in (*found, *undecided(table)):
             print(f"  {text}")
         checked, wrong = checked + 1, wrong + len(found)
     if not checked:

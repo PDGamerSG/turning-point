@@ -140,7 +140,9 @@ async def main() -> int:
         copy = await engine.open(moment)
         opened.append(time.monotonic() - began)
         try:
-            first, limit = await looked(copy), time.monotonic() + 30
+            # Whoever sent while a copy was not yet joined tries again later and later. The control breaks
+            # connections for good, so nobody waits for them there.
+            first, limit = await looked(copy), time.monotonic() + (0 if given.careless else 30)
             await asyncio.sleep(1)
             then = await looked(copy)
             while time.monotonic() < limit and any(

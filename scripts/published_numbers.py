@@ -13,7 +13,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from turning_point import problems
-from turning_point.solve import Table, findings
+from turning_point.solve import Table, Worth, findings
 
 RESULTS = Path(__file__).parent.parent / "results"
 
@@ -35,20 +35,21 @@ def tables(folder: Path) -> list[Table]:
     return [Table.from_dict(json.loads(path.read_text())) for path in sorted(folder.glob("*.json"))]
 
 
+WORDS: dict[Worth, str] = {
+    "right": "right",
+    "detour": "wins later",
+    "some lose": "partly loses",
+    "loses": "loses",
+    "unknown": "not known",
+    "silent": "has none",
+    "too early": "says it is solved",
+}
+
+
 def advice(table: Table, at: int) -> str | None:
-    """What the best command according to files-only copies does on the real machine at this position."""
-    here = table.positions[at]
-    if here.wins_in in (None, 0) or here.after_cut is None:
-        return None
-    if table.positions[here.after_cut].passes:
-        return "says it is solved"
-    told, good = table.believed(at), table.good(at)
-    if not told:
-        return "has none"
-    keeps = [move for move in told if move in good]
-    if len(keeps) < len(told):
-        return "partly loses" if keeps else "loses"
-    return "right" if max(good[move] for move in keeps) + 1 == here.wins_in else "wins later"
+    """What the best command according to files-only copies does on the real machine, where one is needed."""
+    worth = table.worth(at) if table.positions[at].wins_in else None
+    return None if worth is None else WORDS[worth]
 
 
 def advice_by_kind(found: list[Table]) -> dict[str, dict[str, dict[str, int]]]:
