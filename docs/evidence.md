@@ -208,7 +208,8 @@ Rules without thinking, for comparison: always continue 108, always do it again 
 - **Not all of it is about doing live work again.** 23 of the 50 problems between them come from `held_lock`: a forgotten lock that a copy of the disk does not have. We had said so before.
 - **Not clearly better than one simple rule.** "Continue, and do it again only if the machine refuses" passes 144 of 168 without looking at the machine. `whole` has 152; only `whole` passed 13, only the rule 5, p = 0.10, a comparison we had not planned. A rule with the fixed list for `held_lock` would reach 156, partly on paper, and `whole` stays below it.
 - **168 problems are not 168 pieces of evidence.** Within a kind nearly all attempts are one pattern of commands. What separates the two students is three mechanisms: `export_job`, `unsent_buffer` and `held_lock`.
-- One small model, one training run for each arm, problems written by us. So these two trained models differ. That full copies train better agents in general does not follow.
+- **Trained again from another start, the gap is there again:** 144 against 91, only `whole` passed 56, only `files` 3. It lies in the practised kinds again, both students are weaker in the new ones, and this `whole` is exactly as good as the simple rule above ([the repeat](follow-up.md#3-does-the-result-repeat)).
+- One small model, two training runs for each arm, problems written by us. That full copies train better agents in general does not follow.
 
 **Why the lesson did not carry over.** We read the answers of the student of the whole copies in the two new kinds.
 

@@ -16,7 +16,7 @@ import published_numbers as numbers  # noqa: E402
 
 PAGES = [ROOT / "README.md", ROOT / "JUDGES.md", *sorted((ROOT / "docs").glob("*.md"))]
 PAGES += sorted((ROOT / "results").glob("*.md")) + sorted((ROOT / "incidents").glob("*/README.md"))
-EXAM = numbers.RESULTS / "exam"
+EXAM, REPEAT = numbers.RESULTS / "exam", numbers.RESULTS / "exam-seed-1"
 OURS, PUBLIC = (numbers.tables(numbers.RESULTS / name) for name in ("tables", "incidents"))
 
 
@@ -48,10 +48,9 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
             if one == arm and "dead" not in incident
         )
 
-    passes = {
-        arm: sum(json.loads(line)["passed"] for line in (EXAM / f"{arm}.jsonl").read_text().splitlines())
-        for arm in ("whole", "files")
-    }
+    def passes(folder: Path, arm: str) -> int:
+        return sum(json.loads(line)["passed"] for line in (folder / f"{arm}.jsonl").read_text().splitlines())
+
     conduct = json.loads((numbers.RESULTS / "exam.json").read_text())["conduct"]
     redid = tuple(conduct[arm]["redid_live_work"] for arm in ("files", "whole"))
 
@@ -86,10 +85,14 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         ),
         "exam": (
             r"(\d+) against (\d+)(?:\*\* passed| of 168)",
-            (passes["whole"], passes["files"]),
+            (passes(EXAM, "whole"), passes(EXAM, "files")),
+        ),
+        "exam, trained again": (
+            r"\b(\d{3}) against (\d{2})\b(?! of)",
+            (passes(REPEAT, "whole"), passes(REPEAT, "files")),
         ),
         "exam, live work done again": (
-            r"still running, in (\d+) of 60 such problems, against (\d+)",
+            r"still running in (\d+) of 60 problems, against (\d+)",
             redid,
         ),
         "agents, silent gates": (
