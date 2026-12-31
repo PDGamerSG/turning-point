@@ -18,9 +18,9 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk p
 
 ## When the danger is between two machines
 
-Stock PostgreSQL on a primary and a standby, and a shop on a third machine. A firewall refuses every new connection to the primary, and the runbook says: promote the standby. Copies of the three disks agree. Live, three confirmed orders end up on the wrong server, because the shop still holds one old connection.
+Stock PostgreSQL on a primary and a standby, and a shop on a third machine. A firewall refuses every new connection to the primary, and the runbook says: promote the standby. Copies of the three disks agree. Live, three confirmed orders end up on the wrong server: the shop still holds one old connection.
 
-So whose memory must a rehearsal keep? We opened the same instant eight times, each time with the memory of other machines:
+Whose memory must a rehearsal keep? We opened one instant eight times, each time with the memory of other machines:
 
 | Keep their memory | Promoting the standby |
 |---|---|
@@ -32,13 +32,12 @@ We [predicted all eight](incidents/failover/PREDICTION.md), and [a free runner](
 ## Under the hood
 
 - **One instant of several machines.** All are paused, then captured. TCP connections between them go on in every copy. In 40 copies with 120 busy connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [130](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
-- **Any mixture of memory and disk** from that instant, machine by machine. The control is exact: the same frozen disk.
+- **Any mixture of memory and disk** from that instant, machine by machine.
 - **A patch to Virtax itself.** Virtax sets a copy's clock to the present. So PostgreSQL ends a healthy replication connection in every copy older than 60 seconds. With [our patch](virtax-patch/README.md) a copy can keep the clock of its point, and replication goes on.
 - **A point for every new state,** and copies of copies until no new state appears. They held to [72 levels](results/depth.md).
-- **It checks itself.** Equal states are merged, and samples are entered another way: 1,260 steps, 0 differences.
 - **Networks with no way out:** a command that pays reaches nobody.
 
-All calls are in [`engine/virtax.py`](turning_point/engine/virtax.py), the solver in [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
+Code: [`virtax.py`](turning_point/engine/virtax.py), [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
 
 ## Try it
 
@@ -66,15 +65,15 @@ One more is [rebuilt from a user's report](incidents/restic/README.md) of a brok
 
 The solver checks itself: it repeated 1,260 of its steps on another path, and all ended the same. [All evidence](docs/evidence.md).
 
-**Would a look at the live machine not do?** Mostly, yes. In five of our seven live incidents on one machine a standard command shows the danger, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what a command causes, and catches the rehearsal that wrongly passes.
+**Would a look at the live machine not do?** Mostly, yes. In five of our seven live incidents on one machine a standard command shows the danger, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what a command causes.
 
-**For AI agents.** A small model repaired two of these machines, 40 attempts each way. With its commands first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. With disk copies, or none, about half did ([all attempts](docs/agents-with-a-gate.md)). Taught by whole copies, the same model passes 152 of 168 exam problems, taught by disk copies 102 (p < 0.001), [trained again](docs/follow-up.md#3-does-the-result-repeat) 144 against 91. **The gain is on the kinds of problem it had practised**, and a rule that never looks passes 144 too ([all scores](docs/evidence.md#the-exam)).
+**For AI agents.** A small model repaired two of these machines, 40 attempts each way. With its commands first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. With disk copies, or none, 17 to 28 of 40 did ([all attempts](docs/agents-with-a-gate.md)). Taught by whole copies, the same model passes 152 of 168 exam problems, taught by disk copies 102 (p < 0.001), [trained again](docs/follow-up.md#3-does-the-result-repeat) 144 against 91. **The gain is on the kinds of problem it had practised**, and a rule that never looks passes 144 too ([all scores](docs/evidence.md#the-exam)).
 
 ## Limits
 
 - We or our test users arranged every incident. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves something out, a verdict can be wrong.
-- These are operators' mistakes, not faults of the software. In the first example, prepared transactions are on (off by default).
+- These are operators' mistakes, not faults of the software. The first example needs prepared transactions, off by default.
 - **Whole copies misled us too:** a copy has [a new name and another clock](docs/what-a-copy-changes.md). restic decides by both.
 
 [All limits](docs/limits.md), [hard questions](docs/hard-questions.md), [what is new](docs/what-is-new.md), [neighbours](docs/neighbours.md).
