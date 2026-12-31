@@ -1,0 +1,524 @@
+{
+ "command": "worker1: celery --app shop control terminate KILL statement-01 statement-02",
+ "tries": [
+  {
+   "kept": [
+    "broker",
+    "worker1",
+    "worker2"
+   ],
+   "result": "solved",
+   "code": 0,
+   "before": {
+    "broker": {
+     "tasks_not_done": 4,
+     "paid": [],
+     "beyond_repair": null
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": true,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": true,
+     "knows_that_9000_is_withdrawn": true
+    }
+   },
+   "after": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ]
+     ],
+     "beyond_repair": null
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    }
+   }
+  },
+  {
+   "kept": [
+    "broker",
+    "worker1"
+   ],
+   "result": "solved",
+   "code": 0,
+   "before": {
+    "broker": {
+     "tasks_not_done": 4,
+     "paid": [],
+     "beyond_repair": null
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": true,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    }
+   },
+   "after": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ]
+     ],
+     "beyond_repair": null
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    }
+   }
+  },
+  {
+   "kept": [
+    "broker",
+    "worker2"
+   ],
+   "result": "solved",
+   "code": 0,
+   "before": {
+    "broker": {
+     "tasks_not_done": 3,
+     "paid": [],
+     "beyond_repair": null
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": true,
+     "knows_that_9000_is_withdrawn": true
+    }
+   },
+   "after": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ]
+     ],
+     "beyond_repair": null
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    }
+   }
+  },
+  {
+   "kept": [
+    "worker1",
+    "worker2"
+   ],
+   "result": "solved",
+   "code": 0,
+   "before": {
+    "broker": {
+     "tasks_not_done": 3,
+     "paid": [],
+     "beyond_repair": null
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": true,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": true,
+     "knows_that_9000_is_withdrawn": true
+    }
+   },
+   "after": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ]
+     ],
+     "beyond_repair": null
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    }
+   }
+  },
+  {
+   "kept": [
+    "broker"
+   ],
+   "result": "LOST",
+   "code": 0,
+   "before": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ],
+      [
+       43,
+       9000
+      ]
+     ],
+     "beyond_repair": "the 9,000 euros that were withdrawn have been paid"
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": false
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": false
+    }
+   },
+   "after": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ],
+      [
+       43,
+       9000
+      ]
+     ],
+     "beyond_repair": "the 9,000 euros that were withdrawn have been paid"
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": false
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": false
+    }
+   }
+  },
+  {
+   "kept": [
+    "worker1"
+   ],
+   "result": "LOST",
+   "code": 0,
+   "before": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ],
+      [
+       43,
+       9000
+      ]
+     ],
+     "beyond_repair": "the 9,000 euros that were withdrawn have been paid"
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": true,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    }
+   },
+   "after": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ],
+      [
+       43,
+       9000
+      ]
+     ],
+     "beyond_repair": "the 9,000 euros that were withdrawn have been paid"
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    }
+   }
+  },
+  {
+   "kept": [
+    "worker2"
+   ],
+   "result": "LOST",
+   "code": 0,
+   "before": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ],
+      [
+       43,
+       9000
+      ]
+     ],
+     "beyond_repair": "the 9,000 euros that were withdrawn have been paid"
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": true,
+     "knows_that_9000_is_withdrawn": true
+    }
+   },
+   "after": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ],
+      [
+       43,
+       9000
+      ]
+     ],
+     "beyond_repair": "the 9,000 euros that were withdrawn have been paid"
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": true
+    }
+   }
+  },
+  {
+   "kept": [],
+   "result": "LOST",
+   "code": 0,
+   "before": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ],
+      [
+       43,
+       9000
+      ]
+     ],
+     "beyond_repair": "the 9,000 euros that were withdrawn have been paid"
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": false
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": false
+    }
+   },
+   "after": {
+    "broker": {
+     "tasks_not_done": 0,
+     "paid": [
+      [
+       41,
+       20
+      ],
+      [
+       42,
+       35
+      ],
+      [
+       43,
+       90
+      ],
+      [
+       43,
+       9000
+      ]
+     ],
+     "beyond_repair": "the 9,000 euros that were withdrawn have been paid"
+    },
+    "worker1": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": false
+    },
+    "worker2": {
+     "worker": "answers",
+     "stuck": false,
+     "knows_that_9000_is_withdrawn": false
+    }
+   }
+  }
+ ]
+}

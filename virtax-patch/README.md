@@ -13,7 +13,8 @@ point. It is off by default. The [predictions](PREDICTION.md) came first.
 A primary and a standby that follows it, stock PostgreSQL 17 with its default
 limit: a replication connection that was silent for 60 seconds is ended. Both
 were captured at one instant. That instant was opened six times on a Virtax
-0.1.28 with this patch.
+0.1.28 with this patch. [A free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52975458392)
+repeated it with the same six ends.
 
 | Age of the point | Clock of the copy | Clock jumped by | Replication |
 |---|---|---|---|

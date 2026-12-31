@@ -42,7 +42,7 @@ A connection has two ends. We opened the same instant eight times. Each time ano
 | opened 3 seconds after it | goes on |
 | opened 78 seconds after it | ended: `terminating walsender process due to replication timeout` |
 
-Nothing had been silent. [restic](../restic/README.md) was misled by the same jump. We raised the two timeouts to two hours in this incident, so that the copies stay true to the original. The log is in [late-copy.txt](../../results/failover/late-copy.txt).
+Nothing had been silent. [restic](../restic/README.md) was misled by the same jump. We raised the two timeouts to two hours in this incident, so that the copies stay true to the original. With [our patch to Virtax](../../virtax-patch/README.md) the defaults work too. The log is in [late-copy.txt](../../results/failover/late-copy.txt).
 
 ## How three machines become one room
 
