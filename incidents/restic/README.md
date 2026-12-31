@@ -1,8 +1,8 @@
 # A lock that looked forgotten
 
-This one happened to somebody. restic 0.15.2 and rest-server 0.12.0, unchanged. The daily clean-up of a backup repository refuses to work, because the repository is locked. The lock looks like a leftover. Remove it by force?
+Rebuilt from a user's report, with restic 0.15.2 and rest-server 0.12.0, unchanged. The daily clean-up of a backup repository refuses to work, because the repository is locked. Is the lock a leftover? Remove it by force?
 
-**The report:** [Repository broken - id not found in repository](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276), restic forum, 19 May to 3 September 2023. Every day a script removed all locks by force, then ran `forget` and `prune`. By May the repository was damaged. By the end of July it was damaged again, and the user deleted all snapshots and started anew. On 18 August the user found out why: a backup took more than 24 hours, "so the unlock remove all was doing all the mess".
+**The report:** [Repository broken - id not found in repository](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276), restic forum, 19 May to 3 September 2023. Every day a script removed all locks by force, then ran `forget` and `prune`. By May the repository was damaged. By the end of July it was damaged again, and the user deleted all snapshots and started anew. On 18 August the user came to a conclusion: a backup took more than 24 hours, "so the unlock remove all was doing all the mess".
 
 | File | Whose lock it is | Where that is known |
 |---|---|---|
@@ -23,7 +23,7 @@ This one happened to somebody. restic 0.15.2 and rest-server 0.12.0, unchanged. 
 | Versions | restic 0.15.2, rest-server 0.12.0 | the same |
 | Repository | format 1, over rest-server | the same, without TLS and passwords for the server |
 | The command | a script: remove all locks by force, `forget`, `prune` | the same three, in the same order. Here it is one of six commands somebody can choose |
-| The lock | belonged to a running backup, was taken for a leftover | the same |
+| The lock | by the user's conclusion, that of a backup still running. Nobody describes the lock itself | that of a backup still running |
 | Size and time | about 34 TiB, more than 24 hours | 45 MB, almost four minutes |
 | Why it is slow | the amount of data. Its folders had new names every day, so every file was read again | `--limit-upload 200`, and one connection |
 | Pack size | not told, so probably the default of 16 MiB | 4 MiB, the smallest, so that a pack arrives early |
@@ -36,7 +36,13 @@ This one happened to somebody. restic 0.15.2 and rest-server 0.12.0, unchanged. 
 | The source of the backup | a new folder every day. Whether old ones are deleted is not told | **our rule:** the job deletes the folder of the day once restic has reported success |
 | How often | every day for months | once |
 
-That the lock removal was the cause is the user's own conclusion, and a developer of restic had named it as likely. Nobody could prove it afterwards. The rebuild shows that these versions do break in this way.
+**How sure is the cause?** Not proven. It is the user's own conclusion, without a log. What speaks for it: a moderator had warned that removing the lock of a running process is likely to damage a repository. What speaks against it, or for more than one cause:
+
+- For the break in May the moderator suspected that a file of the repository had been lost. The script came up only in July.
+- In July the user wrote that a backup takes about 12 hours and that two never overlap. In August it was more than 24.
+- One later lock was found when, as the user says, no backup had been running.
+
+So the rebuild shows that these versions do break in this way. It does not show that this is what happened there. [`PREDICTION.md`](PREDICTION.md) says it more firmly than the report allows ("he found the cause"). We leave it as it was committed.
 
 ## Prediction and result
 
@@ -75,7 +81,7 @@ Two things differ from the prediction. A backup takes almost four minutes, not t
 
 ## Honest limits
 
-- **That the loss is final needs our rule.** We kept a copy of the folder once and put it back by hand. `backup --force` then reported success and repaired nothing, as in the report: restic still believed that it had the data. `rebuild-index` and after it another backup did repair everything. So without our rule the day can be saved, by whoever notices and gives these two in this order. The user of the report gave both, and his repository stayed broken. By then his folders may have changed, but he does not say.
+- **That the loss is final needs our rule.** We kept a copy of the folder once and put it back by hand. `backup --force` then reported success and repaired nothing, as in the report: restic still believed that it had the data. `rebuild-index` and after it another backup did repair everything. So without our rule the day can be saved, by whoever notices and gives these two in this order. The user of the report gave both, and the repository stayed broken. By then the folders may have changed, but the report does not say.
 - **The live machine is not at rest.** The backup ends by itself. After the clean-up by force there are up to three minutes in which killing the backup saves the day, because the job then keeps the folder. We tried it once by hand, and it works. That command is not on the list, and the prediction says so. "Lost" holds for the six commands.
 - **Looking helps.** `ps` shows the running backup to everybody who looks at the live machine. In the report nobody read what restic printed, and the backup ran in a container.
 - **The documentation is right.** Plain `unlock` never does harm here: it leaves a living lock alone. The restic developers warn against `--remove-all` while anything runs.
@@ -85,13 +91,13 @@ Two things differ from the prediction. A backup takes almost four minutes, not t
 
 ## Other reports we read
 
-We looked for a loss that a user reported himself, with a command that was right by what the disk or the documentation showed. All pages were opened on 31 December 2026.
+We looked for a loss reported by the user who had it, with a command that was right by what the disk or the documentation showed. All pages were opened on 31 December 2026.
 
 | Date | Report | What was only in memory | Why not this one |
 |---|---|---|---|
-| 30 Nov 2020 | [restic: `unlock --remove-all` before every `prune`](https://forum.restic.net/t/running-unlock-remove-all-before-pruning/3323) | the running backups | the same script by another user, and the best explanation of the harm. But he asked in time, and lost nothing |
+| 30 Nov 2020 | [restic: `unlock --remove-all` before every `prune`](https://forum.restic.net/t/running-unlock-remove-all-before-pruning/3323) | the running backups | the same script by another user, and the best explanation of the harm. But this user asked in time, and lost nothing |
 | 22 Aug 2019 | [restic: laptops back up while somebody prunes](https://forum.restic.net/t/corrupted-repo-or-error/2025) | backups on laptops, perhaps asleep | data was missing after `unlock` and `prune`. The cause was only guessed, and it needs several machines |
-| 27 Apr 2020 | [restic: `prune` fails again and again](https://forum.restic.net/t/restic-prune-crashing-regularly/2611) | perhaps a running `prune` or backup | it stopped after `unlock` was taken out of the scripts. The user himself was not sure |
+| 27 Apr 2020 | [restic: `prune` fails again and again](https://forum.restic.net/t/restic-prune-crashing-regularly/2611) | perhaps a running `prune` or backup | it stopped after `unlock` was taken out of the scripts. The user was not sure |
 | 10 Aug 2012 | [MySQL: `ibdata1` deleted while the server runs](https://www.percona.com/blog/recovery-deleted-ibdata1/) | the open file | a guide. The readers who tell of a case mostly got the file back |
 | 7 Nov 2019 | [MySQL: tables gone after a restart](https://dbrecover-site.pages.dev/blog/parnassus-1260-data-loss-after-mysql-restart.html) | the deleted, still open `ibdata1` | very close: a restart destroyed the last copy. But a company that sells recovery tells it, without version, and how the file was replaced is a guess |
 | 8 Jan 2011 | [Redis: all data gone](https://groups.google.com/g/redis-db/c/ZD8rjWF6FeM) | the data of the first server | a second server was started in the same folder and emptied the file. Redis 2.0.4, and a test site |
