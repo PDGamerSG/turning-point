@@ -38,7 +38,7 @@ In software that is not ours, on incidents that we or test users arranged. **The
 
 One more is [rebuilt from a user's report](incidents/restic/README.md) of a broken restic repository. Its command ruined the running backup on 5 of 5 live machines, and the page says which part of the result we do not trust.
 
-25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does. In 4 more we do not know ([corrected](docs/evidence.md#correction-of-31-december-2026)): it leads to a state we left open, and on paper all 4 can still be won. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
+25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
 The solver checks itself: it repeated 1,260 of its steps on another path, and all ended the same. [All evidence](docs/evidence.md).
 

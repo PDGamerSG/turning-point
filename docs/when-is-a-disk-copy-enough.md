@@ -27,7 +27,7 @@ We applied the two questions to every position of our 25 published incidents tha
 | only a stopped service | 234 | 30 | 100 | 102 | 2 | 0 | 0 |
 | something that matters only in memory | 151 | 16 | 97 | 5 | 17 | 12 | 4 |
 
-**Every loss is in the last row, and none is outside it.** So are the 4 that we do not know: there the advice leads to a state that we left open. Until 31 December we had counted them as losses ([correction](evidence.md#correction-of-31-december-2026)).
+**Every loss is in the last row, and none is outside it.** So are the 4 "not known": the table left the next state open. We have since played them on real machines, and all 4 can still be won. Until 31 December we had counted them as losses ([correction](evidence.md#correction-of-31-december-2026)).
 
 The rule was published on 30 December at 23:07 UTC, from 18 incidents. Five incidents in public software were solved after that ([PostgreSQL with a forgotten delete](../incidents/postgres-queue/README.md), [Graphile Worker](../incidents/graphile-worker/README.md), [etcd](../incidents/etcd/README.md)), and it held for all of them. This is weaker than it sounds: Graphile Worker was already built by then, and the etcd case already predicted. Only the two with the forgotten delete were both predicted and built afterwards. We chose all of them ourselves.
 

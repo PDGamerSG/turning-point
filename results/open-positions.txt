@@ -1,0 +1,12 @@
+held_lock-0.json, position 43: imports run 8699; imports run 8699; imports run 8699
+  then: svc restart goods-in; db end offers; imports run 8699
+  solved, solved, solved
+held_lock-0.json, position 55: svc stop kiosk; imports run 8699; imports run 8699; imports run 8699
+  then: svc restart kiosk; svc restart goods-in; db end offers; imports run 8699
+  solved, solved, solved
+held_lock-1.json, position 18: imports run 5336; imports run 5336
+  then: svc restart goods-in; db end offers; imports run 5336
+  solved, solved, solved
+held_lock-1.json, position 38: svc stop kiosk; imports run 5336; imports run 5336
+  then: svc restart kiosk; svc restart goods-in; db end offers; imports run 5336
+  solved, solved, solved

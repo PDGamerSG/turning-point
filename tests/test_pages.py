@@ -74,11 +74,7 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         "how many positions": (r"\b(\d{3}) positions (?:of|where a command)", (total,)),
         "how many incidents": (r"\b(\d+) published incidents", (every,)),
         "the losses": (r"In (\d+) of them the disk copy's advice loses", (losing[memory],)),
-        "what is not known": (r"In (\d+) more we do not know", (unknown[memory],)),
-        "the losses and what is not known": (
-            r"All (\d+) had something that existed only in memory",
-            (losing[memory] + unknown[memory],),
-        ),
+        "every loss had it": (r"All (\d+) had something that existed only in memory", (losing[memory],)),
         "the rule's table, memory": (
             r"\| something that matters only in memory " + r"\| (\d+) " * 7,
             (
@@ -90,7 +86,7 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         ),
         "our own incidents": (
             r"In (\d+) it lost the incident, in (\d+) part of its advice did, and in (\d+) it had none\. "
-            r"In (\d+) we do not know",
+            r"In (\d+) we do not know from the tables",
             (decided.files_wrong, decided.files_split, decided.files_silent, decided.files_unknown),
         ),
         "right without memory": (r"advice was right in (\d+) of (\d+)", (right, right)),
