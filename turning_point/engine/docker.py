@@ -74,6 +74,11 @@ class DockerRoom:
     async def go(self) -> None:
         await must("unpause", self.id)
 
+    async def cut(self) -> None:
+        """The power fails and comes back: the disk stays, the memory is gone, and nobody was told."""
+        await must("kill", self.id)
+        await must("start", self.id)
+
     async def close(self) -> None:
         await docker("rm", "--force", "--volumes", self.id)
 

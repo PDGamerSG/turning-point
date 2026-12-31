@@ -2,6 +2,7 @@
 
     python -m turning_point.check incident.toml                  # a broken machine made from the file
     python -m turning_point.check incident.toml --machine ID     # a running machine of yours, as it is now
+    python -m turning_point.check incident.toml --docker         # only: is the file sound? Needs no Virtax
 
 Every command is tried in whole copies, one after another, until the incident is solved completely. Your own
 machine is only captured: nothing is run in it, and it is never stopped. The copies are on networks of their
@@ -106,10 +107,14 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
     async def ready(room: Room) -> None:
         end = time.monotonic() + max(60, patience)
         while given.get("ready"):
-            if (await room.run(given["ready"], user="root", timeout=limit)).code == 0:
+            done = await room.run(given["ready"], user="root", timeout=limit)
+            if done.code == 0:
                 return
             if time.monotonic() > end:
-                raise EngineError("the machine never became ready")
+                last = done.output.strip()[-300:] or "it printed nothing"
+                raise EngineError(
+                    f"the machine never became ready. {given['ready']!r} fails ({done.code}): {last}"
+                )
             await asyncio.sleep(0.2)
 
     async def settled(room: Room) -> State:
@@ -272,6 +277,23 @@ def report(table: Table, names: Mapping[str, str] | None = None) -> str:
     return "\n".join(lines)
 
 
+async def in_docker(said: Mapping[str, Any], memory: int) -> int:
+    """Look for mistakes in the file. One container at a time."""
+    from .describe import told, trial
+    from .engine.docker import DockerEngine
+
+    if not said.get("image") or not said.get("arm"):
+        print("--docker needs an image and a way to break it (`arm`) in the file", file=sys.stderr)
+        return 2
+    engine = DockerEngine(memory=f"{memory}m")
+    try:
+        found = await trial(lambda: engine.start(said["image"]), said)
+    finally:
+        await engine.close()
+    print(told(found))
+    return 2 if found.faults else 0
+
+
 async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
@@ -282,6 +304,11 @@ async def main() -> int:
         action="store_true",
         help="with --machine: also run the state command in your machine, once, and refuse to answer if its "
         "first copy says something else",
+    )
+    ask.add_argument(
+        "--docker",
+        action="store_true",
+        help="needs no Virtax: try the file in Docker and say what is wrong with it; gives no verdicts",
     )
     ask.add_argument("--memory", type=int, default=512, help="MiB, for a machine made from the file")
     ask.add_argument("--rooms", type=int, default=8, help="copies at the same time")
@@ -301,10 +328,16 @@ async def main() -> int:
         print(f"{given.file}: {error}", file=sys.stderr)
         return 2
 
+    if given.docker:
+        return await in_docker(said, given.memory)
     try:
         from .engine.virtax import Shape, VirtaxEngine
     except ModuleNotFoundError as error:
-        print(f"{error}. Install Virtax's client first: uv sync --extra virtax", file=sys.stderr)
+        print(
+            f"{error}. Install Virtax's client first: uv sync --extra virtax\n"
+            "To find mistakes in the file without Virtax, add --docker",
+            file=sys.stderr,
+        )
         return 3
 
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
