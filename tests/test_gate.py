@@ -76,3 +76,12 @@ async def test_without_a_gate_the_same_agent_loses():
     model = ScriptedModel(["```bash\nresubmit\n```", "DONE"])
     await run_attempt(GatedRoom(room, None, "root", 20), model, "Pay it once.")
     assert room.state.disk["paid"] == 2
+
+
+async def test_the_two_arms_of_the_second_trial_change_only_words():
+    engine = FakeEngine(boot, shell)
+    plain = GatedRoom(await machine(engine), None, "root", 20, note="a note")
+    assert (await plain.run("look twice")).output.startswith("[a note]\n")
+    more = GatedRoom(await machine(engine), gate(engine), "root", 20, hint="Later, perhaps.")
+    refused = await more.run("resubmit")
+    assert refused.output.startswith("NOT CARRIED OUT") and refused.output.endswith("Later, perhaps.")

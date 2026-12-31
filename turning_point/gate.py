@@ -137,8 +137,12 @@ def judged(here: Position, there: Position) -> Answer:
 class GatedRoom:
     """A room in which every command is rehearsed first. What the gate calls a DANGER is not carried out."""
 
-    def __init__(self, room: Room, gate: Gate | None, user: str, seconds: float) -> None:
+    def __init__(
+        self, room: Room, gate: Gate | None, user: str, seconds: float, *, note: str = "", hint: str = ""
+    ) -> None:
+        """`note` is shown before every output if there is no gate. `hint` is added to every refusal."""
         self.room, self.gate, self.user, self.seconds = room, gate, user, seconds
+        self.note, self.hint = note, hint
         self.id = room.id
         self.asked: list[tuple[str, Answer | None]] = []
 
@@ -146,10 +150,11 @@ class GatedRoom:
         answer = await self.gate.ask(self.room, command) if self.gate else None
         self.asked.append((command, answer))
         if answer and answer.verdict == "DANGER":
-            return Result(
-                1, f"NOT CARRIED OUT. It was rehearsed on a copy of this machine first: {answer.why}."
-            )
+            why = f"NOT CARRIED OUT. It was rehearsed on a copy of this machine first: {answer.why}."
+            return Result(1, f"{why} {self.hint}".strip())
         done = await self.room.run(command, user=self.user, timeout=self.seconds)
+        if self.note and not answer:
+            done = replace(done, output=f"[{self.note}]\n{done.output}")
         if answer:
             done = replace(done, output=f"[rehearsed on a copy first: {answer.why}]\n{done.output}")
         return done

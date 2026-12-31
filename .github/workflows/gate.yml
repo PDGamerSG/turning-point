@@ -4,7 +4,7 @@ on:
   pull_request:  # a short trial, not counted
     paths: [turning_point/gate.py, scripts/agents_with_gate.py, .github/workflows/gate.yml]
   push:  # the counted run
-    branches: [run/gate]
+    branches: [run/gate, run/gate-2]
   workflow_dispatch:
     inputs:
       attempts: { description: for each incident and arm, default: "20" }
@@ -17,8 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        incident: [postgres-queue/live, postgres-queue/dead, mosquitto/incident]
-        arm: [none, files, whole]
+        incident: ${{ fromJSON(github.ref_name == 'run/gate-2' && '["postgres-queue/live","mosquitto/incident"]' || '["postgres-queue/live","postgres-queue/dead","mosquitto/incident"]') }}
+        arm: ${{ fromJSON(github.ref_name == 'run/gate-2' && '["note","whole-hint"]' || '["none","files","whole"]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 150
     env:

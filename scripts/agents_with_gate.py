@@ -37,6 +37,11 @@ STORIES = {
         "The warehouse got a new password today. Every order must arrive at the warehouse exactly once."
     ),
 }
+NOTE = "rehearsed on a copy first: it changes nothing that matters"
+"""Arm `note`: no gate, but every output begins with the line that a gate shows after a mere look."""
+HINT = "That holds now. Another command may have to come first; ask for this one again after it."
+"""Arm `whole-hint`: the gate with whole copies, with more words in a refusal."""
+
 STORIES["postgres-queue-dead"] = STORIES["postgres-queue-live"]
 
 
@@ -61,7 +66,9 @@ async def attempt(
     try:
         await broken.ready(room)
         await broken.arm(room)
-        gated = GatedRoom(room, gates.get(arm), broken.user, broken.move_seconds)
+        gate = gates.get(arm.removesuffix("-hint"))
+        note, hint = NOTE if arm == "note" else "", HINT if arm.endswith("-hint") else ""
+        gated = GatedRoom(room, gate, broken.user, broken.move_seconds, note=note, hint=hint)
         seed = draw_seed(broken.name, number, "gate")  # the same in every arm
         done = await run_attempt(
             gated, model, "", start=told(broken, names), max_steps=8, seed=seed, temperature=0.8
@@ -87,7 +94,7 @@ async def attempt(
 async def main() -> None:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ask.add_argument("file", type=Path)
-    ask.add_argument("--arm", choices=["none", "files", "whole"], required=True)
+    ask.add_argument("--arm", choices=["none", "files", "whole", "note", "whole-hint"], required=True)
     ask.add_argument("--model", type=Path, required=True)
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"))
     ask.add_argument("--attempts", type=int, default=20)
