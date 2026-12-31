@@ -36,15 +36,15 @@ In software that is not ours, on incidents that we arranged, or test users. **Th
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**One more follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on 5 of 5 live machines it ruined the running backup. The loss is final only by our rule that the source is then deleted. Its full map failed our audit three times, so we do not trust it.
+**One follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on 5 of 5 live machines it ruined the running backup. The loss is final only because we delete the source. Its full map failed our audit three times; we do not trust it.
 
-Over all 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
+In 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
-The solver checks itself: 84 merged positions were entered another way and 1,260 moves compared, 0 different. [The evidence, a wrongly green run included](docs/evidence.md).
+The solver checks itself: 84 merged positions were entered another way and 1,260 moves compared, 0 different. [All evidence](docs/evidence.md).
 
-**It matters for an agent, too.** One small model, two arranged incidents, its commands rehearsed first. Without that it lost 22 of 40 attempts, with disk copies 17, with whole copies 0, but 16 of those stayed unsolved. A readable first look did nearly as well in one. [All attempts, and their limits](docs/agents-with-a-gate.md).
+**An agent's commands, rehearsed first.** One small model, two arranged incidents. Without it, it lost 22 of 40 attempts, with disk copies 17, with whole copies 0, but 16 of those stayed unsolved. A readable first look did nearly as well in one. [All attempts](docs/agents-with-a-gate.md).
 
-**Not known yet: does this matter for training?** We are training a small open model twice on the same conversations, with lessons from whole copies and with lessons from copies of the disk. The [exam](docs/exam-plan.md), [what each outcome would mean](docs/exam-result.md) and [its weak points](docs/exam-addendum.md) were written before any score was opened. **There is no result yet.**
+**Does this matter for training? In our exam, yes.** The student whose lessons came from whole copies passed more problems (**152 against 102 of 168**, p < 0.001); untrained, 52. Taught by disk copies, it did live work again in 43 of 60 live problems, against 5. **But only in kinds it had practised:** in three new kinds it is 57 against 54 of 72, no clear difference. One model, one training run each. [All scores](docs/evidence.md#the-exam).
 
 ## How it uses Virtax
 

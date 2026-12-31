@@ -16,6 +16,7 @@ import published_numbers as numbers  # noqa: E402
 
 PAGES = [ROOT / "README.md", ROOT / "JUDGES.md", *sorted((ROOT / "docs").glob("*.md"))]
 PAGES += sorted((ROOT / "results").glob("*.md")) + sorted((ROOT / "incidents").glob("*/README.md"))
+EXAM = numbers.RESULTS / "exam"
 OURS, PUBLIC = (numbers.tables(numbers.RESULTS / name) for name in ("tables", "incidents"))
 
 
@@ -49,6 +50,13 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
 
     unsolved = sum(count["not solved"] for (_, one), count in agents.items() if one == "whole-quiet")
 
+    passes = {
+        arm: sum(json.loads(line)["passed"] for line in (EXAM / f"{arm}.jsonl").read_text().splitlines())
+        for arm in ("whole", "files")
+    }
+    conduct = json.loads((numbers.RESULTS / "exam.json").read_text())["conduct"]
+    redid = tuple(conduct[arm]["redid_live_work"] for arm in ("files", "whole"))
+
     return {
         "how many positions": (r"\b(\d{3}) positions (?:of|where a command)", (total,)),
         "how many incidents": (r"\b(\d+) published incidents", (every,)),
@@ -77,6 +85,14 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         "rules": (
             r'"always continue the work" passes (\d+) and "always do it again" passes (\d+)',
             (passed["always-continue"], passed["always-redo"]),
+        ),
+        "exam": (
+            r"(\d+) against (\d+) of 168",
+            (passes["whole"], passes["files"]),
+        ),
+        "exam, live work done again": (
+            r"did live work again in (\d+) of 60 live problems, against (\d+)",
+            redid,
         ),
         "agents, silent gates": (
             r"(\d+) of 40 (?:attempts, behind the same gate with whole copies|lost behind the disk gate,)"

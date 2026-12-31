@@ -19,3 +19,7 @@ The main question is `whole` against `files`: share of the 168 problems passed, 
 **What we will not do.** Leave out a kind, an arm or a problem. Repeat an arm because we dislike its score. Call a difference in one part of the exam a finding of its own: only the main question has a test.
 
 **If time runs out.** Entries close on 2 January 2027, 23:59 CET. If `files` and `whole` have not both sat all 168 problems by 12:00 CET that day, the README says "not completed" and gives no partial comparison. The lessons, the adapters if there are any, and the solved tables are published either way.
+
+## What came out
+
+Added on 31 December 2026, after the exam. The first row of the table: `whole` passed 152 of 168, `files` 102, p < 0.001. [All scores, and which of our expectations did not hold](evidence.md#the-exam).

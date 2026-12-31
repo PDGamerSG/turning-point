@@ -6,6 +6,8 @@ These are not part of the exam fixed in [exam-plan.md](exam-plan.md). They were 
 
 If one sentence in the prompt gives the same result, nobody needs to train a model for this. So the untrained student sits the same 168 problems with the whole lesson in its instructions: work in progress lives in the memory of a service; if it is still alive, let it continue; if it is gone, start it again. The arm is called `base-told`. Nothing else differs from `base`.
 
+**Answer** (31 December 2026, opened after the exam had its result): no, not in these words. `base-told` passes **49 of 168**, `base` 52, the student taught by whole copies 152 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52837471304), [answers](../results/exam/base-told.jsonl)). It looked first in 117 of 120 problems, but gave a first move in only 32. We tried one wording and one small model. Another prompt or a larger model may do better.
+
 ## 2. What if services are stopped politely before the files are copied?
 
 Our files-only copies are what a copy of the disk gives: flushed, but the services did not know. Some systems stop the services first. The solved tables already hold that case: follow `svc stop` for every service, then the power cut.

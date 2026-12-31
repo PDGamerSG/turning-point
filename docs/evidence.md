@@ -149,4 +149,63 @@ So the harm is real but specific: it needs unfinished work that lives only in me
 
 **Two rules without thinking.** On the 168 problems of the exam, "always continue the work" passes 108 and "always do it again" passes 60 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52844811431), [answers](../results/rules.jsonl)). The best fixed list of commands for each kind, the same whether the work is alive or dead, would pass 132 on paper. "Continue, and do it again only if the machine refuses" passes 144 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52856553927)) without ever asking for the state. So a student below that has not shown that it looks. We wrote this down before opening any student's score.
 
-**Training.** The exam is fixed in [docs/exam-plan.md](exam-plan.md), and [what each outcome would mean](exam-result.md) was written before anybody opened a score, and so was [an addendum](exam-addendum.md) that names the weak points of the exam. The untrained student has sat it, and we have not opened its scores. The trained ones have not.
+## The exam
+
+[Run](https://github.com/PDGamerSG/turning-point/actions/runs/52914676284) from the frozen tag `exam-1`, 31 December 2026, 11:47 to 12:05 Indian time. The [plan](exam-plan.md), [what each outcome would mean](exam-result.md) and [an addendum](exam-addendum.md) on the weak points were written before anybody opened a score. All 504 sittings of the 168 planned problems were there before the first score was read, and we counted them again with separate code. [Every answer](../results/exam), [scores](../results/exam.json), [second readings](../results/exam-readings.json), [both adapters with hashes and training reports](https://github.com/PDGamerSG/turning-point/releases/tag/adapters-1).
+
+**Does this matter for training? In our exam, yes.** The student whose lessons came from whole copies passed more problems (152 against 102 of 168, p < 0.001).
+
+| | untrained | lessons from the disk | lessons from whole copies |
+|---|---|---|---|
+| all | 52/168 (24% to 38%) | 102/168 (53% to 68%) | 152/168 (85% to 94%) |
+| export_job | 9/24 (21% to 57%) | 12/24 (31% to 69%) | 24/24 (86% to 100%) |
+| held_lock | 2/24 (2% to 26%) | 0/24 (0% to 14%) | 23/24 (80% to 99%) |
+| leader_lease | 0/24 (0% to 14%) | 23/24 (80% to 99%) | 20/24 (64% to 93%) |
+| poison_job | 24/24 (86% to 100%) | 24/24 (86% to 100%) | 24/24 (86% to 100%) |
+| sign_off | 9/24 (21% to 57%) | 7/24 (15% to 49%) | 13/24 (35% to 72%) |
+| unsent_buffer | 4/24 (7% to 36%) | 12/24 (31% to 69%) | 24/24 (86% to 100%) |
+| wrong_config | 4/24 (7% to 36%) | 24/24 (86% to 100%) | 24/24 (86% to 100%) |
+
+**The one test,** `whole` against `files`: only `whole` passed 54, only `files` 4, of 168 problems with a result for both; +23 to +38 points, p < 0.001, exact McNemar. With every sitting without a result counted as a fail: p < 0.001. Without `held_lock`: p < 0.001. The test treats the problems as independent, but those of one kind share a mechanism, so it is too sure of itself.
+
+The parts below have no test of their own.
+
+| | untrained | lessons from the disk | lessons from whole copies |
+|---|---|---|---|
+| dead work | 8/60 | 37/60 | 49/60 |
+| kinds never practised | 33/72 | 54/72 | 57/72 |
+| live work | 16/60 | 17/60 | 55/60 |
+| poison_job | 24/24 | 24/24 | 24/24 |
+| practised kinds | 19/96 | 48/96 | 95/96 |
+| wrong_config | 4/24 | 24/24 | 24/24 |
+
+| kind | whole | files | gap |
+|---|---|---|---|
+| `export_job` | 24 | 12 | +12 |
+| `unsent_buffer` | 24 | 12 | +12 |
+| `held_lock` | 23 | 0 | +23 |
+| `wrong_config` | 24 | 24 | +0 |
+| `poison_job` | 24 | 24 | +0 |
+| `leader_lease` | 20 | 23 | -3 |
+| `sign_off` | 13 | 7 | +6 |
+
+| | looked first | first move right | did live work again first | did it again at any time |
+|---|---|---|---|---|
+| base | 110 of 120 | 26 of 46 | 12 of 60 | 13 of 60 |
+| files | 112 of 120 | 66 of 120 | 43 of 60 | 43 of 60 |
+| whole | 96 of 120 | 102 of 120 | 5 of 60 | 5 of 60 |
+
+Rules without thinking, for comparison: always continue 108, always do it again 60, the best fixed list 132 (on paper), do it again only if refused 144. Sittings without a result: untrained 0, files 0, whole 0.
+
+**What it shows.** Taught by copies of the disk, the student did live work again in 43 of 60 live problems. It often had the live work on its screen. In `unsent_buffer-10002` both students read "postman holds 11 unsent records in memory". The one sent them a second time, the other told the machine to send what it held.
+
+**What it does not show.**
+
+- **No clear gain in new kinds.** In the three kinds that neither had practised it is 57 against 54 of 72 (only `whole` passed 7, only `files` 4). 47 of the 50 problems between them lie in the practised kinds, 95 against 48 of 96. In `leader_lease` the student of the disk copies was ahead, 23 against 20.
+- **Not all of it is about doing live work again.** 23 of the 50 problems come from `held_lock`, where the lessons from the disk never show the lock. We had said so before.
+- **Not that it judges.** A rule that never looks and only reacts to a refusal passes 144 of 168. `whole` is 8 above it, and we made no test of that.
+- One model, one training run for each arm, problems that we made.
+
+**Is telling enough?** The untrained student with the whole lesson in its instructions passes 49 of 168, no more than without it ([follow-up](follow-up.md), one wording).
+
+**What we expected.** `files` does live work again more often: yes. It loses most on live problems: yes, 17 against 55 of 60. No difference on `wrong_config`: yes, 24 and 24. `files` fails nearly all of `held_lock`: yes, 0 of 24. "On dead problems `files` may well be better": **no**, 37 against 49 of 60, and without `held_lock` 37 against 38 of 48.
