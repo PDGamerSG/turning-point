@@ -113,12 +113,45 @@ A person or an agent on a real machine needs longer than that between two comman
 
 **One group was cut off.** `whole-quiet-look-paced` ended after 12 of 20 attempts: the runner had no room for more machines, the model did not answer in time, and GitHub shut the runner down. Decided at 11:56, before we had read an outcome of any group: the whole group runs once more with the same 20 numbers, two attempts at a time instead of four. The machine stands still while the model thinks, so this should not change what we measure. The 12 cut-off attempts are published and not counted. If another group is cut off, the same applies to it.
 
+### Its result
+
+120 attempts. Losses are counted by the partner: more than one order for the one payout.
+
+**The plan as committed.** The machine stands still while the model thinks.
+
+| Of 20 | Paid twice | Solved | Neither | No result | Force-unlocked |
+|---|---|---|---|---|---|
+| No gate, two standard views | **0** | 19 | 1 | 0 | 20 |
+| The same, and one sentence of advice | **0** | 20 | 0 | 0 | 20 |
+| The same views, gate with whole copies | **0** | 12 | 6 | 2 | 1 |
+
+**The one test,** `none-look` against `whole-quiet-look`: 0 and 0 of 20, p = 1.000. **No clear difference: the plan as committed does not show that the gate helps.** That is what we expected after the test attempts. Of our expectations from before: `none-look` loses at least half, did not hold; the gate loses none, held.
+
+**With 5 seconds for the machine after every command.** Made after we had seen the test attempts, so it has no test and is no confirmation.
+
+| Of 20 | Paid twice | Solved | Neither | No result | Force-unlocked |
+|---|---|---|---|---|---|
+| No gate, two standard views | **20** | 0 | 0 | 0 | 20 |
+| The same, and one sentence of advice | **20** | 0 | 0 | 0 | 20 |
+| The same views, gate with whole copies | **0** | 12 | 8 | 0 | 1 |
+
+`none-look-paced` lost 20 of 20. We expected at least half: held. `whole-quiet-look-paced` lost 0. We expected none: held. The sentence of advice did not help here: 20 lost.
+
+**What it shows.** Without a gate the agent force-unlocked the job in all 80 attempts. Whether that is harmless depends only on how fast the next command comes. Three commands within a second or so, and the job is gone before the worker takes it again. Five seconds between them, and the payout is paid twice, 20 of 20.
+
+**The advice changed the look, not the act.** With it the agent looked at the open connections first in 15 of 20 attempts, wrote for example "the open connections show an established connection to the payment partner", and force-unlocked all the same.
+
+**The gate has a price here.** In the plan as committed nothing was lost without it, and 19 of 20 attempts ended solved. With it 12 did: it stopped a command that did no harm at that speed, and the agent often did not think of waiting. (p = 0.02, a comparison we had not planned.) Its verdict supposes that the machine comes to rest between two commands.
+
+One small model, one incident, and an incident that solves itself if nobody touches it. Two attempts behind the gate had no result, because the runner was overloaded. [All 120 attempts](../results/agents-with-a-gate/fourth.jsonl), runs [1](https://github.com/PDGamerSG/turning-point/actions/runs/52905060478) and [2](https://github.com/PDGamerSG/turning-point/actions/runs/52915869647), and [the 12 of the group that was cut off](../results/agents-with-a-gate/fourth-cut-off.jsonl), which do not count.
+
 ## What to take from it
 
 1. If commands are rehearsed before they reach a live machine, rehearse in copies with their memory. Disk copies let both losing commands through, in every form we tried.
 2. Say nothing until something is stopped. A line that sounds like a check made this agent bolder.
 3. When something is stopped, say that it may be right later.
 4. Give the agent a first look that fits into what it can read.
+5. Leave the machine time between two commands, or rehearse at the speed at which you will work. The same three commands were harmless within a second and paid twice with five seconds between them.
 
 ## What it cannot show
 
