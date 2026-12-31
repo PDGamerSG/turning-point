@@ -134,6 +134,10 @@ def judged(here: Position, there: Position) -> Answer:
     return Answer("SAFE" if there.wins_in < here.wins_in else "WIN KEPT", more)
 
 
+LATER = "That holds now. Another command may have to come first; ask for this one again after it."
+"""Without this, a small agent often did not come back to the right command: docs/agents-with-a-gate.md."""
+
+
 class GatedRoom:
     """A room in which every command is rehearsed first. What the gate calls a DANGER is not carried out."""
 

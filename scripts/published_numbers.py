@@ -100,6 +100,16 @@ def by_rule(found: list[Table]) -> dict[str, dict[str, int]]:
     return {case: dict(count.most_common()) for case, count in sorted(out.items())}
 
 
+def gated() -> dict[tuple[str, str], Counter[str]]:
+    """How the attempts ended, for each incident and arm. The uncounted trials are left out."""
+    out: dict[tuple[str, str], Counter[str]] = {}
+    for name in ("counted", "second", "third"):
+        for line in (RESULTS / "agents-with-a-gate" / f"{name}.jsonl").read_text().splitlines():
+            row = json.loads(line)
+            out.setdefault((row["incident"], row["arm"]), Counter())[row["end"]] += 1
+    return dict(sorted(out.items()))
+
+
 def solved(found: list[Table]) -> dict:
     audit: Counter[str] = Counter()
     rows = []
@@ -197,6 +207,9 @@ def main() -> None:
     costs = [json.loads(row) for row in (RESULTS / "cost.jsonl").read_text().splitlines()]
     machines, hours = sum(row["machines"] for row in costs), sum(row["seconds"] for row in costs) / 3600
     print(f"  {len(costs)} incidents, {machines:,} machines, {hours:.1f} hours of runner time")
+    print("\nattempts of an agent with and without a gate (results/agents-with-a-gate)")
+    for (incident, arm), count in gated().items():
+        print(f"  {incident:24}{arm:12}{', '.join(f'{end} {n}' for end, n in count.items())}")
     print("\nrules without thinking, on the exam's problems (results/rules.jsonl)")
     passed: Counter[str] = Counter()
     for row in map(json.loads, (RESULTS / "rules.jsonl").read_text().splitlines()):
