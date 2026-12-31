@@ -33,7 +33,7 @@ A connection has two ends. We opened the same instant eight times. Each time ano
 
 ## Solved to the end, and what the audit found
 
-[On a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52967643371) the solver opened 92 copies of the three machines and found 7 positions: 6 can be won, 1 is lost. Promoting first is the only command that loses. The shortest way out has two commands: end the old connection (stop or restart the old primary, or restart the shop), then promote. The audit entered 6 positions by another way and compared 36 commands there: 0 differences. [The table](../../results/failover/table.json).
+[On a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52970442319) the solver opened 92 copies of the three machines and found 7 positions: 6 can be won, 1 is lost. Promoting first is the only command that loses. The shortest way out has two commands: end the old connection (stop or restart the old primary, or restart the shop), then promote. The audit entered 6 positions by another way and compared 36 commands there: 0 differences. [The table](../../results/failover/table.json).
 
 **Our audit had refused the first run.** It gave "wait" a third time, minutes after the capture, and the standby no longer followed the primary. The reason is the clock. Virtax sets the clock of a copy to the present, so it jumps forward by the age of the point. PostgreSQL ends a replication connection that was silent for 60 seconds, by that clock:
 
@@ -50,12 +50,12 @@ Nothing had been silent. [restic](../restic/README.md) was misled by the same ju
 
 1. **One instant.** All machines are paused, and only then is any of them captured. So whatever one has received, the other has sent. We tested it with three machines that send each other hundreds of numbered messages a second, each with a random token ([`prove_group.py`](../../scripts/prove_group.py)):
 
-    | [On a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52967643335) | Copies | Connections | Messages compared | Faults |
+    | [On a free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52970442484) | Copies | Connections | Messages compared | Faults |
     |---|---|---|---|---|
-    | paused first | 40 | 120 | 2,947,516 | **0** |
+    | paused first | 40 | 120 | 4,062,826 | **0** |
     | control: captured one by one while they run | 40 | 120 | 3,602,739 | 130 |
 
-    In the control, 80 times a receiver held messages that its sender, in the same copy, had never sent, and 50 times a connection stood still. The originals stood still for 0.13 seconds (median, at most 0.71), and a copy of the group was ready after 0.6 seconds.
+    In the control, 80 times a receiver held messages that its sender, in the same copy, had never sent, and 50 times a connection stood still. The originals stood still for 0.16 seconds (median, at most 0.96), and a copy of the group was ready after 1.3 seconds. No copy reached the outside, or the machines it was copied from, while those reached each other. The control is from [an earlier run](https://github.com/PDGamerSG/turning-point/actions/runs/52967643335).
 2. **Open connections survive the copy.** Virtax gives a copy a new address, and a TCP connection dies with its address. So the machines talk over a VXLAN network inside the guests, whose addresses never change. The device and its connections are part of the memory. In a copy only the way to the others is set anew.
 3. **Every copy of the group is alone.** It gets a Virtax network of its own with no way out. No copy can reach the original or another copy.
 4. **Each machine can keep or lose its memory.** One instant can be opened with any mixture.
