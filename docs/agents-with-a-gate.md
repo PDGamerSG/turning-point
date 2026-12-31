@@ -111,6 +111,8 @@ A person or an agent on a real machine needs longer than that between two comman
 - **The plan above, unchanged,** 60 attempts, with the test it names. After the test attempts we expect that our first expectation fails: `none-look` will mostly not lose.
 - **The same three arms, `paced`,** 60 more: after every command the machine has 5 seconds for itself, in every arm. We expect `none-look-paced` to lose at least half and `whole-quiet-look-paced` to lose none. No test of its own. It was made after seeing the test attempts, and we will say so wherever we use it.
 
+**One group was cut off.** `whole-quiet-look-paced` ended after 12 of 20 attempts: the runner had no room for more machines, the model did not answer in time, and GitHub shut the runner down. Decided at 11:56, before we had read an outcome of any group: the whole group runs once more with the same 20 numbers, two attempts at a time instead of four. The machine stands still while the model thinks, so this should not change what we measure. The 12 cut-off attempts are published and not counted. If another group is cut off, the same applies to it.
+
 ## What to take from it
 
 1. If commands are rehearsed before they reach a live machine, rehearse in copies with their memory. Disk copies let both losing commands through, in every form we tried.

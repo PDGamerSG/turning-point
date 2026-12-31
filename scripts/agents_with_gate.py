@@ -165,6 +165,7 @@ async def main() -> None:
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"))
     ask.add_argument("--attempts", type=int, default=20)
     ask.add_argument("--first", type=int, default=0, help="number of the first attempt; trials start at 1000")
+    ask.add_argument("--parallel", type=int, default=4, help="attempts at the same time")
     ask.add_argument("--out", type=Path, default=Path("runs/gate"))
     given = ask.parse_args()
     said = read(given.file.read_text())
@@ -179,9 +180,9 @@ async def main() -> None:
     if table := SOLVED.get(broken.name):
         for gate in gates.values():
             gate.known |= {fingerprint(one.state): one for one in load(Path(table)).positions}
-    notes, places = Notes(given.out), asyncio.Semaphore(4)
+    notes, places = Notes(given.out), asyncio.Semaphore(given.parallel)
     try:
-        async with serve(given.model, parallel=4, context=CONTEXT) as model:
+        async with serve(given.model, parallel=given.parallel, context=CONTEXT) as model:
 
             async def one(number: int) -> None:
                 async with places:
