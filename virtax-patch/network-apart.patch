@@ -1,4 +1,4 @@
-From 76858daf59291228dd70440fb632886cbe3f2e8c Mon Sep 17 00:00:00 2001
+From 4a76edd12ae500ce5a9c724ed75fc7a8749efeb6 Mon Sep 17 00:00:00 2001
 From: PDGamerSG <177869559+PDGamerSG@users.noreply.github.com>
 Date: Thu, 31 Dec 2026 20:40:53 +0530
 Subject: [PATCH] Networks apart: rules 16, the last numbers name no fabric's
@@ -17,15 +17,15 @@ The device for names has the gateway's address, and the name server is
 bound to it on every host, so that it can answer in several scopes.
 ---
  cluster/src/apply.rs                 |  41 ++++++--
- cluster/src/apply/fabric.rs          |  25 +++++
- cluster/src/apply/fabric_tests.rs    | 152 ++++++++++++++++++++++++++-
- cluster/src/apply/place.rs           |  54 +++++++---
+ cluster/src/apply/fabric.rs          |  22 ++++
+ cluster/src/apply/fabric_tests.rs    | 147 ++++++++++++++++++++++++++-
+ cluster/src/apply/place.rs           |  52 +++++++---
  cluster/src/lib.rs                   |   2 +-
  cluster/src/rules.rs                 |  28 ++++-
  fabric/names/src/lib.rs              |  11 ++
- worker/bin/src/dns.rs                |  53 ++++++++--
+ worker/bin/src/dns.rs                |  61 +++++++++--
  worker/bin/src/main.rs               |   4 +-
- worker/bin/src/net.rs                |  43 +++++++-
+ worker/bin/src/net.rs                |  46 ++++++++-
  worker/bin/src/work.rs               |  20 +++-
  worker/bin/src/work/tests.rs         |  11 +-
  worker/network/src/model.rs          |   3 +
@@ -33,7 +33,7 @@ bound to it on every host, so that it can answer in several scopes.
  worker/network/src/network.rs        |   5 +-
  worker/network/src/tests.rs          |   1 +
  worker/network/src/tests/boundary.rs |   1 +
- 17 files changed, 425 insertions(+), 47 deletions(-)
+ 17 files changed, 426 insertions(+), 47 deletions(-)
 
 diff --git a/cluster/src/apply.rs b/cluster/src/apply.rs
 index 00374b6..5f2c9cf 100644
@@ -129,10 +129,10 @@ index 00374b6..5f2c9cf 100644
          false => Err(model::NoEndpointThere {
              node: String::from(on),
 diff --git a/cluster/src/apply/fabric.rs b/cluster/src/apply/fabric.rs
-index 1a6365b..a317306 100644
+index 1a6365b..532f7e8 100644
 --- a/cluster/src/apply/fabric.rs
 +++ b/cluster/src/apply/fabric.rs
-@@ -24,6 +24,31 @@ impl Scope {
+@@ -24,6 +24,28 @@ impl Scope {
      pub fn of_carried(carried: Option<u32>) -> Self {
          carried.map_or(Self::Cluster, Self::Evpn)
      }
@@ -143,9 +143,7 @@ index 1a6365b..a317306 100644
 +    pub fn is_apart(self, rules: u32) -> bool {
 +        match self {
 +            Self::Cluster => false,
-+            Self::Evpn(number) => {
-+                crate::rules::sixteenth_number(rules) && numbered_apart(number)
-+            }
++            Self::Evpn(number) => crate::rules::sixteenth_number(rules) && numbered_apart(number),
 +        }
 +    }
 +}
@@ -157,15 +155,14 @@ index 1a6365b..a317306 100644
 +/// Whether a network has a number that the sixteenth rules keep for
 +/// networks apart: below them, it is one of a fabric.
 +pub fn one_is_numbered_apart(state: &State) -> bool {
-+    state
-+        .table::<crate::state::Networks>()
-+        .in_order()
-+        .any(|network| matches!(scope_of_row(network), Scope::Evpn(number) if numbered_apart(number)))
++    state.table::<crate::state::Networks>().in_order().any(
++        |network| matches!(scope_of_row(network), Scope::Evpn(number) if numbered_apart(number)),
++    )
  }
  
  /// The routed network `network` is connected to, by its number; none for a
 diff --git a/cluster/src/apply/fabric_tests.rs b/cluster/src/apply/fabric_tests.rs
-index 5c92de1..65cb2d8 100644
+index 5c92de1..e425b19 100644
 --- a/cluster/src/apply/fabric_tests.rs
 +++ b/cluster/src/apply/fabric_tests.rs
 @@ -64,13 +64,18 @@ fn done<M: Message + Default>(outcome: &Outcome) -> M {
@@ -197,7 +194,7 @@ index 5c92de1..65cb2d8 100644
  }
  
  /// `name` says its build applies the fifth rules to `to`.
-@@ -1161,3 +1166,146 @@ fn a_hibernated_machine_of_a_connected_network_wakes_only_where_a_session_is_up(
+@@ -1161,3 +1166,141 @@ fn a_hibernated_machine_of_a_connected_network_wakes_only_where_a_session_is_up(
          "woken where a session is up and the build follows the seventh rules"
      );
  }
@@ -318,12 +315,7 @@ index 5c92de1..65cb2d8 100644
 +    let nowhere = machine(&mut state, "m-1", vec![net("a", "10.64.0.4")], "");
 +    assert_eq!(refused(&nowhere).detail_type, "virtax.machine.NoRoom");
 +    built(&mut state, "w-1", 16);
-+    done::<proto::Placed>(&machine(
-+        &mut state,
-+        "m-2",
-+        vec![net("a", "10.64.0.4")],
-+        "",
-+    ));
++    done::<proto::Placed>(&machine(&mut state, "m-2", vec![net("a", "10.64.0.4")], ""));
 +}
 +
 +#[test]
@@ -345,7 +337,7 @@ index 5c92de1..65cb2d8 100644
 +    }
 +}
 diff --git a/cluster/src/apply/place.rs b/cluster/src/apply/place.rs
-index db1b119..a178722 100644
+index db1b119..4a9c639 100644
 --- a/cluster/src/apply/place.rs
 +++ b/cluster/src/apply/place.rs
 @@ -98,24 +98,43 @@ pub enum Under {
@@ -411,7 +403,7 @@ index db1b119..a178722 100644
          return None;
      }
      let workers: Vec<&proto::Member> = if named.is_empty() {
-@@ -888,7 +907,14 @@ fn room(state: &State, member: &proto::Member, need: &Need) -> Option<Room> {
+@@ -888,7 +907,12 @@ fn room(state: &State, member: &proto::Member, need: &Need) -> Option<Room> {
      {
          return None;
      }
@@ -419,15 +411,13 @@ index db1b119..a178722 100644
 +    let reaches = match need.reach {
 +        Reach::Anywhere => true,
 +        reach if reach.takes_a_fabric(state) => super::fabric::carries(state, member),
-+        Reach::Scoped | Reach::Fabric => {
-+            crate::rules::can(member.applies, crate::rules::SIXTEENTH)
-+        }
++        Reach::Scoped | Reach::Fabric => crate::rules::can(member.applies, crate::rules::SIXTEENTH),
 +    };
 +    if !reaches {
          return None;
      }
      if let Some(needs) = need.needs
-@@ -1081,7 +1107,7 @@ pub fn pick(
+@@ -1081,7 +1105,7 @@ pub fn pick(
          if let Some(needs) = by_architecture(state, need) {
              return no_worker_of(state, needs, need, not);
          }
@@ -436,7 +426,7 @@ index db1b119..a178722 100644
              && candidates
                  .iter()
                  .any(|(_, member)| room(state, member, &need.anywhere()).is_some());
-@@ -1103,7 +1129,7 @@ pub fn pick(
+@@ -1103,7 +1127,7 @@ pub fn pick(
  /// Whether only its endpoint keeps `worker` from taking a machine of
  /// `need`: it would take one that needs no fabric.
  fn only_the_fabric(state: &State, worker: &str, need: &Need) -> bool {
@@ -527,7 +517,7 @@ index 1f57abf..55f9945 100644
      ///
      /// When the number is 0 or wider than 24 bits.
 diff --git a/worker/bin/src/dns.rs b/worker/bin/src/dns.rs
-index c7e6ea6..fe12372 100644
+index c7e6ea6..93a6ba4 100644
 --- a/worker/bin/src/dns.rs
 +++ b/worker/bin/src/dns.rs
 @@ -136,6 +136,7 @@ impl Directory {
@@ -566,7 +556,7 @@ index c7e6ea6..fe12372 100644
  /// on that routed network's own device, once the network has made it. A
  /// socket hears only what arrives by its device, so a question is answered
  /// in the scope it was asked in, and its answer leaves by the same device.
-@@ -1228,6 +1231,44 @@ mod tests {
+@@ -1228,6 +1231,52 @@ mod tests {
          );
      }
  
@@ -603,8 +593,16 @@ index c7e6ea6..fe12372 100644
 +                Some(vec![at]),
 +                "its own network's names"
 +            );
-+            assert_eq!(directory.asks(scope, at, Transport::Udp).is_some(), asks, "rules {rules}");
-+            assert_eq!(directory.asks(scope, at, Transport::Tcp).is_some(), asks, "rules {rules}");
++            assert_eq!(
++                directory.asks(scope, at, Transport::Udp).is_some(),
++                asks,
++                "rules {rules}"
++            );
++            assert_eq!(
++                directory.asks(scope, at, Transport::Tcp).is_some(),
++                asks,
++                "rules {rules}"
++            );
 +        }
 +    }
 +
@@ -627,7 +625,7 @@ index 49596ec..286a79c 100644
              cluster.clone(),
              stop.clone(),
 diff --git a/worker/bin/src/net.rs b/worker/bin/src/net.rs
-index 0368a28..b8dc1fd 100644
+index 0368a28..b0a0534 100644
 --- a/worker/bin/src/net.rs
 +++ b/worker/bin/src/net.rs
 @@ -229,9 +229,15 @@ pub fn scope_of_net(net: &crate::state::Net) -> Option<Scope> {
@@ -674,7 +672,7 @@ index 0368a28..b8dc1fd 100644
              Some((
                  network.id.clone(),
                  crate::speaker::Network {
-@@ -660,10 +672,39 @@ mod tests {
+@@ -660,10 +672,42 @@ mod tests {
                  vni,
                  network: NetworkId::new("net_c"),
                  range: Block::new(Ipv4Addr::new(10, 9, 0, 0), 24).expect("a block"),
@@ -700,7 +698,10 @@ index 0368a28..b8dc1fd 100644
 +            let apart: Vec<bool> = connected(&state).iter().map(|route| route.apart).collect();
 +            (told(&state).into_keys().collect::<Vec<_>>(), apart)
 +        };
-+        assert_eq!(with(16), (vec![String::from("net_fabric")], vec![false, true]));
++        assert_eq!(
++            with(16),
++            (vec![String::from("net_fabric")], vec![false, true])
++        );
 +        assert_eq!(
 +            with(15),
 +            (
