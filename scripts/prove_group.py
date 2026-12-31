@@ -74,8 +74,11 @@ def tell():
     door = socket.create_server(("", 7001))
     while True:
         link, _ = door.accept()
-        with link, link.makefile("w") as stream:
-            json.dump(now | {"sent": dict(sent), "got": dict(got)}, stream)
+        with link:
+            try:
+                link.sendall(json.dumps(now | {"sent": dict(sent), "got": dict(got)}).encode())
+            except OSError:
+                pass  # whoever only tests whether we can be reached hangs up at once
 
 threading.Thread(target=listen).start()
 threading.Thread(target=tell).start()
@@ -85,7 +88,7 @@ send()
 LOOK = r"""
 import json, socket, sys
 def ask(name):
-    with socket.create_connection((name, 7001), 5) as link, link.makefile() as stream:
+    with socket.create_connection((name, 7001), 15) as link, link.makefile() as stream:
         return json.load(stream)
 here, before = ask("127.0.0.1"), ask(sys.argv[1])
 both = here["got"].keys() & before["sent"].keys()
@@ -102,9 +105,13 @@ BEFORE = {there: here for here, there in NEXT.items()}
 async def looked(room: GroupRoom) -> dict[str, dict]:
     done = {}
     for name in NAMES:
-        answer = await room.run(f"{name}: python3 -c {shlex.quote(LOOK)} {BEFORE[name]}", user="root")
-        if answer.code:
-            raise EngineError(f"{name} does not answer: {answer.output[-300:]}")
+        for left in reversed(range(3)):
+            command = f"python3 -c {shlex.quote(LOOK)} {BEFORE[name]} 2>&1 | tail -n 1"
+            answer = await room.run(f"{name}: {command}", user="root")
+            if answer.output.startswith("{"):
+                break
+            if not left:
+                raise EngineError(f"{name} does not answer: {answer.output}")
         done[name] = json.loads(answer.output)
     return done
 
