@@ -103,7 +103,7 @@ def by_rule(found: list[Table]) -> dict[str, dict[str, int]]:
 def gated() -> dict[tuple[str, str], Counter[str]]:
     """How the attempts ended, for each incident and arm. The uncounted trials are left out."""
     out: dict[tuple[str, str], Counter[str]] = {}
-    for name in ("counted", "second", "third"):
+    for name in ("counted", "second", "third", "fourth"):
         for line in (RESULTS / "agents-with-a-gate" / f"{name}.jsonl").read_text().splitlines():
             row = json.loads(line)
             out.setdefault((row["incident"], row["arm"]), Counter())[row["end"]] += 1

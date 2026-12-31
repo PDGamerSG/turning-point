@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from .agent import RULE, Plan, Task, begin, draw_seed, run_attempt
+from .agent import RULES, Plan, Task, begin, draw_seed, run_attempt
 from .engine import Engine, EngineError
 from .model import Model
 from .stats import mcnemar, wilson
@@ -147,14 +147,18 @@ async def main() -> None:
 
     ask = job_options(__doc__.splitlines()[0])
     ask.add_argument("--arm", required=True, help="name of this version of the model")
-    ask.add_argument("--tell-the-rule", action="store_true", help="follow-up: put the lesson into words")
+    ask.add_argument(
+        "--tell", choices=sorted(RULES), help="follow-up: put the lesson into words, in this wording"
+    )
     ask.add_argument("--pilot", action="store_true", help="allow practice problems; not an exam")
     ask.add_argument("--temperature", type=float, default=0.2)
     given = ask.parse_args()
     if given.seeds.start < EXAM_SEEDS and not given.pilot:
         ask.error(f"exam problems have seeds from {EXAM_SEEDS} up; use --pilot to try others")
     plan = Plan(
-        max_steps=given.max_steps, temperature=given.temperature, rule=RULE if given.tell_the_rule else ""
+        max_steps=given.max_steps,
+        temperature=given.temperature,
+        rule="" if given.tell is None else RULES[given.tell],
     )
 
     async with job(given) as (engine, model, tasks, notes, late):

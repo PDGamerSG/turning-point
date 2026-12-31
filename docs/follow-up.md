@@ -6,7 +6,7 @@ These are not part of the exam fixed in [exam-plan.md](exam-plan.md). They were 
 
 If one sentence in the prompt gives the same result, nobody needs to train a model for this. So the untrained student sits the same 168 problems with the whole lesson in its instructions: work in progress lives in the memory of a service; if it is still alive, let it continue; if it is gone, start it again. The arm is called `base-told`. Nothing else differs from `base`.
 
-**Answer** (31 December 2026, opened after the exam had its result): this instruction did not help. `base-told` passes **49 of 168**, `base` 52, the student taught by whole copies 152 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52837471304), [answers](../results/exam/base-told.jsonl)). It looked first in 117 of 120 problems, but gave a first move in only 32. That is one wording, and a student that rarely acts cannot show what it understood. More wordings are being tried.
+**Answer** (31 December 2026, opened after the exam had its result): this instruction did not help. `base-told` passes **49 of 168**, `base` 52, the student taught by whole copies 152 ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52837471304), [answers](../results/exam/base-told.jsonl)). It looked first in 117 of 120 problems, but gave a first move in only 32. That is one wording, and a student that rarely acts cannot show what it understood. Three more wordings, and the same one for the student of the disk copies, did not help either: [tell-more.md](tell-more.md).
 
 ## 2. What if services are stopped politely before the files are copied?
 
