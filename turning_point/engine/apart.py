@@ -27,6 +27,7 @@ log = logging.getLogger(__name__)
 FIRST, LAST = 0x00F0_0000, 0x00FF_FFFF
 """The numbers of networks that are connected to nothing: virtax-patch/README.md."""
 
+RULES = 16
 NOWHERE = ["65535:0"]
 """Virtax wants a route target for every network with a scope. Of these it tells nobody."""
 
@@ -97,6 +98,24 @@ class ApartRoom(GroupRoom):
 
 
 class ApartEngine(GroupEngine):
+    patched = False
+
+    async def rules_known(self) -> None:
+        """Does this cluster know copied networks?
+
+        Without the patch, or before the cluster has raised its rules, their numbers are a real fabric's, and
+        a copy on it could have a way out.
+        """
+        if self.patched:
+            return
+        rules = (await limited("version", self.one.client.cluster.version())).rules
+        if rules != RULES:
+            raise EngineError(
+                f"this cluster applies rules {rules}, and copied networks are rules {RULES} of the patch in "
+                "virtax-patch/. Either the patch is missing or the cluster has not raised its rules yet"
+            )
+        self.patched = True
+
     async def moment_of(self, machines: Mapping[str, str]) -> Moment:
         """One instant of running machines that are not ours. Nothing is run in them.
 
@@ -106,6 +125,7 @@ class ApartEngine(GroupEngine):
         """
         if machines.keys() != self.members.keys():
             raise EngineError(f"the group has {', '.join(self.members)}, and got {', '.join(machines)}")
+        await self.rules_known()  # before anything stands still
         client = self.one.client
         for name, id in machines.items():
             phase = str((await limited("machine", client.machine.get(id))).phase)
@@ -235,6 +255,7 @@ class ApartEngine(GroupEngine):
 
     async def _apart(self, addresses: str) -> str:
         """A new network that is connected to nothing, and whose addresses are its own."""
+        await self.rules_known()
         for _ in range(8):
             scope = virtax.Evpn(vni=random.randint(FIRST, LAST), import_=NOWHERE, export=NOWHERE)
             call = self.one.client.network.create(range=addresses, extern=scope, labels=self.one.labels)
@@ -242,10 +263,6 @@ class ApartEngine(GroupEngine):
                 return (await limited("copied network", call)).id
             except EngineError as error:
                 if not isinstance(error.__cause__, virtax.Conflict):
-                    if "InOwnAddresses" in str(getattr(error.__cause__, "failure", "")):
-                        raise EngineError(
-                            f"this Virtax does not have the patch in virtax-patch/ ({error})"
-                        ) from error
                     raise
                 log.info("the number %d is taken, another one is tried", scope.vni)
         raise EngineError("no free number for a copied network was found in 8 tries")

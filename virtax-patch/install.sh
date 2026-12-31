@@ -49,6 +49,11 @@ for name in virtax-control virtax-ingress virtax-vmm virtax-worker; do
     sudo mv -f "$bin/$name.clock" "$bin/$name"
     sudo sha256sum "$bin/$name"
 done
+# Virtax raises its rules once all nodes have known the new ones for an hour, so that one can still go back.
+# This cluster is thrown away.
+if ! sudo grep -q '^raise_after' /etc/virtax/control.toml; then
+    sudo sed -i '0,/^\[common\]$/s//[common]\nraise_after = 5/' /etc/virtax/control.toml
+fi
 sudo systemctl start "$control" "$ingress" "$unit"
 trap - EXIT
 # The single-node installer configures spare VMMs. Wait for the new pool.
@@ -66,7 +71,6 @@ echo "Verified worker PID $pid"
 # Verify the executable of every VMM while a newly booted guest answers.
 uv run --no-sync python - <<'PY'
 import asyncio, os, subprocess
-import virtax
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
 async def smoke():
@@ -82,18 +86,14 @@ async def smoke():
         for pid in pids:
             subprocess.run(["sudo", "cmp", "runs/clock/bin/virtax-vmm", f"/proc/{pid}/exe"], check=True)
         print(f"Machine {room.id} answered. Verified VMM PIDs {pids}.")
-        # The control node raises the rules by itself once every node has said that it knows them.
-        for left in reversed(range(60)):
-            scope = virtax.Evpn(vni=0xF00000, import_=["65535:0"], export=["65535:0"])
-            try:
-                made = await engine.client.network.create(range="10.64.0.0/24", extern=scope)
+        for _ in range(60):
+            version = await engine.client.cluster.version()
+            if version.rules >= 16:
                 break
-            except virtax.VirtaxError:
-                if not left:
-                    raise
-                await asyncio.sleep(1)
-        await engine.client.network.remove(made.id)
-        print("Networks apart can be made")
+            await asyncio.sleep(1)
+        else:
+            raise SystemExit(f"The cluster does not raise its rules: {version}")
+        print(f"The cluster applies rules {version.rules}")
     finally:
         await engine.close()
 

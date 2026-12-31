@@ -127,9 +127,11 @@ for a real fabric. So the patch is small: about 200 lines without its tests.
   and what its machines send elsewhere is dropped.
 - The gateway's address is never given to a machine of such a network.
 - It is a new version of the cluster's rules, number 16. Virtax raises these by
-  itself once every node has said that it knows them. Until then every number is a
-  fabric's, as before. The raise waits as long as a connected network has a number
-  from `0xF00000` up, because it would be cut off.
+  itself once every node has known them for an hour. Our installer shortens that to
+  five seconds. Until then every number is a fabric's, as before. The raise waits as long as a connected network has a number
+  from `0xF00000` up, because it would be cut off. We saw both on real Virtax: with
+  the released ingress program, and with such a network left over, the rules stayed
+  at 15.
 - Names are answered inside each copy, by Virtax's own name server. That took two
   changes. The server listened on every device of a host without a fabric, so it
   could not listen in a second scope. And the device for names had no address, so

@@ -25,6 +25,7 @@ class Client(One):
         self.asked, self.devices, self.done, self.refuse = [], {}, [], None
         self.phases, self.called_off, self.stuck = {}, None, 0
         self.client.machine = Some(get=self._machine, pause=self._pause, resume=self._resume)
+        self.client.cluster, self.rules = Some(version=self._version), 16
 
     async def _network(self, labels, range=None, extern=None):
         self.asked.append((range, extern))
@@ -32,6 +33,9 @@ class Client(One):
             error, self.refuse = self.refuse, None
             raise error
         return await super()._network(labels)
+
+    async def _version(self):
+        return Some(rules=self.rules)
 
     async def _machine(self, id):
         return Some(id=id, phase=self.phases.get(id, "running"))
@@ -151,6 +155,17 @@ YOURS = {"primary": "m1", "app": "m2"}
 def no_wait(monkeypatch):
     slept = asyncio.sleep
     monkeypatch.setattr(asyncio, "sleep", lambda seconds: slept(0))
+
+
+async def test_nothing_is_paused_or_copied_where_the_numbers_are_a_real_fabric_s(no_wait):
+    one = Client()
+    one.rules = 15
+    engine = ApartEngine(one, NAMES, at_once=2)
+    with pytest.raises(EngineError, match="rules 15"):
+        await engine.moment_of(YOURS)
+    with pytest.raises(EngineError, match="rules 15"):
+        await engine.open(moment(primary=[("n", "10.64.0.2")], app=[("n", "10.64.0.3")]))
+    assert not one.done and not one.asked
 
 
 async def test_a_pause_that_was_called_off_gives_no_instant(no_wait):
