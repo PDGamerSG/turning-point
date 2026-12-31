@@ -15,3 +15,14 @@ All calls are in [`turning_point/engine/virtax.py`](../turning_point/engine/virt
 - **Clean-up.** Every machine, point, disk, network and registry sign-in carries the label of its run. At the end we sweep by that label until a sweep finds nothing, so a half-made copy is removed too.
 
 A failed Virtax call is "no result". It is tried again, and if it keeps failing the position is marked open, never lost.
+
+## What we learned about Virtax
+
+Measured on free GitHub runners with 4 processors and 16 GB, Virtax 0.1.28. The runs are listed in [results/depth.md](../results/depth.md).
+
+- **A capture takes 2 ms**, and one more copy of a 384 MiB machine about 22 MiB, beside 215 MiB that all copies share.
+- **A copy of a copy of a copy holds.** At depth 72 both copies had every mark of every level, in memory and on disk, in all six jobs.
+- **The same command from the same instant ends the same way.** 0 of 13,440 copies differed in our own incidents. In Graphile Worker we saw one race.
+- **The first copy of a deep point is not cheap.** It pays about 35 MiB for each level below it, until Virtax merges the layers near level 32. The setting `longest = 8` does not shorten a tree that keeps its points; we read the reason in the source and did not try other settings.
+- **Many small copies are limited by the promise, not by the memory.** With default settings a runner gave 40 copies, because Virtax promises no more memory than there is, while 12 GB were still free. With `overcommit = 8` it was 332, too slow to work with.
+- **One thing we cannot explain.** On one runner with an Intel Xeon 6975P-C, copies stopped answering, and one that we asked was in the phase `stopped` although nobody had stopped it. It looks like the known Virtax issue 3000 on nested Intel. We have not confirmed that: our log did not keep the reason, and it did not come back on the other processors we got.

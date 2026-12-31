@@ -37,6 +37,8 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 | 96 incidents cost 75,132 machines and 13.4 hours of free runner time | [cost](docs/cost.md) |
 | Behind a silent gate that rehearses in disk copies, a small untrained model lost 17 of 40 attempts, behind the same gate with whole copies 0 of 40. Two arranged incidents, one model | [the trials and every conversation](docs/agents-with-a-gate.md) |
 
+**If you build Virtax:** [what we learned about it](docs/how-it-uses-virtax.md#what-we-learned-about-virtax), 72 levels of copies, 13,440 repeats, and one thing we cannot explain.
+
 ## What does not hold, or is not known
 
 [Ten hard questions, with short answers](docs/hard-questions.md), and:
