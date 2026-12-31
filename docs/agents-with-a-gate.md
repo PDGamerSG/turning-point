@@ -50,7 +50,7 @@ Against what we expected:
 
 ## A second trial, after seeing the first
 
-Written on 31 December 2026, 08:56 Indian time, after the result above and before this trial was run. It was not planned from the start, and nothing in it changes the first.
+Written on 31 December 2026, 08:54 Indian time, after the result above and before this trial was run. It was not planned from the start, and nothing in it changes the first.
 
 - **`note`:** no gate, but every output begins with that same line. If the note alone makes the agent bolder, it loses PostgreSQL more often than the 6 of 20 without it. We expect so.
 - **`whole-hint`:** the gate with whole copies, and a refusal says more: "That holds now. Another command may have to come first; ask for this one again after it." We expect no losses, and more solved than 9 of 20 in PostgreSQL.
