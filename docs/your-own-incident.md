@@ -68,7 +68,7 @@ What the verdicts mean, and what is done to a running machine of yours: [running
 
 - **The fault is in a file or in the code.** A plain copy is cheaper and enough: [when is a copy of the disk enough?](when-is-a-disk-copy-enough.md)
 - **The effect is outside the machine**, at a bank or a mail provider. Copies cannot reach it, so you would have to put a stand-in inside.
-- **Many machines take part.** Every try needs a copy of each. We have done three.
+- **Many machines take part.** Every try needs a copy of each. We have done three machines.
 - **You cannot say what matters.** Then the verdicts are guesses.
 
 **How it fits with what teams do today.** [AWS](https://docs.aws.amazon.com/wellarchitected/latest/framework/ops05-bp01.html) asks for tested runbooks with an owner, and warns that they drift from the systems they describe. [Game days](https://oneuptime.com/blog/post/2026-08-06-on-call-runbook-game-day-validation/view) (August 2026) show whether a tired person can follow one: realistic alerts, bounded failures, somebody who watches. Tools such as [Gruntwork Runbooks](https://runbooks.gruntwork.io/authoring/testing/) run the steps and check their results, from a dry run to a real environment. None of these pages asks what a correct command does when it is given at the wrong moment, or whether the place of the rehearsal hides that moment. That question is all this tool adds. It needs somebody who can say what matters, and it replaces neither the practice nor the owner.
