@@ -20,7 +20,7 @@ uv run pytest -q                                                                
 
 The tests should end with no failure. Many are skipped, more than 150: they need Docker and the images of the incidents. One more needs Virtax's client, and one the training packages.
 
-These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, allow workflows, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves the 11 incidents in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto (Graphile Worker needs about 35 minutes, the others about five).
+These commands need only [uv](https://docs.astral.sh/uv/). On real Virtax, with no server of your own: fork, open **Actions**, allow workflows, choose **try**, press **Run workflow** (about five minutes). It solves one incident with live work and one with dead work, then runs the advice of the disk copy and that of the table on fresh machines. **incidents** solves the 11 incidents in software that is not ours: PostgreSQL, Graphile Worker, etcd, Redis and Mosquitto. It leaves out restic, which has no clean answer on Virtax yet (Graphile Worker needs about 35 minutes, the others about five).
 
 Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) for every Virtax call, [`solve.py`](turning_point/solve.py) for the solver and its audits, [`check.py`](turning_point/check.py) to use it on a machine of your own.
 
@@ -35,7 +35,7 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 | A runbook can be checked against a running machine that is only captured, with copies that reach nobody | [`prove_check.py`](scripts/prove_check.py), [run](https://github.com/PDGamerSG/turning-point/actions/runs/52838754523) |
 | In our own incidents the same command from the same moment always ended in the same state, 0 of 13,440 copies differed. In Graphile Worker we saw one race ([limits](docs/limits.md)). Copies of copies hold down to 72 levels | [results/depth.md](results/depth.md) |
 | 96 incidents cost 75,132 machines and 13.4 hours of free runner time | [cost](docs/cost.md) |
-| Behind a silent gate that rehearses in disk copies, a small untrained model lost 17 of 40 attempts, behind the same gate with whole copies 0 of 40. Two arranged incidents, one model | [the trials and every conversation](docs/agents-with-a-gate.md) |
+| Behind a silent gate that rehearses in disk copies, a small untrained model lost 17 of 40 attempts, behind the same gate with whole copies 0 of 40, but there 16 stayed unsolved. Without a gate it lost 22 of 40. Two arranged incidents, one model | [the trials and every conversation](docs/agents-with-a-gate.md) |
 
 **If you build Virtax:** [what we learned about it](docs/how-it-uses-virtax.md#what-we-learned-about-virtax), 72 levels of copies, 13,440 repeats, and one thing we cannot explain.
 
@@ -43,7 +43,7 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 
 [Ten hard questions, with short answers](docs/hard-questions.md), and:
 
-- **A careful look at the live machine mostly shows the danger.** In five of our seven live incidents in public software one standard command does, in two there is only a hint, and in none is there nothing to see ([table, with every output](docs/would-a-look-do.md)). In the forgotten delete, the small model with a readable list and no gate lost 1 of 20. What we add is for the time when nobody looks, or when somebody is careful and rehearses on a copy of the disk, where the sign is gone.
+- **A careful look at the live machine mostly shows the danger.** In five of our seven live incidents in public software one standard command does, in two there is only a hint ([table, with every output](docs/would-a-look-do.md)). etcd is not among the seven: nothing is at risk in its memory. We graded this ourselves and knew the answers. In the forgotten delete, the small model with a readable list and no gate lost 1 of 20. The tool earns its cost where a rehearsal is going to happen anyway: on a copy of the disk it can pass and be wrong, because there the sign is gone.
 
 - We or our test users, AI agents, arranged all incidents. The software in 11 of them is stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
 - "Lost" holds for the listed commands and for what we record of a machine. The audits are samples.

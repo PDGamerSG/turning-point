@@ -11,7 +11,7 @@ All calls are in [`turning_point/engine/virtax.py`](../turning_point/engine/virt
 - **An audit of the losses.** That a position is beyond repair is a rule we wrote. So we run every command from every such position on real copies, and check that the result is still beyond repair. This tests the rule one command deep.
 - **Measured underneath.** One more copy takes about 22 MiB. Copies of copies kept every mark down to 72 levels. Given 60 times from the same moment, 196 commands always ended in the same state: 0 of 13,440 copies differed. And by killing chosen services we found whose memory decides: in 9 of 19 incidents it is that of one single service. All in [results/depth.md](../results/depth.md).
 - **Cost.** 96 incidents took 75,132 machines and 13.4 hours of free runner time, 0.6 s for each machine: [docs/cost.md](cost.md).
-- **A gate for agents.** [`gate.py`](../turning_point/gate.py) captures the machine an agent works on before each command, tries the command in a whole copy, and solves what follows from it. What it did in 378 attempts: [agents-with-a-gate.md](agents-with-a-gate.md).
+- **A gate for agents.** [`gate.py`](../turning_point/gate.py) captures the machine an agent works on before each command, tries the command in a whole copy, and solves what follows from it. What it did in 240 counted attempts, beside 120 without it: [agents-with-a-gate.md](agents-with-a-gate.md).
 - **Clean-up.** Every machine, point, disk, network and registry sign-in carries the label of its run. At the end we sweep by that label until a sweep finds nothing, so a half-made copy is removed too.
 
 A failed Virtax call is "no result". It is tried again, and if it keeps failing the position is marked open, never lost.
