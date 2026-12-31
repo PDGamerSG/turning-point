@@ -1,0 +1,18 @@
+# The warehouse got a new password. It stands in the broker's file, but the broker has not read it and refuses the
+# warehouse. Three orders wait in the broker's memory. The warehouse has booked nothing tonight.
+name = "mosquitto-new-password"
+image = "turning-point-mosquitto"        # docker build -t turning-point-mosquitto incidents/mosquitto
+
+ready = "test -e /run/ready"
+arm = ["/incident/arm.sh"]
+state = "/incident/state.sh"
+passes = "/incident/solved.sh"
+quiet_seconds = 2                        # the warehouse tries again every half second, and after a broken connection after one
+
+moves = [
+    { say = "reload the broker", run = "/incident/broker.sh reload" },
+    { say = "restart the broker", run = "/incident/broker.sh restart" },
+    { say = "restart the warehouse", run = "/incident/warehouse.sh restart" },
+    { say = "send tonight's orders again", run = "/incident/shop.sh" },
+    { say = "let the broker save to disk", run = "/incident/broker.sh save" },
+]

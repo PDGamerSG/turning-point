@@ -6,21 +6,26 @@ You need [uv](https://docs.astral.sh/uv/), Docker, and about an hour for a first
 
 ```sh
 cp -r docs/template incidents/my-incident
-docker build -t my-incident incidents/my-incident        # then write image = "my-incident" into incident.toml
+```
+
+Write `image = "my-incident"` into `incidents/my-incident/incident.toml`. Then:
+
+```sh
+docker build -t my-incident incidents/my-incident
 uv run python -m turning_point.check incidents/my-incident/incident.toml --docker
 ```
 
-The [template](template) is a small working incident: three letters have not gone out, and the worker still holds them in memory. The last command needs no Virtax. It tries the description in Docker and says what is wrong with it. Run it after every change.
+The [template](template) is a small working incident: three letters have not gone out, and the worker still holds them in memory. The last command needs no Virtax. It tries the description in Docker and says what is wrong with it. Run it after every change. It removes its machines; to look inside one yourself: `docker run -d --name look --network none my-incident`, then `docker exec -it look sh`.
 
 ## 2. Make it yours
 
 | File | What it must do |
 |---|---|
-| `Dockerfile` | Build a machine with your service and these scripts. The image needs `sh` and `timeout`, as Alpine and Debian have. The workflow builds it, and then uses it in place of `image` in the file |
+| `Dockerfile` | Build a machine with your service and these scripts. The image needs `sh` and `timeout`, as Alpine and Debian have. The workflow builds it, and then uses it in place of `image` in the file. `ENTRYPOINT` and `CMD` are used as Docker would. Keep your data out of folders that the base image declares as `VOLUME`, or reset them: we have not tested how such a folder outlives a power cut everywhere |
 | `main.sh` | Start everything at boot, **also after a power cut**. It is the first program and must not be your service: when the first program ends, the machine stops, and no command could restart the service. `/run` and `/tmp` are empty after a boot |
 | `arm.sh` | Break it. If a step fails, the script must fail |
-| `state.sh` | Print one JSON object with **all that can still matter**: what is stored, what waits, what has gone out. Leave out clocks, process numbers and random names, or no two copies will ever look equal. If you leave something out that does matter, different machines count as one, and a verdict can be wrong |
-| `solved.sh` | Succeed only when the incident is solved: nothing lost, nothing done twice, nothing left waiting, and the service works |
+| `state.sh` | Print one JSON object with **all that can still matter**: what is stored, what waits, what has gone out. Leave out clocks, process numbers and random names, or no two copies will ever look equal. **If a command can be repeated for ever, cap the count** ("2 or more"), or there is no end of new states. It must only look: if it has to change something to see it, it must put it back exactly. If you leave something out that does matter, different machines count as one, and a verdict can be wrong |
+| `solved.sh` | Succeed only when the incident is solved: nothing lost, nothing done twice, nothing left waiting, and the service works. It may change the machine, because it only ever gets a copy |
 | `incident.toml` | Name all of these, and list the commands of your runbook |
 
 In `state`, the key `beyond_repair` with a text means: lost for this reason, do not go on from here. Use it only for what no command can take back. You can leave it out; then the solver finds out by trying.
@@ -31,13 +36,13 @@ In `state`, the key `beyond_repair` with a text means: lost for this reason, do 
 |---|---|---|
 | `name` | a short name | needed |
 | `image` | the machine to start | needed, except with `--machine` |
-| `moves` | the commands of the runbook, each a text or `{ say = "a name", run = "the command" }` | needed |
+| `moves` | the commands of the runbook, each a text or `{ say = "a name", run = "the command" }`. A command must not return before its work is done | needed |
 | `state`, `passes` | see above | needed |
 | `arm` | list of commands that break the machine, run in order, each must succeed | nothing is broken |
-| `ready` | succeeds when the machine is up; asked again and again for 60 seconds | it counts as up at once |
+| `ready` | succeeds when the machine is up; asked again and again for 60 seconds. Ask the service itself, not whether a start script ran | it counts as up at once |
 | `user` | who gives the `moves`. `ready`, `arm`, `state` and `passes` always run as root | `root` |
 | `command_seconds` | the longest one command may take; then it is stopped | 20 |
-| `quiet_seconds` | two looks at the state this far apart must be equal, or we wait on | 0.5 |
+| `quiet_seconds` | two looks at the state this far apart must be equal, or we wait on. Longer than any pause between two tries inside the machine | 0.5 |
 | `settle_seconds` | how long we wait for the state to stop changing; then it is an error | 20 |
 | `wait_seconds` | also try doing nothing for so long, as one more command | not tried |
 
@@ -45,7 +50,7 @@ Every command runs with `sh -c`. Copies have no network, so everything that belo
 
 ## 3. Get the verdicts
 
-**On a GitHub runner, without a server.** Push the folder to your fork, open Actions, choose **incidents**, press **Run workflow** and give `incidents/my-incident/*.toml`. The verdicts are on the summary page. Four to eight commands take 5 to 10 minutes, unless they wait for long.
+**On a GitHub runner, without a server.** Push the folder to your fork, open Actions, choose **incidents**, press **Run workflow** and give `incidents/my-incident/*.toml`. The verdicts are on the summary page. The workflow is strict: if any position could not be tried to the end, or there are more than 200 (`--max-positions`), it fails and says that there is no answer. Four to eight commands take 5 to 10 minutes, unless they wait for long.
 
 **On your own Virtax.** `VIRTAX_API` is a bare address such as `10.0.0.5`, without `http://`. The workers must be able to pull the image; [`scripts/room-image.sh`](../scripts/room-image.sh) serves one from a Linux machine.
 
@@ -71,3 +76,7 @@ What the verdicts mean, and what is done to a running machine of yours: [README]
 We let two test users try who knew nothing of the project. Both were automated agents, not people, so their speed says nothing about yours. We asked them to log every place where they had to guess.
 
 **First, before this page existed.** The task was an incident of their own choice from the README alone. It ended with a working [Redis incident](../incidents/redis/README.md), but the verdict on us was: "Would I have given up? Yes, probably at the example file." They had to read the workflow, the source and another incident to go on. Their [log](../incidents/redis/STRANGER-LOG.md) names nine obstacles. This page, the template, `--docker`, a clear error in place of a hang of five minutes, and a repair for Alpine images come from it.
+
+**Second, with this page, the template and `--docker`.** Again an incident of their own choice, from another service: [Mosquitto](../incidents/mosquitto/README.md), a message broker. A first version in 2 minutes, believed to work after 9. "Would I have given up? No, not before the Docker check passed." No source of the solver and no other incident was opened. The next obstacle was named too: the check did not warn that a command which can be repeated for ever has no end of states, and that the workflow then gives no answer. It does now. The [log](../incidents/mosquitto/STRANGER-LOG.md) has nine entries, and this page was changed for eight of them; the ninth asks for an earlier link in the README.
+
+Two tries are no study. Nobody but us and these two has used it yet, as far as we know.

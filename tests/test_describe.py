@@ -40,7 +40,8 @@ class Machine:
                 return Result(127, "sh: resume: not found")
             self.work, self.paid = "none", self.paid + (self.work == "paused")
         elif command == "resubmit":
-            self.paid += 1 + (self.work == "paused")
+            most = 99 if self.how == "never ends" else 2
+            self.paid = min(most, self.paid + 1 + (self.work == "paused"))
             self.work = "none"
         elif command == "state":
             state = {"paid": self.paid} | ({} if self.how == "shows too little" else {"work": self.work})
@@ -74,7 +75,7 @@ async def test_a_sound_description_has_no_mistake():
     found = await tried()
     assert not found.faults
     text = "\n".join(found.lines)
-    assert "go on: solves it" in text
+    assert "go on: solves it (paid: 0, then 1; work: " in text
     assert 'A power cut changes: work: "paused", then "none"' in text
     assert "sound as far as Docker can tell" in told(found)
     assert "a copy of the disk alone would mislead: there, resubmit solves it" in text
@@ -91,6 +92,7 @@ async def test_a_sound_description_has_no_mistake():
         ("always passes", "`passes` succeeds on the broken machine"),
         ("no such command", "go on: the command was not found: sh: resume: not found"),
         ("no json", "did not print JSON"),
+        ("never ends", "resubmit: every repeat gives a new state"),
     ],
 )
 async def test_every_mistake_is_named(how, says, monkeypatch):

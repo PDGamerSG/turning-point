@@ -160,14 +160,34 @@ async def _moves(
                 solving.append(move)
             elif state == first:
                 idle.append(move)
-            told = "solves it" if passed else "changes nothing" if state == first else differing(first, state)
+            told = "changes nothing" if state == first else differing(first, state)
+            told = f"solves it ({told})" if passed else told
             code = f" (exit code {done.code})" if done.code else ""
             saw(f"  {name}{code}: {told}")
             if passed and state == first:
                 out.faults.append(f"{name} solves it, but `state` shows no difference.")
+            if state != first and await _endless(room, broken, move, state):
+                doubt = f"{name}: every repeat gives a new state, so the solver would never be done. "
+                doubt += "Cap the count"
+                doubt += ' in `state`: print "2 or more" where a third time makes nothing worse.'
+                out.faults += [doubt] if doubt not in out.faults else []
         finally:
             await room.close()
     return solving, idle
+
+
+async def _endless(room: CutRoom, broken: Incident, move: str, state: State) -> bool:
+    """Given again and again, does the command lead to a new state each time?"""
+    seen = [state]
+    for _ in range(3):
+        if broken.beyond_repair(seen[-1]):
+            return False
+        await room.run(move, user=broken.user, timeout=broken.move_seconds)
+        again = await _step("`state`, after a command was repeated,", broken.state(room))
+        if again in seen:
+            return False
+        seen.append(again)
+    return True
 
 
 async def _step[T](what: str, doing: Awaitable[T]) -> T:
