@@ -1,6 +1,6 @@
 # The website
 
-One page. It plays the forgotten delete on two copies of the same PostgreSQL, lets you walk through seven solved incidents, and shows the exam.
+Live at **[turning-point.pallabdas.me](https://turning-point.pallabdas.me)**. One page. It plays the forgotten delete on two copies of the same PostgreSQL, lets you walk through seven solved incidents, and shows the exam.
 
 ```sh
 cd site
@@ -26,4 +26,10 @@ Built with [three.js](https://threejs.org), [GSAP](https://gsap.com), [Lenis](ht
 
 ## Publishing
 
-[`site.yml`](../.github/workflows/site.yml) builds the page for every change to it. It also publishes it, once GitHub Pages is switched on for the repository with "GitHub Actions" as its source.
+The page is on Vercel, in the project `turning-point`, with `site` as its root directory. A merge does not publish it. From a clean checkout of `main`, with the project linked:
+
+```sh
+vercel deploy --prod
+```
+
+[`site.yml`](../.github/workflows/site.yml) builds the page for every change to it, so a broken build is seen before the merge. It would also publish to GitHub Pages, if somebody switched that on for the repository.
