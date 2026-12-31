@@ -2,7 +2,7 @@
 
 **Without a server, about five minutes.** Fork this repository, open Actions, allow workflows, choose **try** and press **Run workflow**. It needs no keys. Two free GitHub runners each install Virtax and build the room. One solves an incident whose work is still alive, the other one whose work is dead. Each then arms a fresh machine, checks that it is at the start position, and runs in separate copies the command that files-only copies recommend and the one the table recommends. The result is a table on the run's summary page ([an example](https://github.com/PDGamerSG/turning-point/actions/runs/52838545579)).
 
-**The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](../incidents) is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds), and its verdicts are on the run's summary page.
+**The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](../incidents) except restic, which has no trusted map yet, is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds), and its verdicts are on the run's summary page.
 
 **On your own Virtax.** Set `VIRTAX_API` (a bare address such as `10.0.0.5`, without `http://`) and `VIRTAX_API_KEY`. The room is an OCI image that your workers must be able to pull. [`scripts/room-image.sh`](../scripts/room-image.sh) builds it and serves it from a registry on a Linux machine with Docker:
 

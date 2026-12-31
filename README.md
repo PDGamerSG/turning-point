@@ -2,7 +2,7 @@
 
 **Which command of your runbook can you never take back? And does the place where you rehearse it hide that from you?**
 
-It tries every command you list in copies of a live machine, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps any more. It works in [Virtax](https://virtax.dev) copies only and never acts on the original.
+It tries every command you list in copies of a live machine, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps any more. It works in [Virtax](https://virtax.dev) copies and never acts on the original.
 
 ## One example
 
@@ -38,11 +38,11 @@ In software that is not ours, on incidents that we or test users arranged. **The
 
 **One follows a user's report.** In 2023 a script removed all locks of a restic repository, and it broke. [The user concluded](https://forum.restic.net/t/repository-broken-id-not-found-in-repository/6276) that a backup was still running. [Our rebuild](incidents/restic/README.md): right in a copy of the disk, on 5 of 5 live machines it ruined the running backup. The loss is final only because we delete the source. Its full map failed our audit three times; we do not trust it.
 
-In 25 published incidents there are 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
+25 published incidents have 414 positions where a command is still needed. In 16 of them the disk copy's advice loses, or part of it does. **All 16 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
 The solver checks itself: 1,260 moves compared, 0 different. [All evidence](docs/evidence.md).
 
-**An agent's commands, rehearsed first.** One small model, two arranged incidents. Without it, it lost 22 of 40 attempts, with disk copies 17, with whole copies 0, but 16 of those stayed unsolved. A readable first look did nearly as well in one. [All attempts](docs/agents-with-a-gate.md).
+**An agent's commands, rehearsed first.** One small model, two arranged incidents. Unchecked, it lost 22 of 40 attempts, with a silent check in disk copies 17 (28 when the check spoke), in whole copies 0, but 16 stayed unsolved. A readable look nearly sufficed in one. [All attempts](docs/agents-with-a-gate.md).
 
 **Does this matter for training? In our exam, yes.** On 168 problems written by us, the student taught by whole copies passed **152 against 102 of 168** (p < 0.001); untrained, 52. A student learns what its copies teach, errors included: taught by disk copies, it did live work again in 43 of 60 live problems, against 5. **The gain is on the kinds it practised.** On new kinds we found no clear difference. A rule that never looks passes 144; 152 is not clearly better. [All scores](docs/evidence.md#the-exam).
 
