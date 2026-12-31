@@ -88,15 +88,14 @@ async def main() -> int:
             await original.hold()
             moment = await original.save(f"names-{number}")
             await original.go()
-            await asyncio.gather(*(check(moment, f"capture {number} copy {n}") for n in range(given.copies)))
+            names = [f"capture {number} copy {copy}" for copy in range(given.copies)]
+            await asyncio.gather(*(check(moment, name) for name in names))
             await engine.drop(moment)
         await original.close()
     finally:
         await one.close()
-    copies = given.captures * given.copies
-    print(
-        f"{copies} copies in {time.monotonic() - began:.0f} s, {questions:,} answers after they were handed over"
-    )
+    took, copies = time.monotonic() - began, given.captures * given.copies
+    print(f"{copies} copies in {took:.0f} s, {questions:,} answers after the handover")
     print(f"{waited} of them first had to ask again for a question that was lost at the instant")
     print("\n".join([f"faults: {len(faults)}", *faults]))
     return int(bool(faults))
