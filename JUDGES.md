@@ -38,6 +38,8 @@ Where to look in the code: [`engine/virtax.py`](turning_point/engine/virtax.py) 
 
 ## What does not hold, or is not known
 
+[Ten hard questions, with short answers](docs/hard-questions.md), and:
+
 - We arranged all incidents. PostgreSQL, Graphile Worker and etcd in them are stock, the scripts and checks around them are ours. They show mistakes of an operator, not faults of that software.
 - "Lost" holds for the listed commands and for what we record of a machine. The audits are samples.
 - Files-only advice never lost where no unfinished work was in memory, over 401 positions of our own incidents: [the rule, and where it fails](docs/when-is-a-disk-copy-enough.md). It is right when the work is already dead, and when the fault is in a file.
