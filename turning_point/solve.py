@@ -463,15 +463,19 @@ class Solver:
         report = {"lost_checked": len(lost), "moves_from_lost": 0, "repaired": 0}
 
         async def still_lost(at: int, move: str) -> bool | None:
-            try:
-                room = await self._open(self.moments[at], move)
+            for left in reversed(range(self.tries)):
                 try:
-                    return bool(self.incident.beyond_repair(await self.incident.state(room)))
-                finally:
-                    await room.close()
-            except EngineError as error:
-                log.warning("%s: lost position %d, %s: %s", self.incident.name, at, move, error)
-                return None
+                    room = await self._open(self.moments[at], move)
+                    try:
+                        return bool(self.incident.beyond_repair(await self.incident.state(room)))
+                    finally:
+                        await room.close()
+                except EngineError as error:
+                    log.warning(
+                        "%s: lost position %d, %s: %s%s",
+                        *(self.incident.name, at, move, error, "" if left else ". Given up"),
+                    )
+            return None
 
         jobs = [(one.id, move) for one in lost for move in self.table.moves]
         for answer in await together(still_lost(*job) for job in jobs):
