@@ -121,21 +121,21 @@
 -- the wiki's query, repaired in two places
  blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement  | current_statement_in_blocking_process 
 -------------+--------------+--------------+---------------+--------------------+---------------------------------------
-         122 | postgres     |              |               | lock table orders; | 
+         123 | postgres     |              |               | lock table orders; | 
 (1 row)
 
 
 -- one line
  pid | pg_blocking_pids |        left        
 -----+------------------+--------------------
- 122 | {0}              | lock table orders;
+ 123 | {0}              | lock table orders;
 (1 row)
 
 
 -- scripts/who_blocks_whom.sql
  blocked_pid | blocked_statement  | blocking_pid |           blocked_by           
 -------------+--------------------+--------------+--------------------------------
-         122 | lock table orders; |            0 | prepared transaction batch-417
+         123 | lock table orders; |            0 | prepared transaction batch-417
 (1 row)
 
 
@@ -156,20 +156,132 @@
 -- the wiki's query, repaired in two places
  blocked_pid | blocked_user | blocking_pid | blocking_user |  blocked_statement  | current_statement_in_blocking_process 
 -------------+--------------+--------------+---------------+---------------------+---------------------------------------
-         139 | postgres     |              |               | delete from orders; | 
+         141 | postgres     |              |               | delete from orders; | 
 (1 row)
 
 
 -- one line
  pid | pg_blocking_pids |        left         
 -----+------------------+---------------------
- 139 | {0}              | delete from orders;
+ 141 | {0}              | delete from orders;
 (1 row)
 
 
 -- scripts/who_blocks_whom.sql
  blocked_pid |  blocked_statement  | blocking_pid |           blocked_by           
 -------------+---------------------+--------------+--------------------------------
-         139 | delete from orders; |            0 | prepared transaction batch-417
+         141 | delete from orders; |            0 | prepared transaction batch-417
 (1 row)
+
+
+################ innocent: a second prepared transaction holds a lock that does not conflict
+
+-- PostgreSQL wiki, blocked and blocking activity
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+-------------------+---------------------------------------
+(0 rows)
+
+
+-- GitLab's runbook, tree of who blocks whom
+ transaction_age | change_age | datname | usename | client_addr | pid | wait_event_type | wait_event | blocked_by_pids | state | lvl | blocking_others | latest_
+-----------------+------------+---------+---------+-------------+-----+-----------------+------------+-----------------+-------+-----+-----------------+--------
+(0 rows)
+
+
+-- the wiki's query, repaired in two places
+ blocked_pid | blocked_user | blocking_pid | blocking_user |        blocked_statement         | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+----------------------------------+---------------------------------------
+         129 | postgres     |              |               | lock table orders in share mode; | 
+         129 | postgres     |              |               | lock table orders in share mode; | 
+(2 rows)
+
+
+-- one line
+ pid | pg_blocking_pids |               left               
+-----+------------------+----------------------------------
+ 129 | {0}              | lock table orders in share mode;
+(1 row)
+
+
+-- scripts/who_blocks_whom.sql
+ blocked_pid |        blocked_statement         | blocking_pid |           blocked_by           
+-------------+----------------------------------+--------------+--------------------------------
+         129 | lock table orders in share mode; |            0 | prepared transaction batch-417
+(1 row)
+
+
+################ advisory: a prepared transaction holds an advisory lock
+
+-- PostgreSQL wiki, blocked and blocking activity
+ blocked_pid | blocked_user | blocking_pid | blocking_user | blocked_statement | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+-------------------+---------------------------------------
+(0 rows)
+
+
+-- GitLab's runbook, tree of who blocks whom
+ transaction_age | change_age | datname | usename | client_addr | pid | wait_event_type | wait_event | blocked_by_pids | state | lvl | blocking_others | latest_
+-----------------+------------+---------+---------+-------------+-----+-----------------+------------+-----------------+-------+-----+-----------------+--------
+(0 rows)
+
+
+-- the wiki's query, repaired in two places
+ blocked_pid | blocked_user | blocking_pid | blocking_user |      blocked_statement      | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+-----------------------------+---------------------------------------
+         106 | postgres     |              |               | select pg_advisory_lock(7); | 
+(1 row)
+
+
+-- one line
+ pid | pg_blocking_pids |            left             
+-----+------------------+-----------------------------
+ 106 | {0}              | select pg_advisory_lock(7);
+(1 row)
+
+
+-- scripts/who_blocks_whom.sql
+ blocked_pid |      blocked_statement      | blocking_pid |           blocked_by            
+-------------+-----------------------------+--------------+---------------------------------
+         106 | select pg_advisory_lock(7); |            0 | prepared transaction advisory-7
+(1 row)
+
+
+################ two: two sessions wait for the same prepared transaction
+
+-- PostgreSQL wiki, blocked and blocking activity
+ blocked_pid | blocked_user | blocking_pid | blocking_user |       blocked_statement        | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+--------------------------------+---------------------------------------
+         116 | postgres     |          105 | postgres      | delete from orders where true; | delete from orders
+(1 row)
+
+
+-- GitLab's runbook, tree of who blocks whom
+ transaction_age | change_age | datname | usename  | client_addr | pid | wait_event_type |  wait_event   | blocked_by_pids | state  | lvl | blocking_others |   
+-----------------+------------+---------+----------+-------------+-----+-----------------+---------------+-----------------+--------+-----+-----------------+---
+ 00:00:01        | 00:00:01   | shop    | postgres |             | 105 | Lock            | transactionid | {0}             | active |   0 |               1 |  d
+ 00:00:01        | 00:00:01   | shop    | postgres |             | 116 | Lock            | tuple         | {105}           | active |   1 |               0 |  .
+(2 rows)
+
+
+-- the wiki's query, repaired in two places
+ blocked_pid | blocked_user | blocking_pid | blocking_user |       blocked_statement        | current_statement_in_blocking_process 
+-------------+--------------+--------------+---------------+--------------------------------+---------------------------------------
+         116 | postgres     |          105 | postgres      | delete from orders where true; | delete from orders
+         105 | postgres     |              |               | delete from orders             | 
+(2 rows)
+
+
+-- one line
+ pid | pg_blocking_pids |              left              
+-----+------------------+--------------------------------
+ 105 | {0}              | delete from orders
+ 116 | {105}            | delete from orders where true;
+(2 rows)
+
+
+-- scripts/who_blocks_whom.sql
+ blocked_pid |       blocked_statement        | blocking_pid |           blocked_by           
+-------------+--------------------------------+--------------+--------------------------------
+         105 | delete from orders             |            0 | prepared transaction batch-417
+         116 | delete from orders where true; |          105 | delete from orders
+(2 rows)
 

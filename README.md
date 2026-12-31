@@ -16,7 +16,7 @@ Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and stil
 
 The waiting delete exists only in memory. So a rehearsal on a copy of the disk passes, and recommends exactly the command that sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. The usual query for who blocks whom [comes back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes. It earns its cost where a rehearsal happens anyway.
+**Would a look at the live machine not do?** Here, yes: the full list of sessions shows the delete. Two published queries for who blocks whom [come back empty](docs/blocking-queries.md). In five of our seven live incidents in public software with work at risk in memory a standard command shows it, in two it only hints ([our grading](docs/would-a-look-do.md)). So look first. The tool shows what the command causes, and catches the disk rehearsal that wrongly passes. It earns its cost where a rehearsal happens anyway.
 
 ## Try it
 
