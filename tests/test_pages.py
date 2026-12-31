@@ -41,7 +41,7 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
     won, lost = sum(p.wins_in is not None for p in positions), sum(p.proven_lost for p in positions)
     both, right = audit["moves_compared"], rule[neither]["right"]
     commands = both - audit["cuts_compared"]
-    every = len(OURS + PUBLIC)
+    every, labels = len(OURS + PUBLIC), numbers.labels(numbers.RESULTS / "labels.jsonl")
     agents = numbers.gated()
 
     def lost_by(arm: str) -> int:
@@ -58,6 +58,19 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
     redid = tuple(conduct[arm]["redid_live_work"] for arm in ("files", "whole"))
 
     return {
+        "labels": (
+            r"(\d+) of (\d+)\. In a copy of the disk alone it has in (\d+) of (\d+), and in (\d+) of (\d+) "
+            r".*? two rival ways to act in (\d+) problems",
+            (
+                labels["whole"],
+                labels["all"],
+                labels["files"],
+                labels["all"],
+                labels["files live"],
+                labels["all live"],
+                labels["all"] / 2,
+            ),
+        ),
         "how many positions": (r"\b(\d{3}) positions (?:of|where a command)", (total,)),
         "how many incidents": (r"\b(\d+) published incidents", (every,)),
         "the losses": (r"In (\d+) of them the disk copy's advice loses", (losing[memory],)),
@@ -195,3 +208,9 @@ def test_no_rehearsal_of_the_published_trials_was_unclear():
     ]
     assert "UNKNOWN" not in said
     assert f"in all {len(said):,} rehearsals" in (ROOT / "docs/agents-with-a-gate.md").read_text()
+
+
+def test_the_map_the_judges_open_is_the_incident_the_page_talks_about():
+    page = (ROOT / "JUDGES.md").read_text()
+    (path,) = re.findall(r"turning_point\.play --table (\S+)", page)
+    assert json.loads((ROOT / path).read_text())["name"] == "postgres-queue-live"

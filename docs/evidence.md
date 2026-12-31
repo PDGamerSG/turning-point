@@ -110,7 +110,7 @@ uv run python -m turning_point.play --table results/tables/export_job-1.json
 
 ## The incidents of our own
 
-**Whole copies against files-only copies, without any AI.** Six kinds of problem, ten seeds each. Both rival commands were scored in whole copies and in files-only copies of the same instant, and on machines that were never copied. [Public run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045), [details and raw data](../results/README.md).
+**Whole copies against files-only copies, without any AI.** Six kinds of problem, ten seeds each. Both rival commands were scored in whole copies and in files-only copies of the same instant, and on machines that were never copied. So every problem counts twice, once for each way: did it solve the problem there, yes or no? [Public run](https://github.com/PDGamerSG/turning-point/actions/runs/52769143045), [details and raw data](../results/README.md).
 
 | Work in question | Whole copies agree with the machine that was never copied | Files-only copies agree |
 |---|---|---|
