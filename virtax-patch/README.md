@@ -49,6 +49,11 @@ All nine clock readings and both ends were as predicted.
 | 24 minutes old, default | 1,440.16 s | **gave up**: `failed to refresh lock in time` |
 | 24 minutes old, kept | 0.02 s | **saved the day** |
 
+## Tests
+
+With the patch, 1,551 of Virtax's own worker and VMM tests pass, and 191 are
+ignored as in Virtax itself. We ran them in Docker on Arm, where no test needs KVM.
+
 ## How it works
 
 The engine puts the label `virtax-keep-clock=true` on the new machine alone.
