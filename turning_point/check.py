@@ -186,7 +186,7 @@ def incident(
         if command := given.get("settled"):
             while (await room.run(command, user="root", timeout=limit)).code:
                 if time.monotonic() >= end:
-                    raise EngineError(f"`settled` never succeeded in {patience:g} s")
+                    raise EngineError(f"the machine never settled after {patience:g} s")
                 await asyncio.sleep(quiet)
             return await look(room)
         before = await look(room)

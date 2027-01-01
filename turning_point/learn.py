@@ -579,6 +579,8 @@ def _report(result: Learned, names: dict[str, str]) -> int:
     print(cert["condition"])
     rows = check.verdicts(result.table)
     for move, verdict, reason in rows:
+        if verdict == "NO EFFECT":
+            reason = "no sequence we tried can tell it from the state before"
         print(f"  {verdict:10}{names.get(move, move)}  {reason}")
     if way := check.shortest(result.table):
         print(f"Shortest way out: {_way(tuple(way), names)}.")
