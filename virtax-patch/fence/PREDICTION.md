@@ -184,3 +184,32 @@ leader was held still, and then won a proper election with the old leader's vote
 The staging could not show it. It now says who led: `led_by=emptied` is V, and
 `led_by=old` is the old leader. With the change `old` must never come up. This was
 written before the runs that show it.
+
+## Added after the fifth attack
+
+Written on 1 January 2027, before any run of the sixth version. The fifth attack
+found no lost change. It found three ways in which the fifth version stops:
+
+1. One node never caught up before the upgrade: it holds no entry of a leader. Then
+   the disk of another is lost. Both look empty, so both wait for ever (2 of 2 runs).
+2. In a new cluster the first node that takes part dies at once and for good. The
+   two others are ready and wait for it (6 of 6 runs).
+3. The released build ran on the nodes of a new cluster first, so each has a first
+   entry of its own. The first leader then dies for good, and the two others find no
+   new leader until they are restarted (5 of 8 runs).
+
+The sixth version changes one rule, for the third: a log that holds no entry of a
+leader gets the shared first entry at the start, also when it has another one.
+
+The first and the second stay, as limits. In the first, two nodes may have forgotten
+something, and only the cluster as a whole could tell. To go on would be to lose
+changes in silence when two disks were lost. In the second nothing was ever
+confirmed.
+
+We expect the five points, `old` and `floor` as before, and:
+
+| Extra | With the fifth version | With the sixth |
+|---|---|---|
+| Third case, 8 runs | 5 of 8 hung | 8 of 8 find a leader, without a restart |
+| Second case, and the dead node comes back with an empty disk, 4 runs | not run | 4 of 4 take a change |
+| First case, the way out: the released build runs on the two that kept their disks until both hold the same, then all three are upgraded, 4 runs | not run | 4 of 4 come up, nothing missing |
