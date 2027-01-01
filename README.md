@@ -14,18 +14,16 @@ It copies running machines, memory included, and tries every command you list fr
 ## How it works
 
 ```mermaid
-flowchart TB
-  live["Running machines<br/>paused together for one instant"]
+flowchart LR
+  live["Running<br/>machines"]
   subgraph virtax["Virtax, with our patches"]
-    direction LR
     point["Point<br/>memory, processes and disk"] --> whole["A whole copy<br/>for each command"]
     point --> disk["A copy of<br/>the disk alone"]
   end
   subgraph solver["Solver · turning_point/solve.py"]
-    direction LR
-    state["Is this state new?"] --> back["Work backwards<br/>from the solved states"] --> audit["Enter merged states another way,<br/>repeat every command"]
+    state["Is this state new?"] --> back["Work backwards<br/>from the solved states"] --> audit["Test the merged<br/>states again"]
   end
-  answer["For each command:<br/>SAFE, DANGER or UNKNOWN"]
+  answer["SAFE, DANGER<br/>or UNKNOWN"]
 
   live --> point
   whole --> state
