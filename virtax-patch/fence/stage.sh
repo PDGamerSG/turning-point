@@ -4,6 +4,7 @@
 #   stage.sh kept     the same power cut, and every disk is kept
 #   stage.sh new      a new cluster, one node started after the other (point 3)
 #   stage.sh old      an old leader, cut off while a newer one leads, meets the emptied node (added after the attack)
+#   stage.sh floor    as old, but the emptied node hears of the newer leader first, and then meets the old one alone
 #   stage.sh again    as lost, and the emptied node is killed twice while it waits (point 4)
 # It needs virtax-control and vx in the folders CONTROL and CLIENT name.
 # It prints facts, one on a line, and last "RESULT name=value ...".
@@ -90,26 +91,34 @@ for _ in $(seq 50); do L=$(leader 1); L=${L#ctl-}; [ -n "$L" ] && break; sleep 0
 [ -n "$L" ] || { echo "RESULT what=$what broken=no-leader-named"; exit 1; }
 V=$((L % 3 + 1)); O=$((V % 3 + 1))
 echo "ctl-$L leads, ctl-$V loses its disk, ctl-$O is the third"
-if [ "$what" = old ]; then
+if [ "$what" = old ] || [ "$what" = floor ]; then
     kill -STOP "$(cat $L.pid)"
-    echo "ctl-$L is held still; a change through ctl-$O confirmed after $(confirmed $O 15000 n) ms"
+    newer=$(confirmed $O 15000 n)
+    echo "ctl-$L is held still; a change through ctl-$O confirmed after $newer ms"
     N=$(leader $O); N=${N#ctl-}
     # The newer leader keeps its disk. The other one of the two loses it.
     if [ "$N" = "$V" ]; then V=$O; O=$N; fi
-    down $V; kill -STOP "$(cat $O.pid)"; rm -rf "keep-$V"
+    down $V; kill -STOP "$(cat $O.pid)"; rm -rf "keep-$V"; : >$V.log
     kill -CONT "$(cat $L.pid)"; up $V; port $V
+    if [ "$what" = floor ]; then
+        sleep 1; kill -STOP "$(cat $L.pid)"; kill -CONT "$(cat $O.pid)"
+        for _ in $(seq 1000); do grep -q 'this node follows' $V.log && break; sleep 0.005; done
+        kill -STOP "$(cat $O.pid)"; kill -CONT "$(cat $L.pid)"
+    fi
+    follows=$(grep -c 'this node follows' $V.log)
     alone=$(confirmed $L 10000 k)
     echo "ctl-$O leads and is held still, ctl-$V is emptied; a change through the old leader ctl-$L confirmed: $alone"
     kill -CONT "$(cat $O.pid)"
     same=$(agree 30000); most=0
     for n in 1 2 3; do names $n >have-$n || echo "ctl-$n could not be asked"
         lacks=$(sort -u acked | comm -23 - have-$n | wc -l); [ "$lacks" -gt "$most" ] && most=$lacks; done
-    echo "RESULT what=old lost=$most old_leader_ms=$alone agree_ms=$same"
+    echo "RESULT what=$what newer_leader_ms=$newer followed=$follows lost=$most old_leader_ms=$alone agree_ms=$same"
     exit
 fi
 ( i=0; while :; do i=$((i + 1)); ask $L network create --name "n$i" >/dev/null && echo "n$i" >>acked; done ) & load=$!
 sleep 2
-kill -STOP "$(cat $O.pid)"; sleep 0.4
+kill -STOP "$(cat $O.pid)"; held=$(wc -l <acked); sleep 0.4
+held=$(($(wc -l <acked) - held))
 kill -9 "$(cat 1.pid)" "$(cat 2.pid)" "$(cat 3.pid)"; kill $load; wait 2>/dev/null
 noted=$(wc -l <acked); echo "confirmed before the power cut: $noted"
 before=$(wc -l <$V.log)
@@ -146,6 +155,4 @@ fi
 tail -n +$((before + 1)) $V.log | sed 's/\x1b\[[0-9;]*m//g' | grep fence >said
 sed 's/^/log: /' said | cut -c1-400 | head -20
 behind=$(grep -c 'starts behind its fence' said)
-# Whether it took part before its last start: then that start was no longer behind the fence.
-early_lift=$(awk '/starts behind its fence/ { early += lifted; lifted = 0 } /is lifted/ { lifted = 1 } END { print early + 0 }' said)
-echo "RESULT what=$what confirmed=$noted lost=$most silent=$silent fenced_starts=$behind lifted_early=$early_lift leader_before_last=$early agree_ms=$same after_ms=$after"
+echo "RESULT what=$what confirmed=$noted while_held=$held lost=$most silent=$silent fenced_starts=$behind leader_before_last=$early agree_ms=$same after_ms=$after"

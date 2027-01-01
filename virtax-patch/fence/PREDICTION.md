@@ -82,3 +82,38 @@ third node loses its disk, and the old leader wakes up.
 |---|---|---|
 | The old leader confirms a change with the help of the emptied node | 5 of 5 | 0 of 5 |
 | A confirmed change is missing on a node 30 s later | 5 of 5 | 0 of 5 |
+
+## Added after the second attack
+
+Written on 1 January 2027, before any counted run of the third version.
+
+The second version passed all five points in ten runs each, and the extra
+staging in five. We do not count those runs. A model and a second attack then
+found faults in it:
+
+- After a step back to the released build and forward again, an old mark could
+  make a full node look new. Confirmed changes were lost in 2 of 7 tries.
+- While a new cluster starts, a node that was ready waited for all others, even
+  when one had begun. One node that died then held up two healthy ones.
+- In a rare order of events while a new cluster starts, no node could ever be
+  elected again. Nothing confirmed was lost.
+
+We repaired all three. So the change is now a third version, and only runs of
+that one count. An empty node now also writes the first entry of its log itself,
+with who the control nodes are, before it does anything else.
+
+The second attack also found our staging too kind. It is stricter now:
+
+- `lost` says how many changes were confirmed while O was held still. A run with
+  none there is no pass.
+- In `again` all three starts of V have to be behind the fence. The old check for
+  that could never fail, and is gone.
+- `old` only tests that V waits. A new staging, `floor`, lets V hear of the newer
+  leader first. Then V meets the old leader alone.
+
+| Extra | Released 0.1.30 | With the change |
+|---|---|---|
+| `floor`: V follows, and the old leader confirms a change with its help | not asked | V follows in 5 of 5, a change in 0 of 5 |
+| `floor`: a confirmed change is missing on a node 30 s later | not asked | 0 of 5 |
+
+The predictions of the five points and of `old` stay as they are.
