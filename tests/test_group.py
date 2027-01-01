@@ -233,3 +233,13 @@ quiet_seconds = 0
 def test_a_mistyped_machine_is_not_taken_for_all_of_them(machines, move, message):
     with pytest.raises(ValueError, match=message):
         read(f'name = "a"\nmoves = ["{move}"]\nstate = "c"\npasses = "app: d"\nmachines = {machines}')
+
+
+async def test_one_failed_grade_does_not_hide_another_machines_timeout() -> None:
+    one = One()
+    room = await GroupEngine(one, NAMES, at_once=2).start("test")
+    room.rooms["primary"].code = 1
+    room.rooms["app"].code = 124
+    broken = incident({"name": "group", "machines": NAMES, "moves": ["try"], "passes": "grade"})
+    with pytest.raises(EngineError, match="no answer"):
+        await broken.passes(room)

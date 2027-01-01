@@ -293,6 +293,9 @@ async def test_command_line_checks_every_reachable_pair_and_refuses_differences(
         assert not result.certificate["certified"] and "No certified answer" in printed
         assert result.certificate["comparison"]["shortest_differ"] > 0
         assert "NO EFFECT" not in printed
+        assert not result.table.complete
+        assert all(label == "UNKNOWN" for _, label, _ in check.verdicts(result.table))
+        assert not check.shortest(result.table)
 
 
 async def test_json_boolean_and_number_are_different_observations() -> None:
