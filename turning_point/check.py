@@ -52,7 +52,7 @@ from typing import Any, NoReturn
 
 from .engine import Engine, EngineError, Moment, Room
 from .engine.base import to_the_end
-from .solve import Incident, Solver, State, Table
+from .solve import Grade, Incident, Solver, State, Table
 
 NEEDED = {"name": str, "moves": list, "state": str, "passes": str}
 OPTIONAL = {
@@ -117,6 +117,10 @@ def _check_machines(given: Mapping[str, Any]) -> None:
         named = re.match(r"\s*([\w.-]+)\s*:(\s|$)", command)
         if named and not any(command.startswith(f"{name}:") for name in machines):
             raise ValueError(f"no machine is called {named[1]!r}, in {command!r}")
+
+
+def last_line(text: str) -> str:
+    return text.strip().splitlines()[-1][-160:] if text.strip() else ""
 
 
 def incident(
@@ -189,13 +193,17 @@ def incident(
         why = next((one["beyond_repair"] for one in parts if one.get("beyond_repair")), None)
         return "the state command says so" if why is True else str(why) if why else None
 
-    async def passes(room: Room) -> bool:
+    async def check(room: Room) -> Grade:
         done = await room.run(given["passes"], user="root", timeout=limit)
         if why := NO_ANSWER.get(done.code):
             raise EngineError(f"`passes` gave no answer: {why} ({done.code}): {done.output.strip()[-300:]}")
         if done.code and heard is not None:
             heard.append(done.output)
-        return done.code == 0
+        return done.code == 0, last_line(done.output) if done.code else ""
+
+    async def passes(room: Room) -> bool:
+        passed, _ = await check(room)
+        return passed
 
     async def copy_of(engine: Engine) -> Room:
         return await engine.open(moment)
@@ -211,6 +219,7 @@ def incident(
         probe=probe if given.get("probe") else None,
         beyond_repair=given_up,
         passes=passes,
+        check=check,
         user=user,
         begin=copy_of if moment else None,
     )

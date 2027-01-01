@@ -18,7 +18,7 @@ What we expected is in [`PREDICTION.md`](PREDICTION.md). It was committed before
 
 | Incident | Result | The audit |
 |---|---|---|
-| 03-metadata-lock | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53033871091): 12 states, 153 machines, **no command loses** | 6 states entered another way, 42 commands compared, 0 differences |
+| 03-metadata-lock | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53141968083): 12 states, 153 machines, **no command loses** | 6 states entered another way, 42 commands compared, 0 differences |
 | 07-disk-full-nothing-there | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53035954602): 7 states, 99 machines, **three commands lose for good** | 6 states entered another way, 36 commands compared, 0 differences |
 | 10-final-incident, four commands | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53071681486): 26 states, 232 machines, **no command loses by the authors' check** | 6 states entered another way, 36 commands compared, 0 differences |
 | 10-final-incident, all ten commands | **not solved**: the run ended without an answer | could not run |
@@ -63,9 +63,55 @@ One more thing that the check does not ask: whoever restores the row twice leave
 
 **A copy of the disk alone** recommends: restart the databases, then run the migration again. On the live machine that works too. It takes two commands where one is enough, and nothing is lost for good. Here a disk copy would have been good enough. [The table](../../results/others/metadata-lock.json).
 
-**Our audit rejected three later runs.** Of 14 runs that kept a table, 11 had no difference, the one above among them. In [one](https://github.com/PDGamerSG/turning-point/actions/runs/53120726543), [another](https://github.com/PDGamerSG/turning-point/actions/runs/53125550591) and [a third](https://github.com/PDGamerSG/turning-point/actions/runs/53130920075), all on 1 January, one state that had passed the authors' check failed it when it was entered another way. In the first two the verdicts were the same as above. Before the third we had made our rule stricter: whatever rests on such a state is not answered. So there the authors' solution was still SAFE, and "kill the migration" and "restart the databases" became UNKNOWN. All three runs count as no answer.
+**One old verdict varied even in a clean run.** "Kill every blocker of the list" races the migration. In [53091791845](https://github.com/PDGamerSG/turning-point/actions/runs/53091791845) the migration failed. The command was WIN KEPT. Running the migration again solved it. In the other 14 old tables the command was SAFE.
 
-We think we know why. The check asks whether the connection that held the lock is gone, by its number. MySQL counts its connections from the start again after a restart. So the check's own connection can get that number, and is then taken for the old one. On a plain MySQL 8.4 we saw just that, in one of 60 questions after a restart. All three states that failed come after a restart of the databases. The runs did not keep what the check printed, so we cannot prove it. The restart is our addition to the list, and the authors' solution needs none. Our look at the state does not show this counter.
+**Four of the first 15 tables failed the audit.** The first nine were clean. Only two of the next six were clean. That makes 11 clean runs in all. Each rejection came after a restart. The check passed the first time and failed on replay. The column was there. The reporting transaction was closed. No one was waiting.
+
+| Run on 1 January | Position | What the replay tried | Effect |
+|---|---|---|---|
+| [53120726543](https://github.com/PDGamerSG/turning-point/actions/runs/53120726543) | 7 | kill the root blocker | Same verdicts. The audit rejected the table. |
+| [53125550591](https://github.com/PDGamerSG/turning-point/actions/runs/53125550591) | 9 | run the migration again | Same verdicts. The audit rejected the table. |
+| [53130920075](https://github.com/PDGamerSG/turning-point/actions/runs/53130920075) | 7 | kill the root blocker | Under the stricter rule, "kill the migration" and "restart the databases" became UNKNOWN. |
+| [53136135495](https://github.com/PDGamerSG/turning-point/actions/runs/53136135495) | 9 | run the migration again | Only a power cut led here. The live verdicts held. The disk advice no longer followed. |
+
+All four count as no answer. [The old table](https://github.com/PDGamerSG/turning-point/blob/a3a793bdbbc88f8a18f0305c969aa234f0718e55/results/others/metadata-lock.json) came from [53033871091](https://github.com/PDGamerSG/turning-point/actions/runs/53033871091). It had 12 states, 153 machines and no differences in 42 comparisons.
+
+**What changed around 09:00 UTC?** The [08:40 run](https://github.com/PDGamerSG/turning-point/actions/runs/53114454110) passed. The 09:41 run failed. The lab files and workflow were the same. The [solver change](https://github.com/PDGamerSG/turning-point/commit/3bca9bdb08835bc2e8fb6b59973026a5516c3d8a) only affected probes of lost states. This incident has none. Both used Ubuntu 26.04 image `20261220.41.1`. It ran eight clean trials and all four rejections. The other three clean trials used `20261214.36.1`.
+
+All 15 used Python 3.14.4, uv 0.14.0 and the same Python package versions, including Virtax 0.1.28. The authors pinned `mysql:8.4.11`. [Docker Hub](https://hub.docker.com/v2/repositories/library/mysql/tags/8.4.11) dates its last update to 19 October 2026. The build logs omit the MySQL digest and the packages installed inside the image. We cannot tell why the failures clustered.
+
+**The check can find itself.** The [authors' check](https://github.com/MoiToiTech/dbre-academy/blob/69117c01abb3dd14a1edc5e84861e37f2f7e98be/labs/scenarios/03-metadata-lock/check.sh) looks for the saved connection number in `performance_schema.threads`. MySQL reuses numbers after a restart. We tested the unchanged check on MySQL 8.4.11 with just the primary. Connection 39 held a shared read lock on `shop.customers`. We saved 39 in `blocker.connid`, restarted MySQL and opened connections through 38. We ran the check twice. The query log shows who asked the same question.
+
+    39 Query SELECT COUNT(*) FROM performance_schema.threads WHERE PROCESSLIST_ID = 39
+    42 Query SELECT COUNT(*) FROM performance_schema.threads WHERE PROCESSLIST_ID = 39
+
+The table checksum stayed 1751524319. Here is what the check printed, first with exit code 1 and then with 0.
+
+```text
+Checking 03-metadata-lock
+  FAIL the session holding a metadata lock on shop.customers is still connected
+       hint: sys.schema_table_lock_waits: which blocking_pid is not itself waiting for anything?
+       hint: performance_schema.metadata_locks shows who holds what, GRANTED and PENDING
+  PASS no session is waiting for a metadata lock
+  PASS the migration finished: shop.customers.marketing_opt_in exists
+1 check(s) failed.
+
+Checking 03-metadata-lock
+  PASS the session that held the metadata lock is gone
+  PASS no session is waiting for a metadata lock
+  PASS the migration finished: shop.customers.marketing_opt_in exists
+All checks passed.
+```
+
+This proves the failure can happen. The old runs kept neither the numbers nor the check output. We cannot prove which connection each saw. The audit now quotes the last line of a failed check when grades differ. Here that line gives only the failure count.
+
+**What we changed.** Our [state command](dbre-academy/state.sh) now reads the saved number. The same query that looks at the primary reports how many connections remain until that number. A simple "still ahead" could agree twice while the number drew closer. The lab's health check connects every three seconds. Our looks also count. If a look itself gets the number, it says `this look`. Two looks must agree before we save a state. Once past the number, we keep only `past`, or `in use` if a session still has it. A stopped primary says `stopped`. We never grade the temporary server that reads its files. We left the authors' fault, check and solution alone. We test settled states. A check run sooner can still hit the number.
+
+**[Prediction before the next five runs](https://github.com/PDGamerSG/turning-point/commit/282aabb52e5e5a377ec27e8300180ba7f7b64a73).** I expect 12 settled states. The old number should be in use while the report is open. After a restart it should pass as the lab settles. I expect SAFE for "kill the root blocker" and "kill every blocker of the list". I expect WIN KEPT for "kill the migration" and "restart the databases". These two depend on a restart and could turn UNKNOWN. I expect NO EFFECT for "run the migration again, with a guard" and for the wait. Killing every blocker still races the migration.
+
+**All five new audits agreed.** We ran [the same code](https://github.com/PDGamerSG/turning-point/commit/97a42d6545be38b84872bc774bfab221890dca49) five times. The metadata-lock jobs in [53141968083](https://github.com/PDGamerSG/turning-point/actions/runs/53141968083), [53141972185](https://github.com/PDGamerSG/turning-point/actions/runs/53141972185), [53141976607](https://github.com/PDGamerSG/turning-point/actions/runs/53141976607), [53141980620](https://github.com/PDGamerSG/turning-point/actions/runs/53141980620) and [53141984568](https://github.com/PDGamerSG/turning-point/actions/runs/53141984568) each found 12 states on 153 machines. Each audit checked six other ways in and compared 42 moves. None differed. No audit step failed. We kept the first run's table.
+
+All five gave the verdicts above. Two states had the number in use. Five had passed it. Five had the primary stopped. When we matched states by their old fields, every move led to the same state as in the old published table. Five runs cannot rule out another race.
 
 ### 07-disk-full-nothing-there
 
@@ -79,7 +125,7 @@ This danger is no discovery. The ticket says "do not restart or kill it", and th
 
 **A copy of the disk alone** recommends nothing. The full disk and the worker exist only in memory, so after a power cut there is no way left to pass the check. [The table](../../results/others/disk-full.json).
 
-We ran this one twice. In the [first run](https://github.com/PDGamerSG/turning-point/actions/runs/53034220509) one state stayed open, because our own look at the state asked a server that was still starting. Now it waits for the start. No command was changed, and the verdicts of both runs are the same.
+In the [first run](https://github.com/PDGamerSG/turning-point/actions/runs/53034220509) one state stayed open, because our own look at the state asked a server that was still starting. Now it waits for the start. No command was changed. The second run gave the same verdicts, and so did 16 more runs on 1 January, the [last one](https://github.com/PDGamerSG/turning-point/actions/runs/53147774294) among them.
 
 ## The machine around it
 

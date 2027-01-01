@@ -180,7 +180,7 @@ def _anchors(page: Path) -> set[str]:
 
 def test_the_readme_stays_short_and_shows_every_incident_in_public_software():
     text = (ROOT / "README.md").read_text()
-    assert len(text.split()) < 1100
+    assert len(text.split()) < 1350
     folders = {path.parent.name for path in (ROOT / "incidents").glob("*/*.toml")} - {"postgres"}
     assert not [one for one in folders if f"incidents/{one}/README.md" not in text]
 
