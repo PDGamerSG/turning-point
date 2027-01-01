@@ -334,3 +334,42 @@ async def test_catch_false_agreement(
     reason = "failed test was accepted" if failed else "mismatch was"
     with pytest.raises(AssertionError, match=reason):
         await check()
+
+
+async def test_each_last_step_needs_only_its_own_identifier(learner: ModuleType) -> None:
+    # The root passes. The two dark pairs need different witnesses. Most moves return to the root.
+    machine = Machine(
+        [(1, 2, 3), (1, 0, 0), (0, 0, 0), (4, 3, 0), (4, 0, 0)],
+        {0},
+        [0, 1, 1, 2, 2],
+    )
+    trial = Trial(machine)
+    answer = await trial.learn(learner, 2)
+    assert compare(machine, answer, 2) == (True, 0)
+    assert len(answer.access) == 5 and answer.certificate["counterexamples"] >= 2
+
+    # Every path through the extra states, plus one step, must be covered.
+    inner = {
+        access + mid
+        for access in answer.access.values()
+        for n in range(3)
+        for mid in product(INPUTS, repeat=n)
+    }
+    cover = inner | {(*word, a) for word in inner for a in INPUTS}
+    observed = set(trial.grades)
+    assert cover <= observed
+    # Each outer path must have a common observed distinction from every different inner row.
+    for word in cover:
+        at = machine.follow(word)
+        for other in inner:
+            to = machine.follow(other)
+            if at != to and machine.observe(at) == machine.observe(to):
+                assert any(
+                    (*word, a) in observed
+                    and (*other, a) in observed
+                    and machine.observe(machine.step(at, a)) != machine.observe(machine.step(to, a))
+                    for a in INPUTS
+                )
+    # Even with perfect prefix reuse, testing both witnesses everywhere would cost this much.
+    full = {word + suffix for word in cover for suffix in {(), *answer.witnesses.values()}}
+    assert trial.engine.made <= 0.75 * (3 + 4 * (len(full) - 1))
