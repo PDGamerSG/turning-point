@@ -370,11 +370,19 @@ def test_the_guide_explains_every_entry_of_the_file():
         assert f"`{file.name}`" in text or file.name == "worker.sh"
 
 
-@pytest.mark.parametrize("stem", ["postgres-queue/live", "postgres-queue/dead", "postgres/batch-live"])
+@pytest.mark.parametrize(
+    "stem", ["postgres-queue/live", "postgres-queue/dead", "postgres/batch-live", "failover/incident"]
+)
 def test_a_thin_description_keeps_the_same_incident_and_commands(stem: str) -> None:
     full, thin = (read((HERE / f"{stem}{suffix}.toml").read_text()) for suffix in ("", "-thin"))
     assert thin.keys() - full.keys() == {"settled"}
-    assert {key for key in full if thin[key] != full[key]} == {"name", "state"}
+    changed = {"name", "state"}
+    if stem == "failover/incident":
+        changed.add("quiet_seconds")
+        for role in ("primary", "standby"):
+            output = subprocess.check_output(["sh", "-c", thin["state"]], env={"ROLE": role})
+            assert json.loads(output) == {}
+    assert {key for key in full if thin[key] != full[key]} == changed
     assert thin["name"] == full["name"] + "-thin"
     assert "pg_stat_activity" not in thin["state"] and "pg_prepared_xacts" not in thin["state"]
     for key in ("state", "settled"):

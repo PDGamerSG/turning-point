@@ -142,3 +142,30 @@ def test_learn_keeps_both_views_even_if_one_fails(tmp_path: Path, outcome: str) 
     assert "Do not trust this" in (tmp_path / "runs/learn/old.txt").read_text()
     assert "nothing (exit 1)" in page and "DANGER roll it back" in page
     assert (tmp_path / "runs/learn/nothing.json").exists()
+
+
+@pytest.mark.parametrize("comparison", [0, 1])
+def test_learn_failover_checks_only_the_start_and_fails_on_disagreement(
+    tmp_path: Path, comparison: int
+) -> None:
+    run = """
+    export FILE=incidents/failover/incident-thin.toml EXTRA=1 ROOM_IMAGE=local
+    """ + script("learn.yml", "Keep the old answer, including any refusal")
+    run += "\n" + script("learn.yml", "Learn and compare with the full description")
+    program = """
+    case "$*" in
+        *turning_point.check*) echo '{}' > runs/learn/old.json; exit 2 ;;
+        *--compare*|*"--see nothing"*) exit 3 ;;
+        *turning_point.learn*"--see state"*)
+            echo '{"certificate":{"certified":true}}' > runs/learn/state.json
+            exit 1 ;;
+        "run python scripts/compare_failover.py runs/learn/state.json")
+            echo 'compared the five commands'
+            exit "$COMPARISON" ;;
+        *) exit 3 ;;
+    esac
+    """
+    done, page = shell(run, tmp_path, uv=f"COMPARISON={comparison}\n{program}")
+    assert done.returncode == comparison, done.stderr
+    assert "compared the five commands" in page
+    assert "nothing" not in page
