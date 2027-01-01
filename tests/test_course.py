@@ -5,13 +5,15 @@ from __future__ import annotations
 import json
 import re
 import runpy
+from collections import Counter
 from pathlib import Path
 
 import pytest
 
-from turning_point.check import incident, read
+from turning_point.check import incident, read, verdicts
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
+from turning_point.play import load
 from turning_point.solve import Solver
 
 ROOT = Path(__file__).parents[1]
@@ -167,3 +169,83 @@ def test_daily_apt_files_do_not_hide_other_changes():
     assert digests(lab | daily) == digests(lab) != {}
     assert digests(daily | {"/var/lib/apt": ["C", 0o777, 0, 0, ""]})
     assert digests(daily | {"/var/lib/apt/daily_lock": ["D"]})
+
+
+def test_the_counts_and_every_row_follow_from_the_tables():
+    page = (HERE / "COURSE.md").read_text()
+    files = sorted((ROOT / "results/others/course").glob("*.json"))
+    assert [file.stem for file in files] == LABS
+    rows = [
+        [cell.strip() for cell in line.strip("|").split("|")]
+        for line in page.splitlines()
+        if line.startswith("| [")
+    ]
+    predictions = [
+        line.strip("| ").split(" | ")
+        for line in (HERE / "COURSE-PREDICTION.md").read_text().splitlines()
+        if re.match(r"^\| \d\d ", line)
+    ]
+    misses, rejected, hits = [], [], []
+    services, servers, disk = Counter(), Counter(), Counter()
+    differences = merges = 0
+    words = {
+        "SAFE": "solves",
+        "WIN KEPT": "keeps the win",
+        "NO EFFECT": "no effect",
+        "DANGER": "loses for good",
+    }
+    for file, line, guess in zip(files, sorted(rows), predictions, strict=True):
+        assert line[1:7:2] == guess[1:4]
+        observed = line[2:7:2]
+        lab = file.stem
+        assert line[0] == f"[{guess[0]}](../../results/others/course/{lab}.json)"
+        table = load(file)
+        assert table.name == "linux-" + guess[0].replace(" ", "-")
+        start = table.positions[0]
+        merges += table.audit["merges_checked"]
+        differences += table.audit["different"]
+        if table.audit["different"] or table.audit["failed"]:
+            assert observed == ["no answer"] * 3 and line[7]
+            rejected.append(line)
+            continue
+        assert table.audit["merges_checked"] and table.complete and start.wins_in == 1
+        assert table.best(0) == [table.moves[0]]
+        if observed == guess[1:4]:
+            hits.append(line)
+        else:
+            misses.append(line)
+            assert f"**{guess[0]}**" in page
+        for p in table.positions:
+            assert not p.open_because and p.passes == all(p.state["probe"].values())
+            assert p.state["probe"] and p.after_cut is not None and set(p.after) == set(table.moves)
+        for expected, counter, (move, word, _) in zip(
+            observed[:2], (services, servers), verdicts(table)[1:3], strict=True
+        ):
+            assert expected == words[word]
+            assert (word == "SAFE") == table.positions[start.after[move]].passes
+            counter[word] += 1
+        advice = table.believed(0) or []
+        first = [
+            name
+            for name, move in zip(("fix", "services", "server", "wait"), table.moves, strict=True)
+            if move in advice
+        ]
+        worth = table.worth(0)
+        assert worth in {"right", "detour", "silent", "loses"}
+        grade = "as good" if worth == "right" else worth
+        assert observed[2] == ", ".join([*first, grade])
+        disk[grade] += 1
+
+    assert rows == misses + rejected + hits
+    for which, count in (("services", services), ("server", servers)):
+        assert (
+            f"Restarting the {which} solved {count['SAFE']} of 26, did nothing in {count['NO EFFECT']}, "
+            f"kept the win in {count['WIN KEPT']} and lost for good in {count['DANGER']}."
+        ) in page
+    assert (
+        f"The disk copy's first advice was as good as the best in {disk['as good']} of 26, "
+        f"a detour in {disk['detour']}, silent in {disk['silent']} and lost in {disk['loses']}."
+    ) in page
+    assert f"We had no answer for {len(rejected)} of 26." in page
+    assert f"All three predictions matched in {len(hits)} of the {len(files) - len(rejected)} labs" in page
+    assert f"{merges} checks of merged states and {differences} differences" in page
