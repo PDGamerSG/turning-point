@@ -8,8 +8,11 @@
 #   stage.sh again    as lost, and the emptied node is killed twice while it waits (point 4)
 #   stage.sh partly   as lost, but the released build runs on the emptied folder first, and dies with a part of the log
 #   stage.sh upgrade  a cluster on the released build gets the other one node by node, under load
+#   stage.sh once     the same after a power cut, all three at once, and no disk is lost
 #   stage.sh unready  the first node of a new cluster to take part dies at once, and comes back empty
 #   stage.sh late     one node never caught up, another loses its disk: both wait, until the released build helps
+#   stage.sh mixed    each node of a new cluster ran the released build first; the first leader dies for good at once
+#   stage.sh copy     as lost, but an older copy of the folder is put back, which is the other thing the manual forbids
 # It needs virtax-control and vx in the folders CONTROL and CLIENT name.
 # It prints facts, one on a line, and last "RESULT name=value ...".
 set -u
@@ -75,9 +78,11 @@ agree() {
     done
     echo never
 }
+# Makes a key at node $2, which works only while a node leads. Tries $1 times.
 key() {
-    for _ in $(seq 60); do "$control" --config 1.toml key --name t >key 2>key.err && [ -s key ] && break; sleep 0.5; done
-    VIRTAX_API_KEY=$(tail -1 key | awk '{print $NF}'); export VIRTAX_API_KEY
+    for _ in $(seq "${1:-60}"); do timeout 4 "$control" --config "${2:-1}.toml" key --name t >key 2>key.err && [ -s key ] && break; sleep 0.5; done
+    VIRTAX_API_KEY=$(tail -1 key 2>/dev/null | awk '{print $NF}'); export VIRTAX_API_KEY
+    [ -s key ]
 }
 
 : >acked
@@ -85,11 +90,25 @@ if [ "$what" = unready ]; then
     all up
     for _ in $(seq 4000); do X=$(grep -l 'is lifted' *.log | head -1); [ -n "$X" ] && break; done; X=${X%.log}
     [ -n "$X" ] || { echo "RESULT what=unready broken=no-fence"; exit 1; }
-    down "$X"; sleep 15
-    two=no; for n in 1 2 3; do [ $n != "$X" ] && [ -n "$(leader $n)" ] && two=yes; done
-    echo "ctl-$X took part first and died; a leader among the two others 15 s later: $two"
+    down "$X"; sleep 10
+    two=no; for n in 1 2 3; do [ $n != "$X" ] && key 3 $n && two=yes; done; rm -f key
+    echo "ctl-$X took part first and died; a leader among the two others 10 s later: $two"
     rm -rf "keep-$X"; : >"$X.log"; up "$X"; back=$(now); key
     echo "RESULT what=unready two_alone=$two first_ms=$([ "$(confirmed 1 30000 m)" = never ] && echo never || since "$back") agree_ms=$(agree 30000)"
+    exit
+fi
+if [ "$what" = mixed ]; then
+    control=$released; for n in 1 2 3; do up $n; port $n; sleep 0.3; down $n; : >$n.log; done
+    control=$new; all up
+    for _ in $(seq 8000); do X=$(grep -lE 'establish_leader|become leader' *.log | head -1); [ -n "$X" ] && break; done; X=${X%.log}
+    [ -n "$X" ] || { echo "RESULT what=mixed broken=no-first-leader"; exit 1; }
+    down "$X"; gone=$(now); A=$((X % 3 + 1)); B=$((A % 3 + 1))
+    for _ in $(seq 10); do key 1 $A || key 1 $B; [ -s key ] && break; done
+    took=$(confirmed $A 10000 m)
+    # Both hold the same log: what one of them confirmed, the other has too.
+    same=never; for _ in $(seq 50); do names $A >h1 && names $B >h2 && [ -s h1 ] && cmp -s h1 h2 && { same=yes; break; }; sleep 0.2; done
+    echo "the first leader ctl-$X died at once and for good"
+    echo "RESULT what=mixed first_ms=$([ "$took" = never ] && echo never || since "$gone") same=$same"
     exit
 fi
 if [ "$what" = late ]; then
@@ -108,7 +127,7 @@ if [ "$what" = late ]; then
     echo "RESULT what=late confirmed=$(wc -l <acked) waited=$([ "$first" = never ] && echo yes || echo no) released_ms=$helped lost=$most agree_ms=$same after_ms=$(confirmed $V 30000 m) all_ms=$(since "$back")"
     exit
 fi
-[ "$what" = upgrade ] && control=$released
+if [ "$what" = upgrade ] || [ "$what" = once ]; then control=$released; fi
 for n in 1 2 3; do up $n; port $n; echo "node $n answers on its port"; done
 began=$(now)
 key
@@ -168,6 +187,9 @@ if [ "$what" = upgrade ]; then
     echo "RESULT what=upgrade confirmed=$(wc -l <acked) longest_gap_ms=$gap lost=$most agree_ms=$same unsure=$(cat *.log | grep -c 'Unsure')"
     exit
 fi
+if [ "$what" = copy ]; then
+    down $V; cp -a "keep-$V" older; up $V; port $V; for _ in $(seq 100); do [ -n "$(leader $V)" ] && break; sleep 0.1; done
+fi
 ( i=0; while :; do i=$((i + 1)); ask $L network create --name "n$i" >/dev/null && echo "n$i" >>acked; done ) & load=$!
 sleep 2
 # The leader sends 64 entries at a time. A part is only a part when there are more.
@@ -176,7 +198,9 @@ kill -STOP "$(cat $O.pid)"; held=$(wc -l <acked); sleep 0.4
 held=$(($(wc -l <acked) - held))
 kill -9 "$(cat 1.pid)" "$(cat 2.pid)" "$(cat 3.pid)"; kill $load; wait 2>/dev/null
 noted=$(wc -l <acked); echo "confirmed before the power cut: $noted"
-[ "$what" = kept ] || rm -rf "keep-$V"
+[ "$what" = kept ] || [ "$what" = once ] || rm -rf "keep-$V"
+[ "$what" = once ] && control=$new
+[ "$what" = copy ] && mv older "keep-$V"
 if [ "$what" = partly ]; then
     # The released build fills the emptied folder from L, and dies with a part. L's log is whole.
     control=$released; up $L; port $L; control=$new

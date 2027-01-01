@@ -257,3 +257,26 @@ entries of a leader at its next start, is treated as one with a log and no mark.
 asks the others and follows until it holds the same. Some messages in the log also say
 now what is true for such a node. All predictions above stay, and only runs of the
 seventh version count.
+
+## Added after the sixth attack
+
+Written on 1 January 2027 at 20:13 IST, before any counted run of the eighth version. Somebody
+who had not seen the change attacked the seventh version. They found no lost change,
+and no two leaders that confirm at one time. They found four orders that stop it, or
+that it cannot repair. We keep them as limits and name them on the page. Two messages
+in its log were not true in every case. The eighth version says them in another way, and
+decides nothing in another way. Still, only runs of the eighth version count, and all
+are made again.
+
+The attack also found faults of our model. It let a node get answers meant for the
+program that had run there before. It could not go back to the released build. And it
+did not find one of the mistakes we had planted. It has a second walk now, by chance,
+with longer runs, and that finds it.
+
+Three more stagings. In trial runs, `mixed` stopped the fifth version in 4 of 4.
+
+| Extra | With the eighth version |
+|---|---|
+| `mixed`: the third case above as a staging. The two others take a change without a restart, 8 runs | 8 of 8 |
+| `once`: a full cluster loses power, and all three start again with the change, 5 runs | nothing missing, all agree within 30 s |
+| `copy`: an older copy of the folder is put back, 3 runs | a change missing in 3 of 3: the change does not help there |

@@ -11,7 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 
 NEEDED = {"lost": 10, "again": 10, "new": 10, "kept": 10, "old": 5, "floor": 5}
-NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4}
+NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4, "mixed": 8, "copy": 3, "once": 5}
 
 
 def number(value):
@@ -29,16 +29,26 @@ def counts(staging, run):
         return False
     if staging == "partly" and not 0 < (number(run.get("part")) or 0) < (number(run.get("whole")) or 0):
         return False
-    return staging not in ("lost", "again", "kept", "partly") or (number(run.get("while_held")) or 0) >= 2
+    return (
+        staging not in ("lost", "again", "kept", "partly", "copy", "once")
+        or (number(run.get("while_held")) or 0) >= 2
+    )
 
 
 def held(staging, run):
     """Whether all that the fence promises for this staging held in the run."""
+    if staging == "mixed":
+        return within(run, "first_ms", 30000) and run.get("same") == "yes"
+    if staging == "copy":
+        # A limit, and the page says so: here a change has to be missing.
+        return (number(run.get("lost")) or 0) > 0
     if staging in ("new", "unready"):
         return within(run, "first_ms", 30000) and within(run, "agree_ms", 30000)
     kept = number(run.get("lost")) == 0 and within(run, "agree_ms", 30000)
     if staging == "upgrade":
         return kept and within(run, "longest_gap_ms", 10000) and run.get("unsure") == "3"
+    if staging == "once":
+        return kept and within(run, "after_ms", 10000) and run.get("silent") == "0"
     if staging == "late":
         return kept and within(run, "after_ms", 30000)
     if staging in ("lost", "again", "partly"):
@@ -73,9 +83,9 @@ def main(folder, wanted):
         missing = sum((number(run.get("lost")) or 0) > 0 for run in only)
         promised = sum(held(staging, run) for run in only)
         promise = f"{promised} of {len(only)}" if build == "fence" else "-"
-        lost = f"{missing} of {len(only)}" if staging not in ("new", "unready") else "-"
+        lost = f"{missing} of {len(only)}" if staging not in ("new", "unready", "mixed") else "-"
         agree, after = (
-            span(only, "first_ms" if staging in ("new", "unready") else "agree_ms"),
+            span(only, "first_ms" if staging in ("new", "unready", "mixed") else "agree_ms"),
             span(only, "after_ms"),
         )
         count = f"{len(only)} of {len(all_runs)}"

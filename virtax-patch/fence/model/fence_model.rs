@@ -10,6 +10,9 @@
 //! What `fencing.rs` does with a decision (write the vote, then the mark, then open) is written again here, in the
 //! same order, with a power cut between any two of its writes.
 //!
+//! Beside the full walk there is one by chance, `random_walk`: many long runs, with more mishaps than the full walk can
+//! bear.
+//!
 //! Not in it: snapshots and purges, time (a leader's lease has always run out, so more elections are possible than in
 //! the real program), a change of members, a write that is in memory and not on the disk yet, and the code that sends
 //! the messages.
@@ -191,6 +194,8 @@ enum Message {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Event {
     Start(u64),
+    /// The released build starts on this folder, as it is.
+    Back(u64),
     Crash(u64),
     Lose(u64),
     /// Its disk is lost, or it asked and was stopped. The released build then ran there, and kept the vote of `of` and
@@ -218,6 +223,9 @@ struct World {
     crashes: u8,
     losses: u8,
     drops: u8,
+    backs: u8,
+    /// Nodes that lost their disk and do not take part again yet.
+    lost: u8,
 }
 
 fn first(number: u64) -> Log {
@@ -350,12 +358,17 @@ impl World {
             crashes: 0,
             losses: 0,
             drops: 0,
+            backs: 0,
+            lost: 0,
         };
         if limits.new {
             if limits.own {
                 for (node, id) in world.nodes.iter_mut().zip(1..) {
                     node.disk.log.push((first(id), true));
                 }
+            }
+            if limits.upgrade {
+                for id in 1..=3 { world.back(id); world.drain(id, None).ok().expect("it starts"); world.tidy(); }
             }
             return world;
         }
@@ -423,6 +436,16 @@ impl World {
             if run.eng.initialize(members()).is_ok() {
                 run.eng.elect();
             }
+        }
+    }
+
+    /// The released build starts on the disk of node `id`, as it is.
+    fn back(&mut self, id: u64) {
+        let node = self.node(id);
+        node.run = Some(Running { eng: node.disk.start(id), mark: Mark::Open, released: true, answers: BTreeMap::new() });
+        let run = self.node(id).run.as_mut().expect("it runs");
+        if run.eng.initialize(members()).is_ok() {
+            run.eng.elect();
         }
     }
 
@@ -535,6 +558,14 @@ impl World {
 
     fn dies(&mut self, id: u64) {
         self.node(id).run = None;
+        // Nor does an answer to its call for votes come to the program that starts after it.
+        for message in &mut self.messages {
+            if let Message::Vote { from, .. } = message
+                && *from == id
+            {
+                *from = 0;
+            }
+        }
         // Answers to calls of a program that is gone go nowhere.
         self.messages.retain(|message| match message {
             Message::Voted { to, .. } | Message::Appended { to, .. } => *to != id,
@@ -650,6 +681,11 @@ impl World {
                 actor = id;
                 world.start(id, mistake);
             }
+            Event::Back(id) => {
+                actor = id;
+                world.backs += 1;
+                world.back(id);
+            }
             Event::Crash(id) => {
                 world.crashes += 1;
                 world.dies(id);
@@ -657,12 +693,14 @@ impl World {
             }
             Event::Lose(id) => {
                 world.losses += 1;
+                world.lost |= 1 << id;
                 world.node(id).disk = Disk::default();
                 return Ok((world, 0));
             }
             Event::Part { id, of, held } => {
                 let mark = world.node(id).disk.mark.filter(|mark| *mark == Mark::Asking);
                 world.losses += u8::from(mark.is_none());
+                world.lost |= 1 << id;
                 let other = &world.nodes[of as usize - 1].disk;
                 let (vote, log) = (other.vote, other.log[..held].to_vec());
                 world.node(id).disk = Disk {
@@ -728,6 +766,7 @@ impl World {
             }
             Event::Decide(id) => return world.decide(id, cut, mistake),
             Event::Reach(id) => {
+                world.lost &= !(1 << id);
                 let node = world.node(id);
                 node.disk.mark = Some(Mark::Open);
                 node.run.as_mut().expect("it runs").mark = Mark::Open;
@@ -791,7 +830,7 @@ impl World {
                 let asked = req.vote;
                 let resp = run.eng.handle_vote_req(req);
                 let writes = self.drain(to, cut)?;
-                if self.run(to).is_some() && self.run(from).is_some() {
+                if self.run(to).is_some() && from != 0 && self.run(from).is_some() {
                     self.messages.push(Message::Voted {
                         from: to,
                         to: from,
@@ -949,7 +988,7 @@ impl World {
         node.disk.mark = Some(mark);
         let run = node.run.as_mut().expect("it runs");
         run.mark = mark;
-        run.answers.clear();
+        run.answers.retain(|_, stood| stood.mark == Mark::Open);
         if cut == Some(writes) {
             self.dies(id);
             return Ok((self, writes));
@@ -978,16 +1017,20 @@ impl World {
             let node = &self.nodes[id as usize - 1];
             let Some(run) = &node.run else {
                 events.push(Event::Start(id));
+                if self.backs < env("MODEL_BACKS", 0) as u8 && self.lost & (1 << id) == 0 {
+                    events.push(Event::Back(id));
+                }
                 let holds = node.disk.vote.is_some() || !node.disk.log.is_empty() || node.disk.mark.is_some();
-                if self.losses < limits.losses && holds {
+                let may_lose = self.losses < limits.losses && self.lost == 0;
+                if may_lose && holds {
                     events.push(Event::Lose(id));
                 }
                 let asked = node.disk.mark == Some(Mark::Asking) && !fence::led(node.disk.last());
-                if asked || self.losses < limits.losses && holds {
+                if asked || may_lose && holds {
                     for of in (1..=3).filter(|of| limits.part && *of != id) {
                         // It can only have followed a leader, or one that followed it.
                         let other = &self.nodes[of as usize - 1].disk;
-                        if other.vote.is_some_and(|vote| vote.is_committed()) {
+                        if other.vote.is_some_and(|vote| vote.is_committed() && vote.leader_id().node_id != id) {
                             events.extend((0..=other.log.len()).map(|held| Event::Part { id, of, held }));
                         }
                     }
@@ -1220,7 +1263,7 @@ impl World {
     /// A number for the world, the same for two that cannot be told apart by anything that comes later.
     fn key(&self) -> u128 {
         let mut all = Seal::default();
-        all.put(&[self.writes, self.crashes, self.losses, self.drops]);
+        all.put(&[self.writes, self.crashes, self.losses, self.drops, self.backs, self.lost]);
         all.logs(&self.confirmed);
         for node in &self.nodes {
             all.vote(node.disk.vote.as_ref());
@@ -1560,11 +1603,8 @@ fn asked_limits() -> Limits {
     }
 }
 
-/// One walk, as the environment asks for it.
-#[test]
-#[ignore = "run by hand, with the limits given"]
-fn one_walk() {
-    let mistake = match std::env::var("MODEL_MISTAKE").unwrap_or_default().as_str() {
+fn asked_mistake() -> Mistake {
+    match std::env::var("MODEL_MISTAKE").unwrap_or_default().as_str() {
         "NoFence" => Mistake::NoFence,
         "HearsWhileAsking" => Mistake::HearsWhileAsking,
         "ForgetsTheFloor" => Mistake::ForgetsTheFloor,
@@ -1582,7 +1622,14 @@ fn one_walk() {
         "MarkBeforeFloor" => Mistake::MarkBeforeFloor,
         "" => Mistake::None,
         other => panic!("no such mistake: {other}"),
-    };
+    }
+}
+
+/// One walk, as the environment asks for it.
+#[test]
+#[ignore = "run by hand, with the limits given"]
+fn one_walk() {
+    let mistake = asked_mistake();
     let limits = asked_limits();
     let began = std::time::Instant::now();
     let found = walk(limits, mistake, env("MODEL_DEEP", u64::from(u32::MAX)) as u32, env("MODEL_MOST", 100_000_000));
@@ -1599,5 +1646,71 @@ fn one_walk() {
         }
     } else {
         println!("nothing confirmed was lost");
+    }
+}
+
+/// Many long runs by chance, longer than the full walk can go: also back to the released build, and more lost disks,
+/// one after the other.
+#[test]
+#[ignore = "run by hand"]
+fn random_walk() {
+    let limits = asked_limits();
+    let mistake = asked_mistake();
+    let (long, most) = (env("MODEL_LONG", 80), env("MODEL_SECONDS", 50));
+    let settle = env("MODEL_SETTLE", 1);
+    let began = std::time::Instant::now();
+    let mut x = env("MODEL_SEED", 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+    let mut rnd = move || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x };
+    let (mut runs, mut steps, mut stuck, mut confirmed, mut lost, mut backs) = (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
+    let mut first_stuck = None;
+    while began.elapsed().as_secs() < most {
+        runs += 1;
+        let mut world = World::begin(limits, mistake);
+        let mut path: Vec<String> = vec![];
+        for _ in 0..long {
+            let all = world.events(limits, mistake);
+            if all.is_empty() { break; }
+            // Mishaps come less often than messages.
+            let mut event = all[(rnd() % all.len() as u64) as usize];
+            for _ in 0..3 {
+                if matches!(event, Event::Crash(_) | Event::Lose(_) | Event::Part { .. } | Event::Back(_) | Event::Upgrade(_) | Event::Elect(_)) && rnd() % 2 == 0 {
+                    event = all[(rnd() % all.len() as u64) as usize];
+                }
+            }
+            path.push(world.shown(event));
+            let cut = (world.crashes < limits.crashes && rnd() % 12 == 0).then(|| 1 + (rnd() % 3) as usize);
+            let before = world.nodes.iter().filter(|node| node.run.is_some()).count();
+            match world.after(event, cut, mistake) {
+                Ok((mut next, _)) => {
+                    let after = next.nodes.iter().filter(|node| node.run.is_some()).count();
+                    if cut.is_some() && after < before { next.crashes += 1; path.push("  (dies in it)".to_owned()); }
+                    next.tidy();
+                    world = next;
+                    steps += 1;
+                }
+                Err(Broken(why)) => {
+                    println!("{why}\nafter {} events:", path.len());
+                    for (n, event) in path.iter().enumerate() { println!("{:>3}. {}", n + 1, event.chars().take(300).collect::<String>()); }
+                    println!("run {runs}");
+                    return;
+                }
+            }
+        }
+        confirmed += world.confirmed.len() as u64; lost += u64::from(world.losses); backs += u64::from(world.backs);
+        if settle > 0 && runs % settle == 0 && let Err(Broken(why)) = world.rests(mistake, None) {
+            if why.starts_with("STUCK") {
+                stuck += 1;
+                if first_stuck.is_none() { first_stuck = Some((why, path)); }
+            } else {
+                println!("WHILE IT RESTS {why}\nafter {} events:", path.len());
+                for (n, event) in path.iter().enumerate() { println!("{:>3}. {}", n + 1, event.chars().take(300).collect::<String>()); }
+                return;
+            }
+        }
+    }
+    println!("{limits:?}: {runs} runs, {steps} steps, {confirmed} confirmed, {lost} disks lost, {backs} released starts, {stuck} stuck; nothing confirmed was lost");
+    if let Some((why, path)) = first_stuck {
+        println!("{}", why.chars().take(900).collect::<String>());
+        for (n, event) in path.iter().enumerate() { println!("{:>3}. {}", n + 1, event.chars().take(240).collect::<String>()); }
     }
 }

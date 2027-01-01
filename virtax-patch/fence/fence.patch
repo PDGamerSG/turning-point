@@ -154,10 +154,10 @@ index 42f7b2f..8b04d00 100644
      }
 diff --git a/cluster/src/raft/fence.rs b/cluster/src/raft/fence.rs
 new file mode 100644
-index 0000000..6b8b77a
+index 0000000..1bc124c
 --- /dev/null
 +++ b/cluster/src/raft/fence.rs
-@@ -0,0 +1,229 @@
+@@ -0,0 +1,231 @@
 +//! The fence of a control node that starts with an empty keep.
 +//!
 +//! Such a node has forgotten how it voted and what it said it keeps. Were it
@@ -187,7 +187,9 @@ index 0000000..6b8b77a
 +//! got a part of it back. So it does the same once, before it takes part. It
 +//! has at most one lost keep to reckon with, which is its own or another's:
 +//! in both cases it holds all it may have forgotten once it holds what the
-+//! others do, and it need not wait until they are sure of themselves.
++//! others do, and it need not wait until they are sure of themselves. If it led
++//! when it stopped, it still asks for votes at its start, as any build does: it
++//! has kept its own vote, and a node that holds more refuses it.
 +//!
 +//! This module only decides. What it decides on is asked, and what it decides
 +//! is done, in `fencing`.
@@ -741,7 +743,7 @@ index 0000000..2df2149
 +}
 diff --git a/cluster/src/raft/fencing.rs b/cluster/src/raft/fencing.rs
 new file mode 100644
-index 0000000..16da4f4
+index 0000000..6665bd2
 --- /dev/null
 +++ b/cluster/src/raft/fencing.rs
 @@ -0,0 +1,418 @@
@@ -921,7 +923,7 @@ index 0000000..16da4f4
 +) -> Fencing {
 +    tracing::info!(
 +        mark = ?fence.mark(),
-+        "this control node starts behind its fence: it does not stand for election"
++        "this control node starts behind its fence: it takes part once it holds what the others do"
 +    );
 +    let task = tokio::spawn(async move {
 +        let mut lifting = Lifting {
@@ -1063,7 +1065,7 @@ index 0000000..16da4f4
 +            }
 +            Next::Wait => {
 +                say(&mut self.said, || {
-+                    "another control node is behind its fence too, and may have forgotten something: this one asks again until that one is done".to_owned()
++                    "another control node may have forgotten something too, or runs a build without the fence: this one asks again until that is over".to_owned()
 +                });
 +                Ok(false)
 +            }
@@ -1109,7 +1111,7 @@ index 0000000..16da4f4
 +    *said = Some(tokio::time::Instant::now());
 +    tracing::warn!(
 +        waits_for = what(),
-+        "this control node may have forgotten something: it is behind its fence and does not stand for election"
++        "this control node may have forgotten something: it is behind its fence, and takes part once it holds what the others do"
 +    );
 +}
 +
