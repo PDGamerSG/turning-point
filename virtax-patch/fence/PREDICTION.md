@@ -151,3 +151,28 @@ The staging had three more ways to look like a pass. Now:
 | Back to the released build, which dies while it catches up, 6 moments | nothing missing |
 
 The predictions of the five points, of `old` and of `floor` stay as they are.
+
+## Added after gate 1
+
+Written on 1 January 2027, before any run of the fifth version. The fourth
+version passed the five points. [`GATE-1.md`](GATE-1.md) names three faults that a
+fourth attack found beside them. The fifth version changes two rules:
+
+- A node without a mark is taken for a full one only when its log holds an entry
+  that a leader wrote. A vote alone is not enough any more.
+- The first entry of a log has the same number on each node that is told of the
+  same control nodes. So openraft does not cut it away on two of them.
+
+We expect the five points, `old` and `floor` as before, and with the scripts of the
+attack:
+
+| Extra | With the fourth version | With the fifth |
+|---|---|---|
+| The released build ran on the emptied folder and died before it held an entry of a leader | changes missing | nothing missing |
+| The first leader of a new cluster dies for good, 12 runs | 8 of 18 found no new leader | 12 of 12 find one |
+| The released build ran on one node of a new cluster first, 4 runs | 4 of 4 hung | 4 of 4 come up |
+
+One case stays open. The released build ran on the emptied folder, and died when it
+held some entries of a leader but not all. The node then looks like a full one. We
+know of no way to see it. So a node whose disk was replaced has to catch up before
+it is upgraded.
