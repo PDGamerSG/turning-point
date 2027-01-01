@@ -191,7 +191,7 @@ class VirtaxRoom:
                 why = getattr(error.__cause__, "failure", None)
                 if not isinstance(why, virtax.WrongPhase):
                     raise
-                # Seen once in some hundreds of copies, right after a pause that was answered. Virtax says to
+                # Seen now and then on slow machines, right after a pause that was answered. Virtax says to
                 # ask again when a machine is between two phases. Any other phase is a finding, and is told.
                 told = f"resume: the machine is {why.phase}, on its way to {why.toward or 'nothing else'}"
                 if why.toward != "paused" or attempt == tries - 1:

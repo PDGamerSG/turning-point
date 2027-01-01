@@ -150,8 +150,9 @@ for a real fabric. So the patch is small: about 200 lines without its tests.
   address that Virtax gives it. Until Virtax looks again, a second later, the kernel
   takes every question for another computer's and drops it without a word. In 8,053
   copies this happened 9 times, and packet captures of all 9 show it. On the overlay
-  inside the guests it happened in 0 of 4,988, and with the cure below in 0 of 8,314. It concerns every connected network in
-  its first second, not only ours. Now the device is of a kind that has its address from
+  inside the guests it happened in 0 of 4,988, and with the cure below in 0 of 8,314. By the code it concerns
+  every connected network in its first second. We saw it only on a build with this patch, and
+  [reported it](https://github.com/boxd-sh/virtax/issues/3270). Now the device is of a kind that has its address from
   the start, as Virtax's other devices have.
 
 The caller asks with what is there already, `virtax.Evpn(vni=...)` and any route

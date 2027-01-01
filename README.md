@@ -22,6 +22,7 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk p
 - **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source, at the same time. So the check works on running machines of any image ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), now cured.
 - **Virtax changed so that a copy can keep its clock.** Otherwise PostgreSQL ends healthy replication in copies older than 60 seconds ([patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point)).
 - **A point for every new state,** and copies of copies until no new state appears. Tested to [72 levels](results/depth.md).
+- **It checks its own merging.** States it took for equal were entered another way, and every command tried there: 1,260 compared, [0 differed](docs/evidence.md).
 - **Networks with no way out:** payments reach nobody.
 
 Code: [`virtax.py`](turning_point/engine/virtax.py), [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
@@ -35,13 +36,13 @@ Whose memory must a rehearsal keep? We opened one instant eight times, each time
 | Keep their memory | Promoting the standby |
 |---|---|
 | shop **and** primary, with or without the standby | **loses the orders** |
-| any of the other six sets, a single machine included | solves it |
+| any of the other six sets | solves it |
 
 We [predicted all eight](incidents/failover/PREDICTION.md). [A free runner](https://github.com/PDGamerSG/turning-point/actions/runs/52973837348) agrees. [The incident](incidents/failover/README.md).
 
 ## Try it
 
-- **Nothing to install:** the [website](https://turning-point.pallabdas.me), or [`docs/view.html`](docs/view.html) in a clone. Both replay runs.
+- **Nothing to install:** the [website](https://turning-point.pallabdas.me), or [`docs/view.html`](docs/view.html) in a clone.
 - **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try** or **group**. Five minutes, no keys. [All ways](docs/running-it.md).
 - **Your own runbook:** [a guide](docs/your-own-incident.md). The first check needs only uv and Docker.
 
@@ -63,8 +64,6 @@ In software that is not ours, arranged by us or test users. **The test users wer
 **Three incidents were written by strangers**: [their fault and check, unchanged](incidents/others/README.md). restic is [rebuilt from a user's report](incidents/restic/README.md).
 
 25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
-
-It checks itself: it repeated 1,260 of its steps on another path, all ended alike. [All evidence](docs/evidence.md).
 
 **Would a look at the live machine not do?** Mostly. In five of our seven one-machine incidents a standard command shows the danger, in two it hints ([our grading](docs/would-a-look-do.md)). So look first.
 
