@@ -13,8 +13,12 @@ git clone --depth 1 --branch v0.1.28 https://github.com/boxd-sh/virtax "$work/vi
 cd "$work/virtax"
 commit=$(git rev-parse HEAD)
 [[ $commit == bb0563d86d3d49b924a08c09c78677dde611eddb ]] || { echo "Unexpected tag commit $commit"; exit 1; }
-git apply --check "$root"/virtax-patch/*.patch
-git apply "$root"/virtax-patch/*.patch
+# Temporary diagnostic on 0.1.28. Print the error before it becomes NeverReady.
+sed -i '/^    fn register(&self, change: Change) {$/a\
+        if let Change::DiskFailed { disk, why } = &change {\
+            eprintln!("DiskFailed {disk:?} {why}");\
+        }' worker/bin/src/real.rs
+git diff -- worker/bin/src/real.rs
 
 # Only the tools these packages need. Use the versions and checksums in setup.
 fetch() {

@@ -2,60 +2,16 @@
 name: patch
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - "virtax-patch/**"
-      - "scripts/prove_clock.py"
-      - "scripts/prove_clock_group.py"
-      - "scripts/prove_check_group.py"
-      - "scripts/prove_check.py"
-      - "scripts/prove_group.py"
-      - "scripts/prove_names.py"
-      - "scripts/whose_memory.py"
-      - "turning_point/check.py"
-      - "turning_point/engine/apart.py"
-      - "turning_point/engine/group.py"
-      - "turning_point/engine/virtax.py"
-      - ".github/workflows/patch.yml"
-
 permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-26.04
-    timeout-minutes: 50
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/go/pkg/mod
-            runs/clock/target
-          key: patch-26-x64-v0.1.28-${{ hashFiles('virtax-patch/*.patch', 'virtax-patch/build.sh') }}
-          restore-keys: patch-26-x64-v0.1.28-
-      - name: Install headers for the host module build
-        run: |
-          uname -a
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends "linux-headers-$(uname -r)" libelf-dev zstd
-      - run: ./virtax-patch/build.sh
-      - uses: actions/upload-artifact@v4
-        with:
-          name: clock-worker
-          path: runs/clock/bin
-          retention-days: 1
-          if-no-files-found: error
-
   tests:
     name: Virtax's own tests, ${{ matrix.package }}
     strategy:
       fail-fast: false
       matrix:
-        package: [virtax-cluster, virtax-network, virtax-worker]
+        package: [virtax-worker]
     runs-on: ubuntu-26.04
     timeout-minutes: 50
     steps:
@@ -75,111 +31,23 @@ jobs:
       # One of the tests runs a copy of `id` under another name. The one of Ubuntu 26.04 refuses that, also for a
       # Virtax without our patches. This runner is thrown away.
       - run: sudo ln -sf gnuid /usr/bin/id
-      - run: ./virtax-patch/build.sh test ${{ matrix.package }}
-
-  proof:
-    needs: build
-    runs-on: ubuntu-26.04
-    timeout-minutes: 38
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: clock-worker
-          path: runs/clock/bin
-      - uses: astral-sh/setup-uv@v6
-        with:
-          python-version: "3.13"
-      - run: uv sync --locked --extra virtax
-      - run: ./scripts/room-image.sh incidents/restic
-      - run: ./scripts/install-virtax.sh
-      - run: ./virtax-patch/install.sh
-      - name: Compare both clocks on one worker
-        run: uv run --no-sync python -u scripts/prove_clock.py
-      - name: Show worker and VMM logs on failure
-        if: failure()
+      - name: Record runner and disk use during the worker tests
         run: |
-          df -h /
-          sudo journalctl --no-pager -n 120 -u virtax-worker -u virtax-storage -u virtax-control
-          sudo find /run/virtax/vmm -name '*.log' -type f -exec tail -n 20 {} + || true
-
-  servers:
-    name: two PostgreSQL servers
-    needs: build
-    runs-on: ubuntu-26.04
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: clock-worker
-          path: runs/clock/bin
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked --extra virtax
-      - run: ./scripts/room-image.sh incidents/failover
-      - run: ./scripts/install-virtax.sh
-      - run: ./virtax-patch/install.sh
-      - name: Open one instant of both, early and late, with both clocks
-        run: uv run --no-sync python -u scripts/prove_clock_group.py
-      - name: Show worker logs on failure
-        if: failure()
-        run: sudo journalctl --no-pager -n 120 -u virtax-worker
-
-  network:
-    name: ${{ matrix.name }}
-    needs: build
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: one instant, networks copied
-            image: incidents/failover
-            run: python scripts/prove_group.py --captures 20 --own-network
-          - name: names in copied networks
-            image: incidents/failover
-            run: python scripts/prove_names.py
-          - name: whose memory, networks copied
-            image: incidents/failover
-            run: >-
-              python scripts/whose_memory.py incidents/failover/incident.toml
-              "standby: /incident/standby.sh promote" --own-network --loses primary+app
-          - name: a running group from two official images
-            image: incidents/failover
-            run: python scripts/prove_check_group.py
-          - name: failover solved, networks copied
-            image: incidents/failover
-            run: python -m turning_point.check incidents/failover/incident.toml --own-network --keep-clock --strict
-          - name: celery solved, networks copied
-            image: incidents/celery
-            run: python -m turning_point.check incidents/celery/incident.toml --own-network --keep-clock --strict
-    runs-on: ubuntu-26.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: clock-worker
-          path: runs/clock/bin
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --locked --extra virtax
-      - run: ./scripts/room-image.sh ${{ matrix.image }}
-      - run: ./scripts/install-virtax.sh
-      - run: ./virtax-patch/install.sh
-      - name: Prove it
-        shell: bash
-        run: |
-          # 1 from the check means that a command is dangerous, which is the right answer for both incidents.
-          code=0
-          uv run --no-sync ${{ matrix.run }} > log.txt 2>&1 || code=$?
-          cat log.txt
-          { echo '```'; head -60 log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          case "$code:${{ matrix.name }}" in 0:* | 1:*solved*) ;; *) exit 1 ;; esac
-      - name: Show Virtax's logs on failure
-        if: failure()
-        run: sudo journalctl --no-pager -n 3000 -u virtax-worker -u virtax-control
+          uname -a
+          lscpu
+          findmnt -T /tmp
+          ulimit -a
+          dpkg-query -W e2fsprogs
+          (
+            while true; do
+              date -u
+              df -hT /tmp .
+              df -i /tmp
+              free -m
+              cat /sys/fs/cgroup/memory.events
+              sleep 30
+            done
+          ) &
+          monitor=$!
+          trap 'kill "$monitor"' EXIT
+          ./virtax-patch/build.sh test ${{ matrix.package }}
