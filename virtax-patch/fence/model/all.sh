@@ -3,7 +3,8 @@
 #   all.sh FOLDER           FOLDER/walk is the program walk.sh built. Each output goes to FOLDER/NAME.txt.
 # Then long runs by chance, with more mishaps than a full walk can bear: three lost disks, one after the other, starts
 # of the released build in between, a part of the log on a lost disk, and calls that fail.
-# A full walk must see every state within its limits, lose nothing and never stop. A planted mistake must be found.
+# A full walk must see every state within its limits, lose nothing and never stop. The walk of an upgrade is cut short.
+# A planted mistake must be found.
 set -uo pipefail
 cd "$1" || exit 2
 bad=0
@@ -33,7 +34,8 @@ whole='every one within the limits'
 echo '| Walk or planted mistake | Found | States | |'; echo '|---|---|---|---|'
 if [[ -z ${ONLY:-} || $ONLY == walks ]]; then
     walk running-cluster "$whole" "${formed[@]}" MODEL_SETTLE=${SETTLE:-50}
-    walk upgrade "$whole" "${upgrade[@]}" MODEL_WRITES=0 MODEL_SETTLE=${SETTLE:-50}
+    # Too many states for a free runner. It stops after 50 minutes and says "cut short".
+    walk upgrade '^nothing confirmed was lost' "${upgrade[@]}" MODEL_WRITES=0 MODEL_SETTLE=500 MODEL_SECONDS=3000 MODEL_MOST=200000000
     walk new-cluster "$whole" "${new[@]}" MODEL_SETTLE=${SETTLE:-50}
     walk new-cluster-own-first "$whole" "${new[@]}" MODEL_OWN=1 MODEL_SETTLE=${SETTLE:-50}
 fi

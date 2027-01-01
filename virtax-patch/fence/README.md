@@ -1,0 +1,101 @@
+# Bring back a control node that lost its disk
+
+Virtax documents this case: [One control node](https://docs.virtax.dev/setup/backups.md#one-control-node).
+When a control node lost its data directory, its manual says to leave that node
+stopped and to contact the Virtax team. It says not to start the node with an empty
+directory, because the node forgets a vote it cast or changes it accepted.
+
+So nothing on this page is a fault of Virtax. The released build does what its manual
+says. This patch is for the step the manual leaves to the Virtax team: bringing the
+node back.
+
+It is the third patch in this folder, and stands alone. It is for Virtax 0.1.30. The
+two others are for 0.1.28.
+
+## What happens on the released build, against the advice
+
+Three control nodes. One leads, one is a little late, and all three lose power. One
+comes back with an empty directory, which the manual forbids. It votes as a new node
+would. It can then help the late node to lead, and a change that Virtax had confirmed
+is gone.
+
+| A confirmed change is missing, on a Mac | Released 0.1.30, started against the advice of its manual | With the patch |
+|---|---|---|
+| One disk lost in a power cut | in 10 of 10 runs | in 0 of 12 |
+| The released build refills the empty directory, and dies with a part | in 10 of 10 | in 0 of 12 |
+| An old leader wakes up and meets the emptied node | in 5 of 5 | in 0 of 5 |
+| Every disk kept | in 0 of 10 | in 0 of 12 |
+| An older copy of the directory is put back | not run | **in 4 of 4** |
+
+Every run is in [`runs-mac.tsv`](runs-mac.tsv), and [`GATE-1.md`](GATE-1.md) says more
+about them.
+
+## What the patch does
+
+A control node that cannot trust its own log does not vote and takes no changes at
+first.
+
+1. It asks the two others how far they are.
+2. It takes the highest vote among the answers as its own, so it follows no older
+   leader.
+3. It follows the leader until it holds the furthest entry among the answers.
+4. Then it takes part again.
+
+It keeps what it is doing on its disk, so a restart does not end the wait. A node
+cannot trust its log when the log is empty, and when no build with this patch has run
+on it before. In three new nodes each one says first that it has nothing and has
+forgotten nothing. Then they start the cluster.
+
+## How we tested it
+
+- [`PREDICTION.md`](PREDICTION.md): what we expected, committed before the runs, and
+  what we got wrong.
+- [`stage.sh`](stage.sh): the power cut and twelve other stagings, in a container.
+- [`model/`](model): a walk through every order of events within small limits. It runs
+  the patch's own decision code and openraft's own engine, not copies of them.
+- [`fence.yml`](../../.github/workflows/fence.yml): both builds on the same stagings,
+  the model and Virtax's own tests, on free runners.
+
+Three walks came to their end, each with one lost disk and one crash: two of a new cluster
+(1,772,547 and 3,929,102 states) and one of a running cluster (4,672,983 states). No
+confirmed change was lost in them. To see whether the model would notice, we planted mistakes
+in the patch, one at a time. [`GATE-2.md`](GATE-2.md) lists them, with the walks we cut short.
+
+## Limits
+
+- **An older copy of the directory is not caught.** The manual forbids that too. The
+  copy carries the sign that the node may trust its log, and the patch believes it. A
+  confirmed change was missing in 4 of 4 runs.
+- **It does not undo what the released build did.** When the released build ran on the
+  emptied node and a leader was elected with its vote, a confirmed change can be gone
+  already. The patch cannot see that.
+- It is for three control nodes. We did not test five.
+- It needs the two others. When one disk is lost and another node is down, the cluster
+  waits until that node is back. The released build goes on, and may lose a change.
+- When two nodes lost their disks, the cluster can stop for good. Do not count on it to
+  stop: when the released build refilled one of the two, a change can be lost in
+  silence.
+- A node that never caught up counts as one that lost its disk. So two such nodes wait
+  for ever, also when no disk was lost. The way out is in `stage.sh late`: run the
+  released build on the nodes that kept their disks until they hold the same, then
+  start all three with the patch.
+- A new cluster needs all three nodes for its first leader. The released build needs
+  two. So one of Virtax's own tests fails with the patch:
+  `a_control_node_that_takes_no_connection_holds_no_proposal_up` starts a new cluster
+  with two of three nodes.
+- Upgrade all three nodes. At its first start with the patch, each node needs an answer
+  from both others, and they have to stay up until it has caught up. An emptied node
+  that alone has the patch waits until the two others have it.
+- The loss is a rare coincidence. Our staging brings it about on purpose.
+- `kill -9` is not a real power cut. What the system had not yet written to the disk
+  is not lost in it.
+- The model has small limits, and it knows no snapshots and no time.
+
+## Licence
+
+The patch changes Virtax core code under **PolyForm Noncommercial 1.0.0** with the
+Virtax Small Company Exception. See the
+[Virtax licence and terms](https://github.com/boxd-sh/virtax/blob/v0.1.30/LICENSE).
+The Apache licence of Turning Point does not cover that code.
+
+Required Notice: Copyright (c) 2026 Azin Tech Operating Company B.V.
