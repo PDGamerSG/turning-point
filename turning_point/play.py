@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from collections import Counter, deque
 from collections.abc import Iterable, Mapping, Sequence
@@ -252,8 +253,13 @@ def headline(table: Table) -> str:
 
 
 def trusted(table: Table) -> bool:
-    """Did the machines agree with each other, and did every lost position stay lost?"""
-    return not (table.audit.get("different") or table.audit.get("repaired"))
+    """Did the machines agree with each other, and did every lost position stay lost?
+
+    An audit in which nothing could be run has not shown that.
+    """
+    audit = table.audit
+    worked = any(audit.get(name) for name in ("merges_checked", "repeats_checked", "moves_from_lost"))
+    return not (audit.get("different") or audit.get("repaired") or (audit.get("failed") and not worked))
 
 
 def effort(table: Table) -> str:
@@ -269,6 +275,8 @@ def effort(table: Table) -> str:
             f"; {audit['moves_from_lost']} commands from {audit['lost_checked']} lost positions, "
             f"{audit['repaired']} repaired one"
         )
+    if failed := audit.get("failed"):
+        checked += f"; {failed} steps could not be run"
     return f"{table.machines} machines, {table.merged} merges. Audit: {checked}"
 
 
@@ -591,7 +599,10 @@ async def main() -> int:
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     if given.then and given.at is None:
         ask.error("--then needs --at")
-    table = load(given.table) if given.table else None
+    try:
+        table = load(given.table) if given.table else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        ask.error(f"{given.table} is not a solved table: {error!r}")
     family, seed = given.family, given.seed
     needs_machine = table is None or given.at is not None
     if table and needs_machine:
@@ -605,9 +616,16 @@ async def main() -> int:
         broken = incident(problems.make(family, seed), given.image) if needs_machine else None
     except NotImplementedError as error:
         ask.error(str(error))
-    engine = engine_for(given) if needs_machine else None
+    engine = None
     try:
+        if needs_machine:
+            made = engine_for(given)
+            await made.reach()
+            engine = made  # from now on there is something to remove
         return await play(given, engine, broken, table)
+    except ModuleNotFoundError as error:
+        print(f"{error}. Install Virtax's client first: uv sync --extra virtax", file=sys.stderr)
+        return 3
     except (EngineError, Strayed, ValueError) as error:
         print(f"no result: {error}")
         return 1

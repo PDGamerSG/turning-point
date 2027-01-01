@@ -284,3 +284,53 @@ async def test_a_failed_power_cut_does_not_hide_a_command_that_loses():
     assert not table.complete, "it must still be told that something could not be tried"
     assert table.audit["failed"] == 0 and table.audit["merges_checked"] and not table.audit["cuts_compared"]
     assert "A copy of the disk alone could not be tried" in report(table)
+
+
+# Saved tables
+
+
+@pytest.mark.parametrize("name", ["nope.json", "results", "results/exam.json"])
+def test_a_wrong_path_to_a_table_is_told_in_one_line(name):
+    done = run("turning_point.play", "--table", name)
+    assert done.returncode == 2 and "Traceback" not in done.stderr and name in done.stderr
+
+
+@pytest.mark.parametrize("words, code", [(["nope"], 2), (["--help"], 0)])
+def test_paper_explains_itself(words, code):
+    done = run("turning_point.paper", *words)
+    assert done.returncode == code and "Traceback" not in done.stderr
+
+
+async def test_an_audit_that_checked_nothing_is_not_trusted(capsys):
+    table = await Solver(FakeEngine(boot, shell), incident(read(TWO))).solve(audits=2)
+    assert play.trusted(table)
+    table.audit |= {"failed": 3, "merges_checked": 0, "repeats_checked": 0, "moves_from_lost": 0}
+    assert not play.trusted(table) and "3 steps could not be run" in play.effort(table)
+
+
+async def test_an_incident_without_a_result_is_not_a_finished_job(monkeypatch, tmp_path):
+    pytest.importorskip("virtax")
+    from turning_point import solve_job
+    from turning_point.engine import EngineError
+    from turning_point.solve import Position, Table
+
+    class Engine:
+        def __init__(self, *_, **__): ...
+        async def close(self): ...
+
+    class Solver:
+        def __init__(self, engine, one, **_):
+            self.name = one.name
+
+        async def solve(self, **_):
+            if self.name.endswith("-1"):
+                raise EngineError("no room")
+            return Table(self.name, ["x"], [Position(0, {}, 0, passes=True, wins_in=0)])
+
+    monkeypatch.setattr(solve_job, "VirtaxEngine", Engine)
+    monkeypatch.setattr(solve_job, "Solver", Solver)
+    words = ["solve_job", "--image", "x", "--families", "export_job", "--out", str(tmp_path), "--seeds"]
+    monkeypatch.setattr("sys.argv", [*words, "0:1"])
+    assert await solve_job.main() == 0
+    monkeypatch.setattr("sys.argv", [*words, "0:2"])
+    assert await solve_job.main() == 1
