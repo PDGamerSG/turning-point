@@ -2,13 +2,14 @@
 
 import asyncio
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
 from turning_point import check
 from turning_point.engine import EngineError, Keep, Moment, Result
 from turning_point.engine.fake import FakeEngine, FakeRoom, State
-from turning_point.learn import learn
+from turning_point.learn import _incident, learn
 
 
 def guest() -> tuple[FakeEngine, check.Incident]:
@@ -172,3 +173,47 @@ async def test_an_unfinished_table_does_not_claim_coverage() -> None:
     result = await learn(*guest(), max_machines=1)
     assert not result.certificate["certified"]
     assert "every sequence" not in result.certificate["condition"]
+
+
+@pytest.mark.parametrize("view", ["state", "nothing"])
+@pytest.mark.parametrize("stem", ["postgres-queue/live", "postgres-queue/dead", "postgres/batch-live"])
+async def test_thin_incidents_wait_after_every_cut_and_ignore_private_output(stem: str, view: str) -> None:
+    given = check.read((Path(__file__).parents[1] / "incidents" / f"{stem}-thin.toml").read_text())
+    given.update(quiet_seconds=0)
+    boots = 0
+    private = 0
+
+    def boot(state: State) -> None:
+        nonlocal boots
+        boots += 1
+        state.memory["ready"] = False
+
+    def shell(state: State, command: str, user: str) -> Result:
+        nonlocal private
+        private += 1
+        if command == given["ready"]:
+            state.memory["ready"] = True
+        else:
+            assert state.memory["ready"], "must wait for PostgreSQL at each boot"
+            if command == given["settled"]:
+                if not state.memory.get("waiting"):
+                    state.memory["waiting"] = True
+                    return Result(1, f"private {private}")
+                state.memory["waiting"] = False
+                state.memory["quiet"] = True
+            elif command == given["state"]:
+                assert state.memory.pop("quiet", False), "looked before the signal"
+                return Result(0, '{"visible": 1}')
+            elif command == given["passes"]:
+                return Result(1, f"private {private}")
+            else:
+                assert command in [*given["arm"], *given["moves"]]
+        return Result(0, f"private {private}")
+
+    engine = FakeEngine(boot, shell)
+    result = await learn(engine, _incident(given, view), extra=0)
+    assert boots == 3  # The original and two independent cuts.
+    assert result.certificate["certified"] and result.certificate["states"] == 1
+    assert result.table.positions[0].state == ({} if view == "nothing" else {"visible": 1})
+    assert "private" not in str(result.to_dict())
+    assert not engine.rooms and not engine.moments
