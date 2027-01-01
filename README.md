@@ -1,8 +1,39 @@
 # Turning Point
 
+Live link: [turning-point.pallabdas.me](https://turning-point.pallabdas.me/)
+
+<p align="center">
+  <img src="docs/images/hero.jpg" width="760"
+       alt="The website. Its headline says: The rehearsal passed. Then it lost every order. Below it stand two copies of one database. Only the whole copy holds a waiting delete, drawn in yellow.">
+</p>
+
 **Which command of your runbook can you never take back?**
 
 It copies running machines, memory included, and tries every command you list from every state they lead to. It says which solve the incident, and after which nothing on your list helps. It runs on [Virtax](https://virtax.dev), which we changed for this. The originals only pause.
+
+## How it works
+
+```mermaid
+flowchart TB
+  live["Running machines<br/>paused together for one instant"]
+  subgraph virtax["Virtax, with our patches"]
+    direction LR
+    point["Point<br/>memory, processes and disk"] --> whole["A whole copy<br/>for each command"]
+    point --> disk["A copy of<br/>the disk alone"]
+  end
+  subgraph solver["Solver · turning_point/solve.py"]
+    direction LR
+    state["Is this state new?"] --> back["Work backwards<br/>from the solved states"] --> audit["Enter merged states another way,<br/>repeat every command"]
+  end
+  answer["For each command:<br/>SAFE, DANGER or UNKNOWN"]
+
+  live --> point
+  whole --> state
+  disk --> state
+  state -- "new: save a point" --> point
+  audit -. "something differs" .-> back
+  audit --> answer
+```
 
 ## What we changed in Virtax
 
@@ -47,9 +78,16 @@ A PostgreSQL primary, a standby, a shop. New connections to the primary fail. Th
 
 We opened that instant with all eight mixtures of memory and disk. Orders are lost only if the shop **and** the primary keep their memory, [as predicted](incidents/failover/PREDICTION.md) ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52973837348), [incident](incidents/failover/README.md)).
 
-## Try it
+## Quick start
 
-- **Nothing to install:** the [website](https://turning-point.pallabdas.me), or [`docs/view.html`](docs/view.html) in a clone.
+You need [uv](https://docs.astral.sh/uv/). This prints the map of the example above, from recorded results:
+
+```sh
+git clone https://github.com/PDGamerSG/turning-point && cd turning-point
+uv run python -m turning_point.play --table results/incidents/postgres-queue-live.json
+scripts/verify.sh    # every check that needs no Virtax and no Docker
+```
+
 - **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. Five minutes. [All ways](docs/running-it.md).
 - **Your own runbook:** [a guide](docs/your-own-incident.md). The first check needs only uv and Docker.
 
@@ -73,7 +111,18 @@ Public software, arranged by us or by test users (**AI agents**):
 
 **AI agents:** taught by whole copies, a small model passes 152 of 168 exam problems, by disk copies 102, but a rule that never looks passes 144 ([all results](docs/evidence.md#the-exam)).
 
-## Limits
+## Repository map
+
+| Path | What it holds |
+|---|---|
+| [`virtax-patch/`](virtax-patch) | our changes to Virtax, with proofs |
+| [`turning_point/engine/`](turning_point/engine) | every call to Virtax, and several machines at one instant |
+| [`turning_point/solve.py`](turning_point/solve.py) | the solver and its audits |
+| [`incidents/`](incidents) | each incident, with its prediction |
+| [`results/`](results) | every table the pages quote |
+| [`tests/`](tests), [`.github/workflows/`](.github/workflows) | tests, and the public runs |
+
+## Known limits
 
 - We or our test users arranged all incidents but four and the course. We cannot say how often real ones lose. In the course no disk copy advised a loss.
 - "Nothing helps any more" holds for the listed commands and for what the state command shows.
@@ -87,4 +136,6 @@ Public software, arranged by us or by test users (**AI agents**):
 
 Written from 30 December 2026. Virtax and all software named here are others' work, as are RabbitMQ, Node.js, rest-server, Qwen3-4B and llama.cpp.
 
-License: [Apache-2.0](LICENSE). The patches to Virtax are under [Virtax's own licence](virtax-patch/README.md#licence).
+## License
+
+[Apache-2.0](LICENSE). The patches to Virtax are under [Virtax's own licence](virtax-patch/README.md#licence).

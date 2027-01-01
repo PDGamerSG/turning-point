@@ -9,6 +9,7 @@ runs/
 models/
 .DS_Store
 .env*
+!.env.example
 .virtax-state/
 # private working notes
 research/
