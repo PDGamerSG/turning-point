@@ -45,7 +45,8 @@ In `state`, the key `beyond_repair` with a text means: lost for this reason, do 
 | `ready` | succeeds when the machine is up; asked again and again for 60 seconds, or for `settle_seconds` if that is longer. Ask the service itself, not whether a start script ran | it counts as up at once |
 | `user` | who gives the `moves`. `ready`, `arm`, `state` and `passes` always run as root | `root` |
 | `command_seconds` | the longest one command may take; then it is stopped | 20 |
-| `quiet_seconds` | two looks at the state this far apart must be equal, or we wait on. Longer than any pause between two tries inside the machine | 0.5 |
+| `settled` | A read-only command run as root. Exit 0 when work has stopped or is blocked. Only then do we read `state` once. We ignore the output. Use this when the same state can show while work goes on. A command such as `test ! -e /run/busy` works if that file exists for the whole job | compare two looks |
+| `quiet_seconds` | Time between failed `settled` checks. Without that command, two looks at the state this far apart must be equal, or we wait on. Longer than any pause between two tries inside the machine | 0.5 |
 | `settle_seconds` | how long we wait for the state to stop changing; then it is an error | 20 |
 | `wait_seconds` | also try doing nothing for so long, as one more command | not tried |
 

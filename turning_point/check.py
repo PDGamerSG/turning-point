@@ -59,6 +59,7 @@ OPTIONAL = {
     "image": str,
     "user": str,
     "ready": str,
+    "settled": str,
     "probe": str,
     "arm": list,
     "settle_seconds": (int, float),
@@ -113,6 +114,8 @@ def _check_machines(given: Mapping[str, Any]) -> None:
     if odd := [name for name in machines if not re.fullmatch(r"[a-z][a-z0-9-]*", name)]:
         raise ValueError(f"a machine's name has small letters, digits and '-' only: {', '.join(odd)}")
     commands = [*given["moves"], *given.get("arm", []), given["passes"], given.get("ready", "")]
+    if "settled" in given:
+        commands.append(given["settled"])
     for command in commands:
         named = re.match(r"\s*([\w.-]+)\s*:(\s|$)", command)
         if named and not any(command.startswith(f"{name}:") for name in machines):
@@ -172,8 +175,17 @@ def incident(
             await asyncio.sleep(0.2)
 
     async def settled(room: Room) -> State:
-        """Two looks a moment apart must agree. Without that, "the state" would depend on when we looked."""
-        end, before = time.monotonic() + patience, await look(room)
+        """Wait for the incident's own signal if it has one. A thin state can hide work in progress."""
+        end = time.monotonic() + patience
+        if "settled" in given:
+            while True:
+                done = await room.run(given["settled"], user="root", timeout=limit)
+                if done.code == 0:
+                    return await look(room)
+                if time.monotonic() >= end:
+                    raise EngineError(f"the machine never settled after {patience:g} s")
+                await asyncio.sleep(quiet)
+        before = await look(room)
         while True:
             await asyncio.sleep(quiet)
             now = await look(room)
