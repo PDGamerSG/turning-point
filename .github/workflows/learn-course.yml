@@ -40,11 +40,22 @@ jobs:
           "$COURSE/prepare.sh"
           uv run python "$COURSE/generate.py" runs/books
           test "$(ls runs/books/*.toml | wc -l)" = 26
-          cp "runs/books/$LAB.toml" runs/course/
+          # The learner never reads the description, so it needs a signal of its own for when to look.
+          {
+            sed 's/^settle_seconds = 90$/settle_seconds = 180/' "runs/books/$LAB.toml" | sed '/^moves = \[/,$d'
+            printf "settled = '''\n"; cat "$COURSE/settled.sh"; printf "'''\n\n"
+            sed -n '/^moves = \[/,$p' "runs/books/$LAB.toml"
+          } > "runs/course/$LAB.toml"
+          cat "runs/course/$LAB.toml"
           ./scripts/room-image.sh "$COURSE"
       - run: ./scripts/install-virtax.sh
         env:
           POOL_SIZE: 72GiB
+      - name: Let the worker promise twice its memory
+        # Copies share most of it, and the promise is the limit, not the memory (results/depth.md).
+        run: |
+          sed -i -E '/^outside = /a overcommit = 2.0' cluster.toml
+          ./virtax-install-linux-x86_64 up cluster.toml
       - name: Learn from the author's check alone
         run: |
           out="runs/course/$LAB"
