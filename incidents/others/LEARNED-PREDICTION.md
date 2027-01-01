@@ -42,3 +42,5 @@ can reach the learner. And the worker may promise twice its memory. The predicti
 In the [second pilot](https://github.com/PDGamerSG/turning-point/actions/runs/53179821825) lab 07 gave an answer in 24 minutes with 611 copies:
 three states, and every verdict as in the full table. Labs 09, 13 and 24 were still running when all
 26 labs were started with the same settings. **That run of all 26 is the one that counts,** for 07 too.
+
+**What came of it:** [LEARNED.md](LEARNED.md). Nothing above was changed after that run.

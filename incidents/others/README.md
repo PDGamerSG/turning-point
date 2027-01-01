@@ -2,7 +2,7 @@
 
 A fair objection to our other incidents: we arranged them ourselves. The three here were written by other people, for courses. **The fault, the check that says "solved" and the reference solution are the authors', unchanged.** We did not know the incidents before, and we do not know the authors. Ours are the list of commands, the look at the state, and the machine around it.
 
-We also ran [a whole course of 26 labs](COURSE.md), each with the same four choices. The third incident here is one of them.
+We also ran [a whole course of 26 labs](COURSE.md), each with the same four choices. The third incident here is one of them. [The learner](LEARNED.md) later answered all 26 from the author's check alone.
 
 | | What is broken | Written by |
 |---|---|---|

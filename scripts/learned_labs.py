@@ -1,0 +1,71 @@
+"""The table of incidents/others/LEARNED.md, from the files that the public run left behind."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+FOUND, RECORDED = ROOT / "results/others/learned", ROOT / "results/others/course"
+# From LEARNED-PREDICTION.md, written before the first run: states found, or None for "no answer".
+PREDICTED = {number: 4 for number in range(1, 27)}
+PREDICTED |= {7: 3, 8: 3, 10: 3, 21: 3, 22: 3, 23: 3, 24: 6, 2: None, 4: None}
+
+
+def labs() -> list[dict]:
+    rows = []
+    for number in range(1, 27):
+        path = FOUND / f"{number:02}.json"
+        name = json.loads((RECORDED / f"{number:02}.json").read_text())["name"].removeprefix("linux-")
+        proof = json.loads(path.read_text())["certificate"] if path.exists() else {}
+        answered = bool(proof.get("certified"))
+        predicted = PREDICTED[number]
+        rows.append(
+            {
+                "name": name,
+                "answered": answered,
+                "states": proof.get("states") if answered else None,
+                "machines": proof.get("machines"),
+                "minutes": proof.get("seconds", 0) / 60,
+                "told": proof.get("comparison"),
+                "why_not": proof.get("why_not", []),
+                "as_predicted": (proof["states"] if answered else None) == predicted,
+            }
+        )
+    return rows
+
+
+def table() -> str:
+    lines = [
+        "| Lab | States | Same verdict | Same future | Differ | Copies | Minutes | As predicted |",
+        "|---|---:|---:|---:|---:|---:|---:|---|",
+    ]
+    for lab in labs():
+        number = lab["name"][:2]
+        link = f"[{lab['name'].replace('-', ' ', 1)}](../../results/others/learned/{number}.json)"
+        if not (FOUND / f"{number}.json").exists():
+            link = lab["name"].replace("-", " ", 1)
+        told = lab["told"]
+        cells = [
+            str(lab["states"]) if lab["answered"] else "no answer",
+            *(
+                [str(told[key]) for key in ("verdicts_agree", "same_future", "verdicts_differ")]
+                if told and lab["answered"]
+                else ["-"] * 3
+            ),
+            f"{lab['machines']:,}" if lab["machines"] else "-",
+            f"{lab['minutes']:.0f}" if lab["minutes"] else "-",
+            "yes" if lab["as_predicted"] else "**no**",
+        ]
+        lines.append(f"| {link} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    print(table())
+    rows = labs()
+    compared = [lab["told"] for lab in rows if lab["answered"] and lab["told"]]
+    print(f"\nanswered {sum(lab['answered'] for lab in rows)}, compared {len(compared)}")
+    for key in ("verdicts_agree", "same_future", "verdicts_differ", "shortest_agree", "shortest_differ"):
+        print(key, sum(one[key] for one in compared))
+    print("copies", sum(lab["machines"] or 0 for lab in rows), "hours", sum(r["minutes"] for r in rows) / 60)
