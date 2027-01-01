@@ -63,7 +63,7 @@ jobs:
       - run: >-
           ./virtax-patch/fence/runs.sh ${{ matrix.build }} runs/${{ matrix.build }}/bin runs/released runs/out
           lost=12 partly=14 kept=12 new=10 old=5
-          ${{ matrix.build == 'fence' && 'again=12 floor=5 upgrade=5 unready=4 late=4' || '' }}
+          ${{ matrix.build == 'fence' && 'again=12 floor=5 upgrade=5 once=5 mixed=8 unready=4 late=4 copy=3' || '' }}
       - name: Judge
         shell: bash
         run: python3 virtax-patch/fence/judge.py runs/out ${{ matrix.build }} | tee -a "$GITHUB_STEP_SUMMARY"
@@ -79,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [walks, mistakes]
+        part: [walks, chance, mistakes]
     runs-on: ubuntu-26.04
     timeout-minutes: 90
     steps:
