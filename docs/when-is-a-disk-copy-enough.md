@@ -19,7 +19,7 @@ If you cannot tell, the answer to the first question is yes.
 
 ## Tested against 25 incidents
 
-We applied the two questions to every position of our 25 published incidents that needs no power cut to reach and where a command is still needed: 414. For each we know what the best command according to a copy of the disk alone does on the real machine. `uv run python scripts/published_numbers.py` prints this table. Celery, the failover and the three incidents by strangers came later and are not counted. In one of their positions the advice loses: at the start of the failover, where the danger is in memory too.
+We applied the two questions to every position of our 25 published incidents that needs no power cut to reach and where a command is still needed: 414. For each we know what the best command according to a copy of the disk alone does on the real machine. `uv run python scripts/published_numbers.py` prints this table. Celery, the failover, the three incidents by strangers and [the course of 26 labs](../incidents/others/COURSE.md) came later and are not counted. At the start of the failover the advice loses, and the danger is in memory too. In the 22 course labs with a clean answer it never lost at the start.
 
 | The machine has | Positions | Right | Wins, but later | Says "solved" too early | No advice | Loses, or some of it loses | Not known |
 |---|---|---|---|---|---|---|---|

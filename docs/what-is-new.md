@@ -22,7 +22,7 @@ What we have not found elsewhere:
 
 - one live position labelled twice, by whole copies and by files-only copies, for every command that can be given there;
 - two students taught from the same conversations with the same settings, where the only difference is whether the teacher's copies kept the memory;
-- a runbook solved to the shortest winning sequence on running services, with the audits above.
+- a runbook solved to the shortest winning sequence on running services, with [audits](design.md#the-solver).
 
 ## How dangerous commands are checked today
 

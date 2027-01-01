@@ -251,7 +251,7 @@ had set a stack of 64 MiB for the compiler, and the tests got it too, for each o
 their 570 threads. Now only the compiler gets it. The tests that need root run one
 at a time, because two that remove large folders within a time limit slowed each
 other down. All 1,316 tests of the worker that we run passed on the first try in
-both runs so far ([1](https://github.com/PDGamerSG/turning-point/actions/runs/53134934983/job/164539557440), [2](https://github.com/PDGamerSG/turning-point/actions/runs/53138037605/job/164549249600)). We did not change or skip a test. What we cannot say: the old
+the first three runs ([1](https://github.com/PDGamerSG/turning-point/actions/runs/53134934983/job/164539557440), [2](https://github.com/PDGamerSG/turning-point/actions/runs/53138037605/job/164549249600), [3](https://github.com/PDGamerSG/turning-point/actions/runs/53143223883/job/164565486890)). We did not change or skip a test. What we cannot say: the old
 setting passed most of the time too, and in three runs without our patches we did
 not see the failure. So a few green runs do not show that it never comes back.
 
