@@ -199,3 +199,22 @@ async def test_random_graphs_against_reachability_with_the_counter_visible():
                     edges[START, move], edges, moves, wins
                 )
     assert {"SAFE", "DANGER", "UNKNOWN"} <= seen
+
+
+@pytest.mark.parametrize("fails", ["left", "right"])
+async def test_disputed_grade_reports_the_failed_checks_last_line(fails):
+    def shell(state, command, user):
+        if command == "look":
+            return Result(0, json.dumps({"started": "way" in state.disk}))
+        if command == "grade":
+            way = state.disk.get("way", "start")
+            return Result(int(way in (fails, "start")), f"details\nlast line from {way}\n\n")
+        state.disk.setdefault("way", command)
+        return Result(0, "")
+
+    given = dict(name="toy", moves=["left", "right"], state="look", passes="grade", quiet_seconds=0)
+    table = await Solver(FakeEngine(lambda _: None, shell), check.incident(given)).solve(audits=100)
+    text = report(table)
+    assert f"last line from {fails}" in text
+    assert "details" not in text and "last line from start" not in text
+    assert answers(table) == {"left": "UNKNOWN", "right": "UNKNOWN"}

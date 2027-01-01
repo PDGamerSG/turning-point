@@ -25,6 +25,8 @@ from .engine import Engine, EngineError, Moment, Room
 log = logging.getLogger(__name__)
 
 State = dict[str, Any]
+Grade = tuple[bool, str]
+"""Whether the check passed and the last line of a failed check, if any."""
 
 Worth = Literal["right", "detour", "some lose", "loses", "unknown", "silent", "too early"]
 """What files-only advice does on the real machine: `Table.worth`."""
@@ -61,6 +63,8 @@ class Incident:
     """Where to stop although commands could still help. Such a position is open, never lost."""
     probe: Callable[[Room], Awaitable[State]] | None = None
     """Extra observations that can change the room. Run only after saving what we will copy."""
+    check: Callable[[Room], Awaitable[Grade]] | None = None
+    """Like passes, with the output of this particular check. Several copies can be graded at once."""
 
 
 @dataclass
@@ -242,6 +246,7 @@ class Solver:
         self.moments: dict[int, Moment] = {}
         self.twins: list[tuple[int, int, str | None]] = []
         """(from, to, move): another way into a position that was already known. `None` is the power cut."""
+        self.failures: dict[int, str] = {}
         self.arrivals = {0: "the start"}
         self.lock = asyncio.Lock()
 
@@ -396,19 +401,24 @@ class Solver:
                 return state
         raise EngineError(f"the state kept changing while files were written out, {LOOKS} times in a row")
 
-    async def _grade(self, moment: Moment) -> bool:
+    async def _check(self, room: Room) -> Grade:
+        if self.incident.check:
+            return await self.incident.check(room)
+        return await self.incident.passes(room), ""
+
+    async def _grade(self, moment: Moment) -> Grade:
         """In a copy that is thrown away."""
         room = await self.engine.open(moment)
         self.table.machines += 1
         try:
-            return await self.incident.passes(room)
+            return await self._check(room)
         finally:
             await room.close()
 
     async def _judge(self, at: int) -> None:
         for left in reversed(range(self.tries)):
             try:
-                self.table.positions[at].passes = await self._grade(self.moments[at])
+                self.table.positions[at].passes, self.failures[at] = await self._grade(self.moments[at])
                 return
             except EngineError as error:
                 log.warning("%s: grading position %d: %s", self.incident.name, at, error)
@@ -452,15 +462,24 @@ class Solver:
         def place(at: int | None) -> str:
             return f"position {at}" if at is not None else "a state outside the table"
 
-        def compare(there: Position, way: str, arrived: int | None, passes: bool) -> None:
+        def compare(there: Position, way: str, arrived: int | None, result: Grade) -> None:
+            passes, last = result
             if arrived == there.id and there.passes in (None, passes):
                 return
             report["different"] += 1
-            grade = {True: "passes", False: "fails", None: "was not graded"}
+
+            def grade(passed: bool | None, line: str) -> str:
+                if passed is None:
+                    return "was not graded."
+                if passed:
+                    return "passes."
+                return f"fails. The last it printed: {line}" if line else "fails."
+
             self._refuse(
                 there,
-                f"First ({self.arrivals[there.id]}), {place(there.id)} {grade[there.passes]}. "
-                f"On replay ({way}), {place(arrived)} {grade[passes]}.",
+                f"First ({self.arrivals[there.id]}), {place(there.id)} "
+                f"{grade(there.passes, self.failures.get(there.id, ''))} "
+                f"On replay ({way}), {place(arrived)} {grade(passes, last)}",
             )
             if passes != there.passes:
                 disputed.add(there.id)
@@ -479,7 +498,7 @@ class Solver:
                     await room.close()
                 try:
                     jobs = [self._peek(twin, one) for one in moves]
-                    passes, *seen = await together([self._grade(twin), *jobs])
+                    result, *seen = await together([self._grade(twin), *jobs])
                 finally:
                     await self.engine.drop(twin)
             except EngineError as error:
@@ -490,7 +509,7 @@ class Solver:
             report["cut_merges_checked"] += move is None
             report["grades_compared"] += 1
             way = f"{move or 'power cut'} from position {at}"
-            compare(there, way, self.known.get(fingerprint(state)), passes)
+            compare(there, way, self.known.get(fingerprint(state)), result)
             report["cuts_compared"] += there.after_cut is not None
             for one, got in zip(moves, seen, strict=True):
                 wanted = there.after_cut if one is None else there.after[one]
@@ -514,7 +533,7 @@ class Solver:
             self.table.positions[at].passes = None
         self.table.audit = report
 
-    async def _again(self, move: str) -> tuple[int | None, bool] | None:
+    async def _again(self, move: str) -> tuple[int | None, Grade] | None:
         """Where does a seemingly idle command lead after REPEATS tries, and does it pass?"""
         try:
             room = await self._open(self.moments[0], move)
@@ -527,15 +546,15 @@ class Solver:
                     saved = await self._capture(room, state)
                 else:
                     saved = None
-                    passes = await self.incident.passes(room)
+                    result = await self._check(room)
             finally:
                 await room.close()
             if saved:
                 try:
-                    passes = await self._grade(saved)
+                    result = await self._grade(saved)
                 finally:
                     await self.engine.drop(saved)
-            return self.known.get(fingerprint(state)), passes
+            return self.known.get(fingerprint(state)), result
         except EngineError as error:
             log.warning("%s: %s, again: %s", self.incident.name, move, error)
             return None
