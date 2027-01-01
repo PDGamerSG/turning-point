@@ -14,8 +14,8 @@ from collections import defaultdict
 from pathlib import Path
 
 NEEDED = {"lost": 10, "again": 10, "new": 10, "kept": 10, "old": 5, "floor": 5}
-NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4, "mixed": 8, "copy": 3, "once": 5}
-NEEDED_RELEASED = {"lost": 10, "partly": 10, "kept": 10, "new": 10, "old": 5}
+NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4, "mixed": 8, "copy": 3, "once": 5, "snap": 5}
+NEEDED_RELEASED = {"lost": 10, "partly": 10, "kept": 10, "new": 10, "old": 5, "snap": 5}
 
 
 def number(value):
@@ -33,8 +33,10 @@ def counts(staging, run):
         return False
     if staging == "partly" and not 0 < (number(run.get("part")) or 0) < (number(run.get("whole")) or 0):
         return False
+    if staging == "snap" and (run.get("compacted") != "2" or not number(run.get("snapshot_lines"))):
+        return False
     return (
-        staging not in ("lost", "again", "kept", "partly", "copy", "once")
+        staging not in ("lost", "again", "kept", "partly", "copy", "once", "snap")
         or (number(run.get("while_held")) or 0) >= 2
     )
 
@@ -57,8 +59,8 @@ def held(staging, run):
         return kept and within(run, "after_ms", 10000) and run.get("silent") == "0"
     if staging == "late":
         return kept and within(run, "after_ms", 30000)
-    if staging in ("lost", "again", "partly"):
-        starts = {"lost": "1", "again": "3", "partly": "1"}[staging]
+    if staging in ("lost", "again", "partly", "snap"):
+        starts = {"lost": "1", "again": "3", "partly": "1", "snap": "1"}[staging]
         voted = within(run, "after_ms", 10000)
         alone = run.get("leader_before_last") == "none"
         return kept and voted and alone and run.get("silent") == "0" and run.get("fenced_starts") == starts
@@ -104,7 +106,7 @@ def main(folder, wanted):
                 bad.append(f"{name}: {run}")
             elif not counted:
                 left_out.append(f"{name}: {run}")
-        if build == "released" and staging in ("lost", "old", "partly") and missing < len(only):
+        if build == "released" and staging in ("lost", "old", "partly", "snap") and missing < len(only):
             surprises.append(f"the released build lost in {missing} of {len(only)} runs of `{staging}`")
         if build == "released" and staging == "kept" and missing:
             bad.append(f"the released build lost in {missing} of {len(only)} runs with every disk kept")

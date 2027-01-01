@@ -7,6 +7,7 @@
 #   stage.sh floor    as old, but the emptied node hears of the newer leader first, and then meets the old one alone
 #   stage.sh again    as lost, and the emptied node is killed twice while it waits (point 4)
 #   stage.sh partly   as lost, but the released build runs on the emptied folder first, and dies with a part of the log
+#   stage.sh snap     as lost, but the two others compacted their logs, so the emptied node gets a snapshot
 #   stage.sh upgrade  a cluster on the released build gets the other one node by node, under load
 #   stage.sh once     the same after a power cut, all three at once, and no disk is lost
 #   stage.sh unready  the first node of a new cluster to take part dies at once, and comes back empty
@@ -202,6 +203,8 @@ fi
 sleep 2
 # The leader sends 64 entries at a time. A part is only a part when there are more.
 [ "$what" = partly ] && for _ in $(seq 200); do [ "$(wc -l <acked)" -ge 200 ] && break; sleep 0.1; done
+compacted=0
+[ "$what" = snap ] && for n in $L $O; do "$control" --config $n.toml compact && compacted=$((compacted + 1)); done
 kill -STOP "$(cat $O.pid)"; held=$(wc -l <acked); sleep 0.4
 held=$(($(wc -l <acked) - held))
 kill -9 "$(cat 1.pid)" "$(cat 2.pid)" "$(cat 3.pid)"; kill $load; wait 2>/dev/null
@@ -254,5 +257,9 @@ if [ "$what" = partly ]; then
     # How much of the log V held when it started again, and how much L did.
     held_by() { sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -o 'get_initial_state: .*last_log_id: T[0-9]*-N[0-9]*\.[0-9]*' | sed -n "$2" | grep -oE 'last_log_id: T[0-9]+-N[0-9]+\.[0-9]+' | grep -oE '[0-9]+$'; }
     part="part=$(tail -n +$((before + 1)) $V.log >after; held_by after 1p) whole=$(held_by $L.log '$p') died=$died "
+fi
+if [ "$what" = snap ]; then
+    got=$(tail -n +$((before + 1)) $V.log | sed 's/\x1b\[[0-9;]*m//g' | grep -ciE 'install.*snapshot|snapshot.*install')
+    part="compacted=$compacted snapshot_lines=$got "
 fi
 echo "RESULT what=$what ${part:-}confirmed=$noted while_held=$held lost=$most silent=$silent fenced_starts=$behind leader_before_last=$early agree_ms=$same after_ms=$after"
