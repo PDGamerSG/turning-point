@@ -1,0 +1,1468 @@
+diff --git a/cluster/proto/virtax/cluster/replica.proto b/cluster/proto/virtax/cluster/replica.proto
+index 788d2a0..0a27001 100644
+--- a/cluster/proto/virtax/cluster/replica.proto
++++ b/cluster/proto/virtax/cluster/replica.proto
+@@ -10,6 +10,18 @@ service Replica {
+   // From rules 5: the state sent row by row, a piece at a time.
+   rpc RestoreRows(stream RestorePiece) returns (RestoreAnswer);
+   rpc Vote(VoteRequest) returns (VoteAnswer);
++  // How far this control node is, asked by one that started with an empty
++  // keep and takes no part until it holds what the others held.
++  rpc Standing(StandingRequest) returns (StandingAnswer);
++}
++
++message StandingRequest {}
++
++message StandingAnswer {
++  // The id of the node that answers, as the raft has it.
++  uint64 id = 1;
++  // Its vote, its last entry and the mark of its own fence, in JSON.
++  bytes stood = 2;
+ }
+ 
+ message LearnRequest {
+diff --git a/cluster/src/lib.rs b/cluster/src/lib.rs
+index 42f7b2f..8b04d00 100644
+--- a/cluster/src/lib.rs
++++ b/cluster/src/lib.rs
+@@ -140,6 +140,10 @@ pub struct Cluster {
+     network: Option<raft::Network>,
+     _raft_metrics: Option<raft::metrics::MetricsGuard>,
+     _learners: Option<LearnersGuard>,
++    /// The fence of a control node that is not the only one, and its work
++    /// behind it.
++    fence: Option<raft::fencing::Fence>,
++    fencing: Option<raft::fencing::Fencing>,
+ }
+ 
+ /// Follows the control node `me` takes to lead, by `raft`'s metrics and what
+@@ -418,6 +422,9 @@ impl Cluster {
+         let Some(raft) = &self.raft else {
+             return;
+         };
++        if let Some(fencing) = &self.fencing {
++            fencing.stop().await;
++        }
+         if let Err(error) = raft.shutdown().await {
+             tracing::warn!(%error, "the node's part in the cluster did not stop cleanly");
+         }
+@@ -463,6 +470,8 @@ impl Cluster {
+             network: None,
+             _raft_metrics: None,
+             _learners: None,
++            fence: None,
++            fencing: None,
+         })
+     }
+ 
+@@ -491,22 +500,51 @@ impl Cluster {
+     ) -> Result<Self, Unstarted> {
+         let proof = NodeProof::new(Some(&common.node_key))?;
+         let network = raft::Network::new(proof.clone());
+-        let (raft, shared) =
+-            raft::start_applying(node.name(), keep, network.clone(), applies).await?;
++        // A control node that is the only one has nobody to ask, and nobody
++        // to lose a change for.
++        let several = matches!(node, Node::Control(_)) && common.controls.len() > 1;
++        let voters: BTreeMap<u64, BasicNode> = common
++            .controls
++            .iter()
++            .map(|control| (raft::id(&control.name), BasicNode::new(control.at.as_str())))
++            .collect();
++        let raft::Started {
++            raft,
++            shared,
++            log,
++            fence,
++        } = raft::start_node(
++            node.name(),
++            keep,
++            network.clone(),
++            applies,
++            several.then_some(&voters),
++        )
++        .await?;
+         if let Node::Control(_) = node
+             && let Some(why) = shared.held()
+         {
+             let _ = raft.shutdown().await;
+             return Err(Unstarted::Held(why));
+         }
++        let mut fencing = None;
+         if let Node::Control(_) = node {
+-            let voters: BTreeMap<u64, BasicNode> = common
+-                .controls
+-                .iter()
+-                .map(|control| (raft::id(&control.name), BasicNode::new(control.at.as_str())))
+-                .collect();
+-            if let Err(error) = raft.initialize(voters).await {
+-                tracing::debug!(%error, "the cluster was started before");
++            match &fence {
++                Some(fence) if !fence.mark().stands() => {
++                    fencing = Some(raft::fencing::lift(
++                        raft::id(node.name()),
++                        voters,
++                        raft.clone(),
++                        log,
++                        fence.clone(),
++                        proof.clone(),
++                    ));
++                }
++                _ => {
++                    if let Err(error) = raft.initialize(voters).await {
++                        tracing::debug!(%error, "the cluster was started before");
++                    }
++                }
+             }
+         }
+         let heard = Arc::<heard::Heard>::default();
+@@ -546,6 +584,8 @@ impl Cluster {
+             network: Some(network),
+             _raft_metrics: Some(raft_metrics),
+             _learners: Some(learners),
++            fence,
++            fencing,
+         })
+     }
+ 
+@@ -857,14 +897,19 @@ impl Cluster {
+             Some(_) => self.proof.check(),
+             None => NodeProof::default().check(),
+         };
++        let replica = replica::Replica::new(
++            self.raft.clone(),
++            Arc::clone(&self.heard),
++            self.receiving.clone().map(replica::Receiving::at),
++        );
++        let replica = match self.node {
++            Node::Control(_) => replica.of_control(raft::id(self.node.name()), self.fence.clone()),
++            _ => replica,
++        };
+         tonic::service::interceptor::InterceptedService::new(
+-            proto::replica_server::ReplicaServer::new(replica::Replica::new(
+-                self.raft.clone(),
+-                Arc::clone(&self.heard),
+-                self.receiving.clone().map(replica::Receiving::at),
+-            ))
+-            .max_decoding_message_size(LARGEST_MESSAGE)
+-            .max_encoding_message_size(LARGEST_MESSAGE),
++            proto::replica_server::ReplicaServer::new(replica)
++                .max_decoding_message_size(LARGEST_MESSAGE)
++                .max_encoding_message_size(LARGEST_MESSAGE),
+             check,
+         )
+     }
+diff --git a/cluster/src/raft/fence.rs b/cluster/src/raft/fence.rs
+new file mode 100644
+index 0000000..af8800c
+--- /dev/null
++++ b/cluster/src/raft/fence.rs
+@@ -0,0 +1,241 @@
++//! The fence of a control node that starts with an empty keep.
++//!
++//! Such a node has forgotten how it voted and what it said it keeps. Were it
++//! to vote as if it were new, a leader could be elected that lacks a change
++//! the cluster confirmed. So it marks its keep first, before anything else is
++//! written there, and while the mark stands it does not stand for election.
++//! All it writes is the first entry, which says who the control nodes are.
++//!
++//! 1. It asks each other control node how far it is, and takes no changes and
++//!    gives no vote until all have answered. Then it takes the highest vote
++//!    among the answers as its own, so that it follows no leader older than
++//!    one it may have voted for.
++//! 2. It follows the leader as any node does, until its log holds the
++//!    furthest entry among the answers. Every change the cluster confirmed
++//!    with this node's help before its keep was lost is at one of the others,
++//!    so it holds all of them by then, and takes part in full. Before that it
++//!    votes only for a node that holds that entry already.
++//!
++//! When no other node has ever taken part, nothing was ever confirmed and the
++//! cluster is new. Each node then says first, and keeps, that it is ready:
++//! that it has nothing and has forgotten no change. It may have forgotten a
++//! vote, so it takes the highest among the answers first, here too. A node
++//! takes part once all others are ready, or one has taken part. So no node that
++//! is merely late then is ever taken for one that lost its keep.
++//!
++//! A node that holds entries of a leader and no mark comes from a build
++//! without the fence. It may hold all it ever did, or have lost its keep and
++//! got a part of it back. So it does the same once, before it takes part. It
++//! has at most one lost keep to reckon with, which is its own or another's:
++//! in both cases it holds all it may have forgotten once it holds what the
++//! others do, and it need not wait until they are sure of themselves. If it led
++//! when it stopped, it still asks for votes at its start, as any build does: it
++//! has kept its own vote, and a node that holds more refuses it.
++//!
++//! This module only decides. What it decides on is asked, and what it decides
++//! is done, in `fencing`.
++
++use openraft::type_config::alias::{LeaderIdOf, LogIdOf, VoteOf};
++use openraft::vote::RaftVote;
++use serde::{Deserialize, Serialize};
++
++use super::Types;
++
++/// What a control node keeps about its own fence, in its log's store.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++pub(crate) enum Mark {
++    /// It started with an empty keep, and knows nothing of the others yet.
++    Asking,
++    /// It has nothing and has forgotten no change: no node had taken part when
++    /// it asked. Its vote is as high as any it may have given.
++    Ready,
++    /// It holds entries of a leader, and no build with the fence has run on
++    /// its keep: it may hold all it ever did, or a part. A node that runs a
++    /// build without the fence is taken for one of these.
++    Unsure,
++    /// It may have forgotten something, and what it has forgotten is not past
++    /// `until`. It was `unsure` before, or else had lost its keep.
++    Following {
++        until: Option<LogIdOf<Types>>,
++        unsure: bool,
++    },
++    /// It takes part in full.
++    Open,
++}
++
++/// How far a control node is.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
++pub(crate) struct Stood {
++    pub(crate) mark: Mark,
++    pub(crate) vote: VoteOf<Types>,
++    pub(crate) last: Option<LogIdOf<Types>>,
++}
++
++/// What a node behind its fence does, once all others have answered.
++#[derive(Debug, Clone, Copy, PartialEq, Eq)]
++pub(crate) enum Next {
++    /// It takes `floor` as its own vote, if any other has voted, and keeps
++    /// that it is ready.
++    Ready { floor: Option<VoteOf<Types>> },
++    /// It takes part, and founds the cluster if no other has.
++    Found,
++    /// It takes `floor` as its own vote, and follows until it holds `until`.
++    Follow {
++        floor: VoteOf<Types>,
++        until: Option<LogIdOf<Types>>,
++    },
++    /// It follows until it holds `until` only: none of the others holds more.
++    Nearer { until: Option<LogIdOf<Types>> },
++    /// It asks again: another node is behind its fence, and may have forgotten
++    /// something itself, or has not said yet that it has not.
++    Wait,
++}
++
++impl Mark {
++    /// The mark of a node whose log's store keeps `kept`, and holds an entry
++    /// that a leader wrote when it is `led`. Without either, the node is new or
++    /// has lost its keep, also when a build without the fence wrote a vote
++    /// since. A node that asks or is ready takes no such entry. Where there is
++    /// one, a build without the fence ran on this keep since. The node that was
++    /// ready had forgotten nothing, and has taken part. The one that asked may
++    /// hold a part only, as one without a mark.
++    pub(crate) fn at_start(kept: Option<Self>, led: bool) -> Self {
++        match kept {
++            Some(Self::Ready) if led => Self::Open,
++            None | Some(Self::Asking) if led => Self::Unsure,
++            Some(mark) => mark,
++            None => Self::Asking,
++        }
++    }
++
++    /// Whether the node asks the others how far they are.
++    pub(crate) fn asks(self) -> bool {
++        matches!(self, Self::Asking | Self::Ready | Self::Unsure)
++    }
++
++    /// Whether the node can decide on `answers` while it still lacks some of
++    /// the `others`. One that is ready has forgotten nothing: it needs to know
++    /// only that the cluster has begun.
++    pub(crate) fn knows_enough(self, answers: &[Stood], others: usize) -> bool {
++        answers.len() == others
++            || self == Self::Ready && answers.iter().any(|answer| answer.mark.hears())
++    }
++
++    /// Whether the node takes changes from a leader.
++    pub(crate) fn hears(self) -> bool {
++        !self.asks()
++    }
++
++    /// Whether the node stands for election.
++    pub(crate) fn stands(self) -> bool {
++        matches!(self, Self::Open)
++    }
++
++    /// Whether the node may vote for one whose log ends at `last`. One that
++    /// holds `until` holds all this node has forgotten.
++    pub(crate) fn votes_for(self, last: Option<LogIdOf<Types>>) -> bool {
++        match self {
++            Self::Asking | Self::Ready | Self::Unsure => false,
++            Self::Following { until, .. } => last >= until,
++            Self::Open => true,
++        }
++    }
++
++    /// Whether a node that has this mark and holds its log up to `last` is
++    /// done with it.
++    pub(crate) fn reached(self, last: Option<LogIdOf<Types>>) -> bool {
++        matches!(self, Self::Following { until, .. } if last >= until)
++    }
++}
++
++/// What node `me`, which is as far as `own`, does when all others answered
++/// `others`.
++pub(crate) fn next(me: u64, own: &Stood, others: &[Stood]) -> Next {
++    // A node takes part only when all were ready. So where none has, none
++    // ever voted or confirmed anything, unless it lost its keep since; and
++    // where one has, every node was ready once. A leader's entry tells the
++    // same of a cluster that began under a build without the fence.
++    let sure = |other: &Stood| matches!(other.mark, Mark::Open | Mark::Ready);
++    let begun = led(own.last)
++        || others
++            .iter()
++            .any(|other| other.mark.hears() || led(other.last));
++    match own.mark {
++        Mark::Ready => {
++            let ready = others.iter().all(|other| other.mark == Mark::Ready);
++            match begun || ready {
++                true => Next::Found,
++                false => Next::Wait,
++            }
++        }
++        // No node holds an entry of a leader, but one may have been elected, or
++        // ask for votes, with a vote this node has forgotten.
++        Mark::Asking if !begun => Next::Ready {
++            floor: Some(floor(me, None, others)).filter(|floor| floor.leader_id().term > 0),
++        },
++        Mark::Asking => match others.iter().all(sure) {
++            true => follow(me, None, others),
++            false => Next::Wait,
++        },
++        Mark::Unsure => follow(me, Some(own.vote), others),
++        // A confirmed entry stays at one of the others for good. So what none
++        // of them holds any more was not confirmed.
++        Mark::Following { until, unsure } => match furthest(others) {
++            held if (unsure || others.iter().all(sure)) && held < until => {
++                Next::Nearer { until: held }
++            }
++            _ => Next::Wait,
++        },
++        Mark::Open => Next::Wait,
++    }
++}
++
++/// Each vote `me` may have given was for a candidate that had kept it first,
++/// so none was higher than the highest among `others`, taken here as one for a
++/// candidate. One for `me` itself is from before its keep was lost, unless `me`
++/// has `kept` it: `me` takes one above it, for nobody.
++fn floor(me: u64, kept: Option<VoteOf<Types>>, others: &[Stood]) -> VoteOf<Types> {
++    let highest = others
++        .iter()
++        .map(|other| *other.vote.leader_id())
++        .max()
++        .unwrap_or(LeaderIdOf::<Types> {
++            term: 0,
++            node_id: 0,
++        });
++    let knows = kept.is_some_and(|kept| *kept.leader_id() >= highest);
++    let floor = match highest.node_id == me && !knows {
++        true => LeaderIdOf::<Types> {
++            term: highest.term + 1,
++            node_id: 0,
++        },
++        false => highest,
++    };
++    VoteOf::<Types>::from_leader_id(floor, false)
++}
++
++fn follow(me: u64, kept: Option<VoteOf<Types>>, others: &[Stood]) -> Next {
++    Next::Follow {
++        floor: floor(me, kept, others),
++        until: furthest(others),
++    }
++}
++
++/// The furthest entry a leader wrote that `others` hold. One of term 0 is the
++/// first of a node, and no leader's: nothing is confirmed before a leader has
++/// written an entry of its own.
++fn furthest(others: &[Stood]) -> Option<LogIdOf<Types>> {
++    others
++        .iter()
++        .filter_map(|other| other.last)
++        .max()
++        .filter(|last| led(Some(*last)))
++}
++
++/// Whether the log that ends at `last` holds an entry of a leader.
++pub(crate) fn led(last: Option<LogIdOf<Types>>) -> bool {
++    last.is_some_and(|last| last.leader_id.term > 0)
++}
++
++#[cfg(test)]
++mod tests;
+diff --git a/cluster/src/raft/fence/tests.rs b/cluster/src/raft/fence/tests.rs
+new file mode 100644
+index 0000000..54484a5
+--- /dev/null
++++ b/cluster/src/raft/fence/tests.rs
+@@ -0,0 +1,381 @@
++use super::*;
++
++const ME: u64 = 7;
++
++fn vote(term: u64, node_id: u64, committed: bool) -> VoteOf<Types> {
++    VoteOf::<Types>::from_leader_id(LeaderIdOf::<Types> { term, node_id }, committed)
++}
++
++fn at(term: u64, node_id: u64, index: u64) -> Option<LogIdOf<Types>> {
++    Some(LogIdOf::<Types>::new(
++        LeaderIdOf::<Types> { term, node_id },
++        index,
++    ))
++}
++
++fn open(vote: VoteOf<Types>, last: Option<LogIdOf<Types>>) -> Stood {
++    Stood {
++        mark: Mark::Open,
++        vote,
++        last,
++    }
++}
++
++fn empty(node: u64, mark: Mark) -> Stood {
++    Stood {
++        mark,
++        vote: vote(0, node, false),
++        last: None,
++    }
++}
++
++fn following(until: Option<LogIdOf<Types>>) -> Mark {
++    Mark::Following {
++        until,
++        unsure: false,
++    }
++}
++
++/// How far the node itself is, which has kept no vote.
++fn mine(mark: Mark, last: Option<LogIdOf<Types>>) -> Stood {
++    Stood {
++        last,
++        ..empty(ME, mark)
++    }
++}
++
++#[test]
++fn a_keep_with_no_mark_is_not_trusted() {
++    assert_eq!(Mark::at_start(None, false), Mark::Asking);
++    assert_eq!(Mark::at_start(None, true), Mark::Unsure);
++    for kept in [
++        Mark::Asking,
++        Mark::Ready,
++        Mark::Unsure,
++        following(at(3, 1, 9)),
++        Mark::Open,
++    ] {
++        assert_eq!(Mark::at_start(Some(kept), false), kept);
++    }
++}
++
++#[test]
++fn a_ready_mark_from_before_a_build_without_the_fence_ran_counts_no_more() {
++    assert_eq!(Mark::at_start(Some(Mark::Ready), true), Mark::Open);
++    // These may still lack what they have forgotten.
++    assert_eq!(Mark::at_start(Some(Mark::Asking), true), Mark::Unsure);
++    let follows = following(at(3, 1, 9));
++    assert_eq!(Mark::at_start(Some(follows), true), follows);
++}
++
++#[test]
++fn a_cluster_that_began_without_the_fence_is_not_taken_for_a_new_one() {
++    let holds = Stood {
++        mark: Mark::Asking,
++        vote: vote(2, 1, true),
++        last: at(2, 1, 30),
++    };
++    let new = empty(2, Mark::Asking);
++    assert_eq!(
++        next(ME, &mine(Mark::Asking, None), &[holds, new]),
++        Next::Wait
++    );
++    assert_eq!(
++        next(ME, &mine(Mark::Asking, at(2, 1, 30)), &[new, new]),
++        Next::Wait
++    );
++    assert_eq!(
++        next(ME, &mine(Mark::Ready, None), &[holds, new]),
++        Next::Found
++    );
++}
++
++#[test]
++fn a_ready_node_needs_no_more_than_one_that_takes_part() {
++    let begun = open(vote(1, 1, true), at(1, 1, 1));
++    assert!(Mark::Ready.knows_enough(&[begun], 2));
++    assert_eq!(next(ME, &mine(Mark::Ready, None), &[begun]), Next::Found);
++    assert!(!Mark::Ready.knows_enough(&[empty(2, Mark::Ready)], 2));
++    assert!(!Mark::Asking.knows_enough(&[begun], 2));
++    assert!(!following(None).knows_enough(&[begun], 2));
++    assert!(Mark::Asking.knows_enough(&[begun, begun], 2));
++}
++
++#[test]
++fn only_a_node_that_takes_part_stands_and_one_that_asks_does_nothing() {
++    let following = following(at(3, 1, 9));
++    for mark in [Mark::Asking, Mark::Ready, Mark::Unsure] {
++        assert!(mark.asks() && !mark.hears() && !mark.stands());
++        assert!(!mark.votes_for(at(9, 1, 99)));
++    }
++    assert!(!following.asks() && following.hears() && !following.stands());
++    assert!(!Mark::Open.asks() && Mark::Open.hears() && Mark::Open.stands());
++    assert!(Mark::Open.votes_for(None));
++}
++
++#[test]
++fn a_node_that_follows_votes_only_for_one_that_holds_what_it_may_have_forgotten() {
++    let following = following(at(3, 1, 9));
++    assert!(!following.votes_for(None));
++    assert!(!following.votes_for(at(3, 1, 8)));
++    assert!(!following.votes_for(at(2, 1, 50)));
++    assert!(following.votes_for(at(3, 1, 9)));
++    assert!(following.votes_for(at(4, 2, 7)));
++}
++
++#[test]
++fn a_mark_is_kept_and_read_as_it_was() {
++    for mark in [
++        Mark::Asking,
++        Mark::Ready,
++        Mark::Unsure,
++        following(None),
++        following(at(3, 1, 9)),
++        Mark::Open,
++    ] {
++        let kept = serde_json::to_vec(&mark).expect("a mark is written");
++        assert_eq!(serde_json::from_slice::<Mark>(&kept).expect("read"), mark);
++    }
++}
++
++#[test]
++fn an_emptied_node_follows_up_to_the_furthest_of_the_others() {
++    let behind = open(vote(5, 1, true), at(5, 1, 50));
++    let ahead = open(vote(5, 1, true), at(5, 1, 100));
++    for others in [[behind, ahead], [ahead, behind]] {
++        assert_eq!(
++            next(ME, &mine(Mark::Asking, None), &others),
++            Next::Follow {
++                floor: vote(5, 1, false),
++                until: at(5, 1, 100)
++            }
++        );
++    }
++}
++
++#[test]
++fn a_later_leader_s_entry_is_further_than_a_longer_log() {
++    let long = open(vote(5, 1, true), at(5, 1, 100));
++    let late = open(vote(6, 2, true), at(6, 2, 95));
++    let Next::Follow { floor, until } = next(ME, &mine(Mark::Asking, None), &[long, late]) else {
++        panic!("it follows");
++    };
++    assert_eq!((floor, until), (vote(6, 2, false), at(6, 2, 95)));
++    let following = following(until);
++    assert!(!following.reached(None));
++    assert!(!following.reached(at(5, 1, 100)));
++    assert!(following.reached(at(6, 2, 95)));
++}
++
++#[test]
++fn a_candidate_s_vote_counts_as_much_as_a_leader_s() {
++    let leads = open(vote(5, 1, true), at(5, 1, 100));
++    let stands = open(vote(7, 2, false), at(4, 2, 40));
++    assert!(matches!(
++        next(ME, &mine(Mark::Asking, None), &[leads, stands]),
++        Next::Follow { floor, .. } if floor == vote(7, 2, false)
++    ));
++}
++
++#[test]
++fn a_vote_for_the_node_itself_gives_one_above_it_for_nobody() {
++    let other = open(vote(8, ME, true), at(8, ME, 100));
++    assert!(matches!(
++        next(ME, &mine(Mark::Asking, None), &[other, other]),
++        Next::Follow { floor, .. } if floor == vote(9, 0, false)
++    ));
++}
++
++#[test]
++fn one_lost_keep_is_all_a_node_answers_for() {
++    let holds = open(vote(5, 1, true), at(5, 1, 100));
++    let follows = Stood {
++        mark: following(holds.last),
++        ..holds
++    };
++    for other in [empty(2, Mark::Asking), follows] {
++        assert_eq!(
++            next(ME, &mine(Mark::Asking, None), &[holds, other]),
++            Next::Wait
++        );
++    }
++}
++
++#[test]
++fn a_node_that_never_took_part_is_not_one_that_lost_its_keep() {
++    let holds = open(vote(5, 1, true), at(5, 1, 100));
++    let late = empty(2, Mark::Ready);
++    assert!(matches!(
++        next(ME, &mine(Mark::Asking, None), &[holds, late]),
++        Next::Follow { until, .. } if until == holds.last
++    ));
++    // And it takes part itself, whatever became of the third.
++    assert_eq!(
++        next(
++            2,
++            &mine(Mark::Ready, None),
++            &[holds, empty(ME, Mark::Asking)]
++        ),
++        Next::Found
++    );
++}
++
++#[test]
++fn empty_nodes_found_a_cluster_once_each_is_ready() {
++    let (asks, ready) = (empty(1, Mark::Asking), empty(2, Mark::Ready));
++    for others in [[asks, asks], [asks, ready], [ready, ready]] {
++        assert_eq!(
++            next(ME, &mine(Mark::Asking, None), &others),
++            Next::Ready { floor: None }
++        );
++    }
++    assert_eq!(
++        next(ME, &mine(Mark::Ready, None), &[asks, ready]),
++        Next::Wait
++    );
++    assert_eq!(
++        next(ME, &mine(Mark::Ready, None), &[ready, ready]),
++        Next::Found
++    );
++    // The first has founded, and asks for votes: no leader yet.
++    let founded = open(vote(1, 1, false), at(0, 1, 0));
++    assert_eq!(
++        next(ME, &mine(Mark::Ready, None), &[founded, ready]),
++        Next::Found
++    );
++    // Its keep is lost: one that asks anew follows what the others founded.
++    assert_eq!(
++        next(ME, &mine(Mark::Asking, None), &[founded, ready]),
++        Next::Follow {
++            floor: vote(1, 1, false),
++            until: None
++        }
++    );
++}
++
++#[test]
++fn a_node_that_says_it_is_ready_takes_the_vote_it_may_have_given_first() {
++    // One of the others asks for votes, or leads and has written nothing yet.
++    for committed in [false, true] {
++        let asks = Stood {
++            vote: vote(1, 3, committed),
++            ..empty(3, Mark::Unsure)
++        };
++        assert_eq!(
++            next(
++                ME,
++                &mine(Mark::Asking, None),
++                &[asks, empty(2, Mark::Asking)]
++            ),
++            Next::Ready {
++                floor: Some(vote(1, 3, false))
++            }
++        );
++    }
++    // One voted for this node itself, which has forgotten that it stood.
++    let voted = Stood {
++        vote: vote(1, ME, false),
++        ..empty(3, Mark::Unsure)
++    };
++    assert_eq!(
++        next(ME, &mine(Mark::Asking, None), &[voted, voted]),
++        Next::Ready {
++            floor: Some(vote(2, 0, false))
++        }
++    );
++}
++
++#[test]
++fn a_first_entry_is_nothing_to_wait_for() {
++    let others = [open(vote(1, 3, true), at(0, 9, 0)), empty(2, Mark::Ready)];
++    let Next::Follow { floor, until } = next(ME, &mine(Mark::Asking, None), &others) else {
++        panic!("it follows");
++    };
++    assert_eq!((floor, until), (vote(1, 3, false), None));
++    assert!(following(until).reached(at(0, ME, 0)));
++}
++
++#[test]
++fn a_node_waits_no_longer_for_what_no_other_holds_any_more() {
++    let mark = following(at(1, 3, 4));
++    let less = [
++        open(vote(1, 9, true), at(1, 3, 2)),
++        open(vote(1, 9, true), at(0, 9, 0)),
++    ];
++    assert_eq!(
++        next(ME, &mine(mark, None), &less),
++        Next::Nearer { until: at(1, 3, 2) }
++    );
++    let more = [open(vote(1, 9, true), at(1, 9, 1)), less[1]];
++    assert_eq!(next(ME, &mine(mark, None), &more), Next::Wait);
++    // One behind its fence may have held it.
++    let unsure = [less[0], empty(2, Mark::Asking)];
++    assert_eq!(next(ME, &mine(mark, None), &unsure), Next::Wait);
++}
++
++#[test]
++fn a_node_with_a_log_and_no_mark_follows_up_to_what_the_others_hold() {
++    let part = Stood {
++        vote: vote(5, 1, true),
++        ..mine(Mark::Unsure, at(5, 1, 40))
++    };
++    let ahead = open(vote(5, 1, true), at(5, 1, 100));
++    let late = open(vote(5, 1, true), at(4, 1, 30));
++    for mark in [Mark::Unsure, Mark::Asking, Mark::Open] {
++        for others in [[ahead, late], [Stood { mark, ..late }, ahead]] {
++            assert_eq!(
++                next(ME, &part, &others),
++                Next::Follow {
++                    floor: vote(5, 1, false),
++                    until: at(5, 1, 100)
++                }
++            );
++        }
++    }
++    assert!(!Mark::Unsure.knows_enough(&[ahead], 2));
++}
++
++#[test]
++fn a_node_that_kept_its_vote_for_itself_takes_none_above_it() {
++    let others = [open(vote(5, ME, true), at(5, ME, 100)); 2];
++    let kept = |term| Stood {
++        vote: vote(term, ME, true),
++        ..mine(Mark::Unsure, at(4, 1, 30))
++    };
++    let floor = |own: &Stood| match next(ME, own, &others) {
++        Next::Follow { floor, .. } => floor,
++        other => panic!("it does {other:?}"),
++    };
++    assert_eq!(floor(&kept(5)), vote(5, ME, false));
++    assert_eq!(floor(&kept(4)), vote(6, 0, false));
++}
++
++#[test]
++fn an_unsure_node_waits_for_no_other_to_be_sure() {
++    let mark = Mark::Following {
++        until: at(3, 1, 9),
++        unsure: true,
++    };
++    let less = Stood {
++        mark,
++        ..open(vote(3, 1, true), at(3, 1, 8))
++    };
++    let others = [less, empty(2, Mark::Asking)];
++    assert_eq!(
++        next(ME, &mine(mark, at(3, 1, 7)), &others),
++        Next::Nearer { until: at(3, 1, 8) }
++    );
++}
++
++#[test]
++fn an_emptied_node_waits_until_an_unsure_one_is_done() {
++    let holds = open(vote(5, 1, true), at(5, 1, 100));
++    let unsure = Stood {
++        mark: Mark::Unsure,
++        ..holds
++    };
++    assert_eq!(
++        next(ME, &mine(Mark::Asking, None), &[holds, unsure]),
++        Next::Wait
++    );
++}
+diff --git a/cluster/src/raft/fencing.rs b/cluster/src/raft/fencing.rs
+new file mode 100644
+index 0000000..ec9b3e6
+--- /dev/null
++++ b/cluster/src/raft/fencing.rs
+@@ -0,0 +1,424 @@
++//! Asks what the fence of a control node that may have lost its keep needs,
++//! and does what it decides. See `fence`.
++
++use std::collections::BTreeMap;
++use std::sync::Arc;
++use std::sync::{Mutex, RwLock};
++use std::time::Duration;
++
++use openraft::BasicNode;
++use openraft::entry::RaftEntry;
++use openraft::raft::{VoteRequest, VoteResponse};
++use openraft::storage::{RaftLogStorage, RaftLogStorageExt};
++use openraft::type_config::alias::{
++    CommittedLeaderIdOf, EntryOf, LeaderIdOf, LogIdOf, MembershipOf, VoteOf,
++};
++use openraft::vote::{RaftLeaderId, RaftVote};
++use tonic::{Code, Status};
++
++use super::fence::{Mark, Next, Stood, led, next};
++use super::log::Log;
++use super::{Raft, Types, io};
++use crate::ports;
++use crate::proof::NodeProof;
++use crate::proto::replica_client::ReplicaClient;
++use crate::proto::{StandingRequest, VoteRequest as Asked};
++
++/// How often a node behind its fence asks, and looks how far it is.
++const EVERY: Duration = Duration::from_millis(250);
++
++/// How long one answer is waited for.
++const ANSWER: Duration = Duration::from_secs(2);
++
++/// How often a node that still waits says what for.
++const SAY: Duration = Duration::from_secs(30);
++
++/// A control node's fence, as the node's servers see it.
++#[derive(Debug, Clone)]
++pub(crate) struct Fence(Arc<RwLock<Mark>>);
++
++impl Fence {
++    /// The fence of a node that is to keep `log`. A mark that is new is
++    /// written before this returns, so before anything else is.
++    ///
++    /// A log without an entry of a leader gets its first entry, as
++    /// `initialize` writes it, with who the control nodes are, and no election
++    /// is held. Its id is the same at each node that is told of the same
++    /// control nodes, so that none has to take its own back for a leader's:
++    /// openraft does so before it has the other, and a node without this entry
++    /// cannot be elected. Another one that stands there, from a build without
++    /// the fence, goes: nothing is confirmed by it alone.
++    pub(super) async fn of(
++        log: &mut Log,
++        controls: &BTreeMap<u64, BasicNode>,
++    ) -> std::io::Result<Self> {
++        let kept = log.mark().await?;
++        let last = log.get_log_state().await?.last_log_id;
++        let mark = Mark::at_start(kept, led(last));
++        if kept != Some(mark) && (kept.is_some() || !mark.stands()) {
++            log.save_mark(&mark).await?;
++        }
++        let first = LogIdOf::<Types>::new(CommittedLeaderIdOf::<Types>::new(0, told(controls)), 0);
++        if !led(last) && last != Some(first) {
++            if last.is_some() {
++                log.truncate_after(None).await?;
++            }
++            let members = MembershipOf::<Types>::new(
++                vec![controls.keys().copied().collect()],
++                controls.clone(),
++            )
++            .map_err(io)?;
++            log.blocking_append([EntryOf::<Types>::new_membership(first, members)])
++                .await
++                .map_err(io)?;
++        }
++        Ok(Self(Arc::new(RwLock::new(mark))))
++    }
++
++    pub(crate) fn mark(&self) -> Mark {
++        *self
++            .0
++            .read()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++    }
++
++    /// Refuses what a leader sends while the node has not heard of all others.
++    pub(crate) fn hears(&self) -> Result<(), Status> {
++        match self.mark().hears() {
++            true => Ok(()),
++            false => Err(Status::unavailable(
++                "this control node may have forgotten something, and takes no changes until the other control nodes have said how far they are",
++            )),
++        }
++    }
++
++    /// Refuses a vote for a node that holds its log up to `last`, when that
++    /// may lack what this node has forgotten.
++    pub(crate) fn votes_for(&self, last: Option<LogIdOf<Types>>) -> Result<(), Status> {
++        match self.mark().votes_for(last) {
++            true => Ok(()),
++            false => Err(Status::unavailable(
++                "this control node may have forgotten something, and does not vote for a node that may lack it",
++            )),
++        }
++    }
++
++    async fn put(&self, log: &Log, mark: Mark) -> std::io::Result<()> {
++        log.save_mark(&mark).await?;
++        *self
++            .0
++            .write()
++            .unwrap_or_else(std::sync::PoisonError::into_inner) = mark;
++        Ok(())
++    }
++}
++
++/// A number for who the control nodes are and where.
++fn told(controls: &BTreeMap<u64, BasicNode>) -> u64 {
++    super::hashed(controls.iter().flat_map(|(id, node)| {
++        let at = node.addr.bytes().chain([0]);
++        id.to_le_bytes().into_iter().chain(at)
++    }))
++}
++
++/// How far the node of `raft` is, as it answers one that asks. Its last entry
++/// is the last it took, written to disk yet or not: a leader counts an entry
++/// as confirmed by others before its own write of it has ended.
++pub(crate) async fn stood(raft: &Raft, fence: Option<&Fence>) -> Result<Stood, Status> {
++    let mark = fence.map_or(Mark::Open, Fence::mark);
++    raft.with_raft_state(move |state| Stood {
++        mark,
++        vote: *state.vote_ref(),
++        last: state.log_ids.last().copied(),
++    })
++    .await
++    .map_err(|error| Status::unavailable(error.to_string()))
++}
++
++/// A node's work behind its fence, which ends with the node.
++pub(crate) struct Fencing(Mutex<Option<tokio::task::JoinHandle<()>>>);
++
++impl Fencing {
++    fn task(&self) -> Option<tokio::task::JoinHandle<()>> {
++        self.0
++            .lock()
++            .unwrap_or_else(std::sync::PoisonError::into_inner)
++            .take()
++    }
++
++    /// Ends the work, and with it its hold on the node's log.
++    pub(crate) async fn stop(&self) {
++        if let Some(task) = self.task() {
++            task.abort();
++            let _ = task.await;
++        }
++    }
++}
++
++impl Drop for Fencing {
++    fn drop(&mut self) {
++        if let Some(task) = self.task() {
++            task.abort();
++        }
++    }
++}
++
++/// Brings the node of `raft`, `me` among `controls`, out of `fence`.
++pub(crate) fn lift(
++    me: u64,
++    controls: BTreeMap<u64, BasicNode>,
++    raft: Raft,
++    log: Log,
++    fence: Fence,
++    proof: NodeProof,
++) -> Fencing {
++    tracing::info!(
++        mark = ?fence.mark(),
++        "this control node starts behind its fence: it takes part once it holds what the others do"
++    );
++    let task = tokio::spawn(async move {
++        let mut lifting = Lifting {
++            me,
++            controls,
++            raft,
++            log,
++            fence,
++            proof,
++            answers: BTreeMap::new(),
++            said: None,
++        };
++        let mut every = tokio::time::interval(EVERY);
++        every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
++        loop {
++            every.tick().await;
++            match lifting.step().await {
++                Ok(true) => return,
++                Ok(false) => {}
++                Err(error) => {
++                    tracing::warn!(%error, "this control node stays behind its fence, and tries again");
++                }
++            }
++        }
++    });
++    Fencing(Mutex::new(Some(task)))
++}
++
++struct Lifting {
++    me: u64,
++    controls: BTreeMap<u64, BasicNode>,
++    raft: Raft,
++    log: Log,
++    fence: Fence,
++    proof: NodeProof,
++    answers: BTreeMap<u64, Stood>,
++    said: Option<tokio::time::Instant>,
++}
++
++impl Lifting {
++    /// One look. Whether the node takes part in full now.
++    async fn step(&mut self) -> std::io::Result<bool> {
++        match self.fence.mark() {
++            Mark::Open => Ok(true),
++            Mark::Asking | Mark::Ready | Mark::Unsure => self.asked().await,
++            mark @ Mark::Following { until, .. } => {
++                let last = self.log.get_log_state().await?.last_log_id;
++                if mark.reached(last) {
++                    self.open("it holds what the others held").await?;
++                    return Ok(true);
++                }
++                say(&mut self.said, || {
++                    format!(
++                        "it holds the log up to {}, and the others held {}",
++                        shown(last),
++                        shown(until)
++                    )
++                });
++                self.asked().await
++            }
++        }
++    }
++
++    async fn asked(&mut self) -> std::io::Result<bool> {
++        let others: Vec<(u64, BasicNode)> = self
++            .controls
++            .iter()
++            .filter(|(id, _)| **id != self.me)
++            .map(|(id, node)| (*id, node.clone()))
++            .collect();
++        let asking = others.iter().map(|(id, node)| {
++            let (id, at, proof) = (*id, node.addr.clone(), self.proof.clone());
++            tokio::spawn(async move { (id, standing(id, &at, &proof).await) })
++        });
++        // What a node that takes part answered is as good later as it was when
++        // it came: this node had lost its keep by then.
++        self.answers.retain(|_, stood| stood.mark == Mark::Open);
++        let mut silent = Vec::new();
++        for asking in asking.collect::<Vec<_>>() {
++            let (id, answer) = asking.await.map_err(io)?;
++            match answer {
++                Ok(stood) => {
++                    self.answers.insert(id, stood);
++                }
++                Err(why) if !self.answers.contains_key(&id) => silent.push((id, why)),
++                Err(_) => {}
++            }
++        }
++        let answers: Vec<Stood> = self.answers.values().copied().collect();
++        if !self.fence.mark().knows_enough(&answers, others.len()) {
++            say(&mut self.said, || {
++                silent
++                    .iter()
++                    .map(|(id, why)| {
++                        let at = self.controls.get(id).map_or("", |node| node.addr.as_str());
++                        format!("the control node at {at} has not said how far it is: {why}")
++                    })
++                    .collect::<Vec<_>>()
++                    .join("; ")
++            });
++            return Ok(false);
++        }
++        let mut own = stood(&self.raft, Some(&self.fence)).await.map_err(io)?;
++        own.last = self.log.get_log_state().await?.last_log_id;
++        let unsure = matches!(
++            own.mark,
++            Mark::Unsure | Mark::Following { unsure: true, .. }
++        );
++        match next(self.me, &own, &answers) {
++            Next::Ready { floor } => {
++                if let Some(floor) = floor {
++                    self.took(floor).await?;
++                }
++                self.fence.put(&self.log, Mark::Ready).await?;
++                Ok(false)
++            }
++            Next::Found => {
++                self.open("it has nothing, and has forgotten no change")
++                    .await?;
++                let own = stood(&self.raft, None).await.map_err(io)?;
++                if own.vote.leader_id().term == 0 {
++                    self.raft.trigger().elect(false).await.map_err(io)?;
++                }
++                Ok(true)
++            }
++            Next::Follow { floor, until } => {
++                self.took(floor).await?;
++                self.fence
++                    .put(&self.log, Mark::Following { until, unsure })
++                    .await?;
++                tracing::info!(
++                    until = shown(until),
++                    "the other control nodes have said how far they are: this node follows, and takes part once its log holds that"
++                );
++                Ok(false)
++            }
++            Next::Nearer { until } => {
++                self.fence
++                    .put(&self.log, Mark::Following { until, unsure })
++                    .await?;
++                Ok(false)
++            }
++            Next::Wait => {
++                say(&mut self.said, || {
++                    "another control node may have forgotten something too, or runs a build without the fence: this one asks again until that is over".to_owned()
++                });
++                Ok(false)
++            }
++        }
++    }
++
++    /// Has the node keep `floor` as its own vote, unless it keeps a higher one.
++    ///
++    /// A node that led before may lead again behind its fence. While the others
++    /// answer it, openraft refuses each vote for another, for as long as the
++    /// lease of the leader runs. So the call says that this leader itself gives
++    /// its place up.
++    async fn took(&self, floor: VoteOf<Types>) -> std::io::Result<()> {
++        let own = stood(&self.raft, Some(&self.fence)).await.map_err(io)?;
++        if own.vote >= floor {
++            return Ok(());
++        }
++        let mut asked = VoteRequest::new(floor, own.last);
++        asked.leadership_transfer_from = Some(own.vote);
++        let answer = self.raft.vote(asked).await.map_err(io)?;
++        match answer.vote >= floor {
++            true => Ok(()),
++            false => Err(std::io::Error::other(format!(
++                "its vote stays at {}, under {floor}",
++                answer.vote
++            ))),
++        }
++    }
++
++    async fn open(&self, why: &'static str) -> std::io::Result<()> {
++        self.fence.put(&self.log, Mark::Open).await?;
++        self.raft.runtime_config().elect(true);
++        tracing::info!(
++            why,
++            "the fence of this control node is lifted: it takes part"
++        );
++        Ok(())
++    }
++}
++
++/// Says what the node waits for, when it last did so [`SAY`] ago or never.
++fn say(said: &mut Option<tokio::time::Instant>, what: impl FnOnce() -> String) {
++    if said.is_some_and(|said| said.elapsed() < SAY) {
++        return;
++    }
++    *said = Some(tokio::time::Instant::now());
++    tracing::warn!(
++        waits_for = what(),
++        "this control node may have forgotten something: it is behind its fence, and takes part once it holds what the others do"
++    );
++}
++
++fn shown(at: Option<LogIdOf<Types>>) -> String {
++    at.map_or_else(|| "nothing".to_owned(), |at| at.to_string())
++}
++
++/// How far the control node `id`, at `at`, says it is.
++async fn standing(id: u64, at: &str, proof: &NodeProof) -> Result<Stood, String> {
++    let channel = virtax_program::node_channel(at, ports::REPLICA).map_err(|e| e.to_string())?;
++    let mut replica = ReplicaClient::with_interceptor(channel, proof.carry());
++    let late = |_| format!("no answer within {ANSWER:?}");
++    let answer = tokio::time::timeout(ANSWER, replica.standing(StandingRequest {}))
++        .await
++        .map_err(late)?;
++    let answer = match answer {
++        Err(status) if status.code() == Code::Unimplemented => {
++            // It runs a build without the fence. So it is asked for its vote,
++            // by nobody, who holds nothing: it says no, with its own vote and
++            // its last entry, and nothing changes there.
++            let asked = VoteRequest::<Types>::new(
++                VoteOf::<Types>::from_leader_id(
++                    LeaderIdOf::<Types> {
++                        term: 0,
++                        node_id: 0,
++                    },
++                    false,
++                ),
++                None,
++            );
++            let raft = serde_json::to_vec(&asked).map_err(|error| error.to_string())?;
++            let answer = tokio::time::timeout(ANSWER, replica.vote(Asked { r#for: None, raft }))
++                .await
++                .map_err(late)?
++                .map_err(|status| status.message().to_owned())?
++                .into_inner();
++            let answer: Result<VoteResponse<Types>, String> =
++                serde_json::from_slice(&answer.raft).map_err(|error| error.to_string())?;
++            return answer.map(|answer| Stood {
++                mark: Mark::Unsure,
++                vote: answer.vote,
++                last: answer.last_log_id,
++            });
++        }
++        answer => answer
++            .map_err(|status| status.message().to_owned())?
++            .into_inner(),
++    };
++    if answer.id != id {
++        return Err("another node answers there".to_owned());
++    }
++    serde_json::from_slice(&answer.stood).map_err(|error| error.to_string())
++}
+diff --git a/cluster/src/raft/log.rs b/cluster/src/raft/log.rs
+index 0cc7db0..afefcae 100644
+--- a/cluster/src/raft/log.rs
++++ b/cluster/src/raft/log.rs
+@@ -19,6 +19,7 @@ use super::{Types, io};
+ const VOTE: &str = "vote";
+ const COMMITTED: &str = "committed";
+ const PURGED: &str = "purged";
++const FENCE: &str = "fence";
+ const FIRST_PAUSE: Duration = Duration::from_secs(1);
+ const LONGEST_PAUSE: Duration = Duration::from_secs(30);
+ const REOPENING: Duration = Duration::from_millis(100);
+@@ -406,6 +407,15 @@ impl Log {
+         .await
+     }
+ 
++    /// What the node keeps about its fence, if it ever had one.
++    pub(super) async fn mark(&self) -> io::Result<Option<super::fence::Mark>> {
++        self.read(FENCE).await
++    }
++
++    pub(super) async fn save_mark(&self, mark: &super::fence::Mark) -> io::Result<()> {
++        self.write(FENCE, mark).await
++    }
++
+     async fn last(&self) -> io::Result<Option<LogIdOf<Types>>> {
+         last_in(&self.current().await)
+     }
+diff --git a/cluster/src/raft/mod.rs b/cluster/src/raft/mod.rs
+index 51e7c30..3d32199 100644
+--- a/cluster/src/raft/mod.rs
++++ b/cluster/src/raft/mod.rs
+@@ -1,4 +1,6 @@
+ pub(crate) mod entry;
++pub(crate) mod fence;
++pub(crate) mod fencing;
+ mod log;
+ mod machine;
+ pub(crate) mod made;
+@@ -120,11 +122,13 @@ pub fn voters(
+ }
+ 
+ pub fn id(name: &NodeName) -> u64 {
+-    name.as_str()
+-        .bytes()
+-        .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+-        })
++    hashed(name.as_str().bytes())
++}
++
++fn hashed(bytes: impl Iterator<Item = u8>) -> u64 {
++    bytes.fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
++        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
++    })
+ }
+ 
+ #[derive(Debug, thiserror::Error)]
+@@ -294,7 +298,29 @@ pub(crate) async fn start_applying(
+     network: Network,
+     applies: crate::proto::Applies,
+ ) -> Result<(Raft, Arc<Shared>), Unstarted> {
+-    Box::pin(started(name, keep, network, applies)).await
++    Box::pin(started(name, keep, network, applies, None))
++        .await
++        .map(|started| (started.raft, started.shared))
++}
++
++/// `start_applying`, with the node's log and its fence, when it is `fenced`
++/// with the control nodes: a node with an empty keep is behind it.
++pub(crate) async fn start_node(
++    name: &NodeName,
++    keep: &Path,
++    network: Network,
++    applies: crate::proto::Applies,
++    fenced: Option<&std::collections::BTreeMap<u64, openraft::BasicNode>>,
++) -> Result<Started, Unstarted> {
++    Box::pin(started(name, keep, network, applies, fenced)).await
++}
++
++/// A node's raft as it started, with its log and its fence if it has one.
++pub(crate) struct Started {
++    pub(crate) raft: Raft,
++    pub(crate) shared: Arc<Shared>,
++    pub(crate) log: Log,
++    pub(crate) fence: Option<fencing::Fence>,
+ }
+ 
+ async fn started(
+@@ -302,7 +328,8 @@ async fn started(
+     keep: &Path,
+     network: Network,
+     applies: crate::proto::Applies,
+-) -> Result<(Raft, Arc<Shared>), Unstarted> {
++    fenced: Option<&std::collections::BTreeMap<u64, openraft::BasicNode>>,
++) -> Result<Started, Unstarted> {
+     if let Some(why) = older_keep(keep, applies).map_err(Unstarted::State)? {
+         return Err(Unstarted::State(std::io::Error::other(why)));
+     }
+@@ -311,6 +338,14 @@ async fn started(
+     }
+     std::fs::create_dir_all(keep).map_err(Unstarted::Log)?;
+     let mut log = Log::open(&keep.join("log")).map_err(Unstarted::Log)?;
++    let fence = match fenced {
++        Some(controls) => Some(
++            fencing::Fence::of(&mut log, controls)
++                .await
++                .map_err(Unstarted::Log)?,
++        ),
++        None => None,
++    };
+     let machine = Box::pin(Machine::open_applying(
+         &keep.join("state.sqlite"),
+         &mut log,
+@@ -326,16 +361,28 @@ async fn started(
+         election_timeout_min: 1000,
+         election_timeout_max: ELECTION_TIMEOUT_MAX,
+         allow_log_reversion: Some(true),
++        enable_elect: fence.as_ref().is_none_or(|fence| fence.mark().stands()),
+         max_payload_entries: crate::sizes::ENTRIES_AT_ONCE,
+         ..Default::default()
+     }
+     .validate()
+     .map_err(|error| Unstarted::Raft(error.into()))?;
+     let network = network.following(log.rules());
+-    let raft = Box::pin(Raft::new(id(name), Arc::new(config), network, log, machine))
+-        .await
+-        .map_err(|error| Unstarted::Raft(error.into()))?;
+-    Ok((raft, shared))
++    let raft = Box::pin(Raft::new(
++        id(name),
++        Arc::new(config),
++        network,
++        log.clone(),
++        machine,
++    ))
++    .await
++    .map_err(|error| Unstarted::Raft(error.into()))?;
++    Ok(Started {
++        raft,
++        shared,
++        log,
++        fence,
++    })
+ }
+ 
+ /// How many entries each node is behind the leader `metrics` are of, by its
+diff --git a/cluster/src/replica.rs b/cluster/src/replica.rs
+index da15b58..8c619bd 100644
+--- a/cluster/src/replica.rs
++++ b/cluster/src/replica.rs
+@@ -6,16 +6,22 @@ use tonic::{Request, Response, Status};
+ 
+ use crate::proto::restore_piece::Piece;
+ use crate::proto::{
+-    LearnAnswer, LearnRequest, RestoreAnswer, RestorePiece, RestoreRequest, VoteAnswer,
+-    VoteRequest as Asked, replica_server,
++    LearnAnswer, LearnRequest, RestoreAnswer, RestorePiece, RestoreRequest, StandingAnswer,
++    StandingRequest, VoteAnswer, VoteRequest as Asked, replica_server,
+ };
+ use std::path::PathBuf;
+ use std::sync::Arc;
+ 
+ use crate::heard::Heard;
++use crate::raft::fencing::{self, Fence};
+ use crate::raft::{Raft, Types};
+ 
+-pub struct Replica(Option<Raft>, Arc<Heard>, Option<Receiving>);
++pub struct Replica(
++    Option<Raft>,
++    Arc<Heard>,
++    Option<Receiving>,
++    Option<(u64, Option<Fence>)>,
++);
+ 
+ /// How long a node taking in a state sent row by row waits for its next
+ /// piece before it gives the state up, and with it the lock that holds the
+@@ -59,7 +65,21 @@ impl Receiving {
+ 
+ impl Replica {
+     pub(crate) fn new(raft: Option<Raft>, heard: Arc<Heard>, receiving: Option<Receiving>) -> Self {
+-        Self(raft, heard, receiving)
++        Self(raft, heard, receiving, None)
++    }
++
++    /// As the control node `id`, behind `fence` if it has one.
++    pub(crate) fn of_control(self, id: u64, fence: Option<Fence>) -> Self {
++        Self(self.0, self.1, self.2, Some((id, fence)))
++    }
++
++    fn fence(&self) -> Option<&Fence> {
++        self.3.as_ref().and_then(|(_, fence)| fence.as_ref())
++    }
++
++    /// Refuses a leader's changes while this node's fence has it.
++    fn hears(&self) -> Result<(), Status> {
++        self.fence().map_or(Ok(()), Fence::hears)
+     }
+ 
+     fn raft(&self) -> Result<&Raft, Status> {
+@@ -82,6 +102,7 @@ fn answer<T: Serialize, E: std::fmt::Display>(result: Result<T, E>) -> Result<Ve
+ impl replica_server::Replica for Replica {
+     async fn learn(&self, request: Request<LearnRequest>) -> Result<Response<LearnAnswer>, Status> {
+         let raft = self.raft()?;
++        self.hears()?;
+         let request = request.into_inner();
+         let mut rpc: AppendEntriesRequest<Types> = read(&request.raft)?;
+         if !request.entries.is_empty() {
+@@ -132,6 +153,7 @@ impl replica_server::Replica for Replica {
+         request: Request<tonic::Streaming<RestorePiece>>,
+     ) -> Result<Response<RestoreAnswer>, Status> {
+         let raft = self.raft()?;
++        self.hears()?;
+         let receiving = self
+             .2
+             .as_ref()
+@@ -202,6 +224,9 @@ impl replica_server::Replica for Replica {
+     async fn vote(&self, request: Request<Asked>) -> Result<Response<VoteAnswer>, Status> {
+         let raft = self.raft()?;
+         let rpc: VoteRequest<Types> = read(&request.into_inner().raft)?;
++        if let Some(fence) = self.fence() {
++            fence.votes_for(rpc.last_log_id)?;
++        }
+         let asked = rpc.vote;
+         let result = raft.vote(rpc).await;
+         let granted = result
+@@ -212,6 +237,23 @@ impl replica_server::Replica for Replica {
+             raft: answer(result)?,
+         }))
+     }
++
++    async fn standing(
++        &self,
++        _request: Request<StandingRequest>,
++    ) -> Result<Response<StandingAnswer>, Status> {
++        let raft = self.raft()?;
++        let (id, fence) = self
++            .3
++            .as_ref()
++            .ok_or_else(|| Status::unimplemented("this node is no control node"))?;
++        let stood = fencing::stood(raft, fence.as_ref()).await?;
++        Ok(Response::new(StandingAnswer {
++            id: *id,
++            stood: serde_json::to_vec(&stood)
++                .map_err(|error| Status::internal(error.to_string()))?,
++        }))
++    }
+ }
+ 
+ #[cfg(test)]

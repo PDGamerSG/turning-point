@@ -1,0 +1,114 @@
+# Run the released Virtax 0.1.30 and the same source with our third patch through the same power cut, and walk the
+# patch through every order of events in a model. Nothing here is paid for, and nothing is posted.
+name: fence
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "virtax-patch/fence/**"
+      - "!virtax-patch/fence/*.md"
+      - "!virtax-patch/fence/*.tsv"
+      - ".github/workflows/fence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fence-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: fence-registry-v0.1.30
+      - run: ./virtax-patch/fence/build.sh fence runs/fence
+      - run: sha256sum runs/fence/bin/virtax-control
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fence-control
+          path: runs/fence/bin
+          retention-days: 7
+          if-no-files-found: error
+
+  staging:
+    name: The power cut, ${{ matrix.build }}
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [released, fence]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The released build gives its virtax-control to the one side, and its vx to both.
+      - run: ./virtax-patch/fence/build.sh released runs/released
+      - if: matrix.build == 'fence'
+        uses: actions/download-artifact@v4
+        with:
+          name: fence-control
+          path: runs/fence/bin
+      - run: chmod +x runs/*/bin/virtax-control
+      # A few runs more where one may not count, so that ten do.
+      - run: >-
+          ./virtax-patch/fence/runs.sh ${{ matrix.build }} runs/${{ matrix.build }}/bin runs/released runs/out
+          lost=14 partly=14 kept=14 new=10 old=5 snap=8
+          ${{ matrix.build == 'fence' && 'again=14 floor=5 upgrade=5 once=5 mixed=8 unready=4 late=4 copy=3 lease=8' || '' }}
+      - name: Judge
+        shell: bash
+        run: python3 virtax-patch/fence/judge.py runs/out ${{ matrix.build }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runs-${{ matrix.build }}
+          path: runs/out
+          retention-days: 30
+
+  model:
+    name: The model, ${{ matrix.part }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [walks, chance, mistakes]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: ./virtax-patch/fence/model/walk.sh build runs/model
+      - shell: bash
+        run: ONLY=${{ matrix.part }} ./virtax-patch/fence/model/all.sh runs/model | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-${{ matrix.part }}
+          path: runs/model/*.txt
+          retention-days: 30
+
+  tests:
+    name: Virtax's own tests with the patch
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/registry
+          key: fence-tests-v0.1.30
+      # One of the tests runs a copy of `id` under another name. The one of Ubuntu 26.04 refuses that, also for a
+      # Virtax without the patch. This runner is thrown away.
+      - run: sudo ln -sf gnuid /usr/bin/id
+      - run: ./virtax-patch/fence/build.sh test runs/tests

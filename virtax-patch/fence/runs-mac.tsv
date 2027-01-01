@@ -1,0 +1,186 @@
+build	staging	run	result
+fence	again	1	confirmed=36 while_held=6 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1640 after_ms=3140
+fence	again	2	confirmed=36 while_held=6 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=2420 after_ms=3320
+fence	again	3	confirmed=36 while_held=6 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1260 after_ms=3820
+fence	again	4	confirmed=109 while_held=10 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=2280 after_ms=3720
+fence	again	5	confirmed=90 while_held=19 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1920 after_ms=3770
+fence	again	6	confirmed=137 while_held=24 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1950 after_ms=3810
+fence	again	7	confirmed=78 while_held=16 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1030 after_ms=3140
+fence	again	8	confirmed=75 while_held=15 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1900 after_ms=3820
+fence	again	9	confirmed=79 while_held=13 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1070 after_ms=3770
+fence	again	10	confirmed=132 while_held=18 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1360 after_ms=3130
+fence	again	11	confirmed=104 while_held=19 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=800 after_ms=3370
+fence	again	12	confirmed=106 while_held=16 lost=0 silent=0 fenced_starts=3 leader_before_last=none agree_ms=1060 after_ms=3340
+fence	copy	1	confirmed=13 while_held=2 lost=3 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+fence	copy	2	confirmed=11 while_held=2 lost=2 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+fence	copy	3	confirmed=14 while_held=2 lost=1 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+fence	copy	4	confirmed=13 while_held=3 lost=2 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+fence	floor	1	newer_leader_ms=5060 followed=1 led_by=none lost=0 old_leader_ms=never agree_ms=2550
+fence	floor	2	newer_leader_ms=5100 followed=1 led_by=none lost=0 old_leader_ms=never agree_ms=3660
+fence	floor	3	newer_leader_ms=5440 followed=1 led_by=none lost=0 old_leader_ms=never agree_ms=1830
+fence	floor	4	newer_leader_ms=5040 followed=1 led_by=none lost=0 old_leader_ms=never agree_ms=2010
+fence	floor	5	newer_leader_ms=5160 followed=1 led_by=none lost=0 old_leader_ms=never agree_ms=2720
+fence	kept	1	confirmed=112 while_held=15 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=680 after_ms=20
+fence	kept	2	confirmed=109 while_held=15 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=680 after_ms=90
+fence	kept	3	confirmed=109 while_held=22 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=670 after_ms=60
+fence	kept	4	confirmed=118 while_held=21 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=680 after_ms=20
+fence	kept	5	confirmed=117 while_held=20 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=660 after_ms=20
+fence	kept	6	confirmed=123 while_held=23 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-2 agree_ms=670 after_ms=140
+fence	kept	7	confirmed=85 while_held=14 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=2010 after_ms=150
+fence	kept	8	confirmed=85 while_held=14 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=2050 after_ms=180
+fence	kept	9	confirmed=100 while_held=16 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=1890 after_ms=30
+fence	kept	10	confirmed=43 while_held=16 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-2 agree_ms=660 after_ms=30
+fence	kept	11	confirmed=44 while_held=6 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=690 after_ms=20
+fence	kept	12	confirmed=44 while_held=6 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=690 after_ms=20
+fence	late	1	confirmed=41 waited=yes released_ms=1680 lost=0 agree_ms=1990 after_ms=170 all_ms=2650
+fence	late	2	confirmed=41 waited=yes released_ms=1500 lost=0 agree_ms=1370 after_ms=150 all_ms=2020
+fence	late	3	confirmed=41 waited=yes released_ms=2590 lost=0 agree_ms=1730 after_ms=270 all_ms=2950
+fence	late	4	confirmed=41 waited=yes released_ms=1910 lost=0 agree_ms=1750 after_ms=140 all_ms=2120
+fence	lease	1	confirmed=23 led=yes leader_term=4 emptied_term=6 lost=0 agree_ms=1640 all_ms=1660 after_ms=3190
+fence	lease	2	confirmed=23 led=yes leader_term=4 emptied_term=4 lost=0 agree_ms=1940 all_ms=1960 after_ms=3240
+fence	lease	3	confirmed=23 led=yes leader_term=4 emptied_term=5 lost=0 agree_ms=1660 all_ms=1690 after_ms=4000
+fence	lease	4	confirmed=23 led=yes leader_term=1 emptied_term=10 lost=0 agree_ms=2110 all_ms=2110 after_ms=3800
+fence	lease	5	confirmed=23 led=yes leader_term=1 emptied_term=9 lost=0 agree_ms=1830 all_ms=1840 after_ms=3130
+fence	lease	6	confirmed=23 led=yes leader_term=3 emptied_term=10 lost=0 agree_ms=1300 all_ms=1310 after_ms=3750
+fence	lease	7	confirmed=23 led=yes leader_term=3 emptied_term=10 lost=0 agree_ms=1270 all_ms=1280 after_ms=3450
+fence	lease	8	confirmed=23 led=yes leader_term=3 emptied_term=9 lost=0 agree_ms=1240 all_ms=1260 after_ms=3140
+fence	lease	9	confirmed=23 led=yes leader_term=1 emptied_term=10 lost=0 agree_ms=2320 all_ms=2320 after_ms=4580
+fence	lease	10	confirmed=23 led=yes leader_term=1 emptied_term=10 lost=0 agree_ms=2320 all_ms=2320 after_ms=3350
+fence	lost	1	confirmed=19 while_held=1 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2740 after_ms=4290
+fence	lost	2	confirmed=18 while_held=1 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=4310 after_ms=3390
+fence	lost	3	confirmed=22 while_held=9 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=3610 after_ms=4410
+fence	lost	4	confirmed=20 while_held=3 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=3310 after_ms=3150
+fence	lost	5	confirmed=13 while_held=2 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1950 after_ms=3130
+fence	lost	6	confirmed=21 while_held=6 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2720 after_ms=3340
+fence	lost	7	confirmed=83 while_held=5 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2920 after_ms=3340
+fence	lost	8	confirmed=67 while_held=14 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1490 after_ms=3420
+fence	lost	9	confirmed=85 while_held=13 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=4660 after_ms=3350
+fence	lost	10	confirmed=74 while_held=11 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=3630 after_ms=3190
+fence	lost	11	confirmed=73 while_held=10 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2790 after_ms=3910
+fence	lost	12	confirmed=21 while_held=4 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=4540 after_ms=3130
+fence	mixed	1	first_ms=4190 same=yes
+fence	mixed	2	first_ms=4540 same=yes
+fence	mixed	3	first_ms=3550 same=yes
+fence	mixed	4	first_ms=1330 same=yes
+fence	mixed	5	first_ms=4000 same=yes
+fence	mixed	6	first_ms=4310 same=yes
+fence	mixed	7	first_ms=3960 same=yes
+fence	mixed	8	first_ms=3480 same=yes
+fence	new	1	first_ms=670 agree_ms=60
+fence	new	2	first_ms=670 agree_ms=60
+fence	new	3	first_ms=670 agree_ms=60
+fence	new	4	first_ms=660 agree_ms=60
+fence	new	5	first_ms=660 agree_ms=60
+fence	new	6	first_ms=670 agree_ms=60
+fence	new	7	first_ms=650 agree_ms=70
+fence	new	8	first_ms=640 agree_ms=70
+fence	new	9	first_ms=650 agree_ms=70
+fence	new	10	first_ms=1730 agree_ms=50
+fence	old	1	newer_leader_ms=5140 followed=0 led_by=none lost=0 old_leader_ms=never agree_ms=340
+fence	old	2	newer_leader_ms=5160 followed=0 led_by=none lost=0 old_leader_ms=never agree_ms=2760
+fence	old	3	newer_leader_ms=5160 followed=0 led_by=none lost=0 old_leader_ms=never agree_ms=810
+fence	old	4	newer_leader_ms=5160 followed=0 led_by=none lost=0 old_leader_ms=never agree_ms=2100
+fence	old	5	newer_leader_ms=5190 followed=0 led_by=none lost=0 old_leader_ms=never agree_ms=780
+fence	once	1	confirmed=45 while_held=9 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2320 after_ms=4150
+fence	once	2	confirmed=44 while_held=9 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1710 after_ms=3140
+fence	once	3	confirmed=40 while_held=9 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2190 after_ms=3780
+fence	once	4	confirmed=87 while_held=14 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1720 after_ms=20
+fence	once	5	confirmed=76 while_held=10 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1930 after_ms=3150
+fence	once	6	confirmed=89 while_held=12 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1470 after_ms=30
+fence	partly	1	part=79 whole=229 died=yes confirmed=220 while_held=19 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2010 after_ms=3340
+fence	partly	2	part=143 whole=233 died=yes confirmed=224 while_held=21 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1470 after_ms=3550
+fence	partly	3	part=15 whole=233 died=yes confirmed=224 while_held=21 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1740 after_ms=3210
+fence	partly	4	part=79 whole=228 died=yes confirmed=220 while_held=17 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1690 after_ms=3420
+fence	partly	5	part=143 whole=227 died=yes confirmed=219 while_held=18 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1450 after_ms=3750
+fence	partly	6	part=15 whole=233 died=yes confirmed=224 while_held=23 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2280 after_ms=3370
+fence	partly	7	part=79 whole=228 died=yes confirmed=220 while_held=17 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=4890 after_ms=3200
+fence	partly	8	part=143 whole=227 died=yes confirmed=218 while_held=18 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1930 after_ms=3130
+fence	partly	9	part=15 whole=235 died=yes confirmed=226 while_held=22 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=1930 after_ms=3140
+fence	partly	10	part=79 whole=229 died=yes confirmed=221 while_held=17 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2180 after_ms=3350
+fence	partly	11	part=143 whole=226 died=yes confirmed=218 while_held=16 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2230 after_ms=3590
+fence	partly	12	part=15 whole=226 died=yes confirmed=217 while_held=17 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=2210 after_ms=3140
+fence	snap	1	compacted=2 snapshot_lines=6 confirmed=25 while_held=5 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=6130 after_ms=6990
+fence	snap	2	compacted=2 snapshot_lines=6 confirmed=26 while_held=4 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=5670 after_ms=3760
+fence	snap	3	compacted=2 snapshot_lines=6 confirmed=26 while_held=5 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=6090 after_ms=3150
+fence	snap	4	compacted=2 snapshot_lines=6 confirmed=22 while_held=3 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=9320 after_ms=3710
+fence	snap	5	compacted=2 snapshot_lines=6 confirmed=27 while_held=5 lost=0 silent=0 fenced_starts=1 leader_before_last=none agree_ms=7870 after_ms=3570
+fence	snap	6	compacted=2 snapshot_lines=6 confirmed=22 while_held=3 lost=0 silent=1 fenced_starts=1 leader_before_last=none agree_ms=never after_ms=skipped
+fence	unready	1	two_alone=no first_ms=1170 agree_ms=310
+fence	unready	2	two_alone=no first_ms=1170 agree_ms=310
+fence	unready	3	two_alone=no first_ms=1170 agree_ms=1410
+fence	unready	4	two_alone=yes first_ms=11720 agree_ms=1960
+fence	upgrade	1	confirmed=889 longest_gap_ms=1740 lost=0 agree_ms=740 through=3 after_ms=120 unsure=3
+fence	upgrade	2	confirmed=838 longest_gap_ms=1040 lost=0 agree_ms=730 through=3 after_ms=130 unsure=3
+fence	upgrade	3	confirmed=748 longest_gap_ms=790 lost=0 agree_ms=110 through=3 after_ms=310 unsure=3
+fence	upgrade	4	confirmed=795 longest_gap_ms=1970 lost=0 agree_ms=100 through=3 after_ms=50 unsure=3
+fence	upgrade	5	confirmed=719 longest_gap_ms=730 lost=0 agree_ms=100 through=3 after_ms=30 unsure=3
+ninth	lease	1	confirmed=22 led=yes leader_term=1 emptied_term=9 lost=22 agree_ms=never all_ms=30080 after_ms=skipped
+ninth	lease	2	confirmed=22 led=yes leader_term=1 emptied_term=9 lost=22 agree_ms=never all_ms=30080 after_ms=skipped
+ninth	lease	3	confirmed=22 led=yes leader_term=1 emptied_term=9 lost=22 agree_ms=never all_ms=30080 after_ms=skipped
+released	kept	1	confirmed=146 while_held=27 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=470 after_ms=270
+released	kept	2	confirmed=145 while_held=27 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=470 after_ms=340
+released	kept	3	confirmed=181 while_held=30 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=660 after_ms=20
+released	kept	4	confirmed=181 while_held=30 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=660 after_ms=20
+released	kept	5	confirmed=174 while_held=29 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=650 after_ms=40
+released	kept	6	confirmed=174 while_held=29 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=660 after_ms=40
+released	kept	7	confirmed=162 while_held=18 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=660 after_ms=20
+released	kept	8	confirmed=145 while_held=23 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=650 after_ms=50
+released	kept	9	confirmed=114 while_held=25 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=680 after_ms=20
+released	kept	10	confirmed=117 while_held=22 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=120 after_ms=70
+released	kept	21	confirmed=176 while_held=31 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=660 after_ms=20
+released	kept	22	confirmed=176 while_held=31 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=660 after_ms=20
+released	kept	23	confirmed=176 while_held=31 lost=0 silent=0 fenced_starts=0 leader_before_last=ctl-3 agree_ms=660 after_ms=20
+released	lost	1	confirmed=216 while_held=37 lost=38 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	2	confirmed=216 while_held=37 lost=38 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	3	confirmed=26 while_held=3 lost=3 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	4	confirmed=28 while_held=4 lost=4 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	5	confirmed=158 while_held=29 lost=29 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	6	confirmed=159 while_held=29 lost=29 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	7	confirmed=24 while_held=4 lost=4 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	8	confirmed=18 while_held=1 lost=2 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	9	confirmed=59 while_held=18 lost=18 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	10	confirmed=67 while_held=19 lost=19 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	11	confirmed=162 while_held=21 lost=21 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	21	confirmed=174 while_held=31 lost=32 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	22	confirmed=172 while_held=31 lost=31 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	lost	23	confirmed=173 while_held=31 lost=32 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	new	1	first_ms=70 agree_ms=310
+released	new	2	first_ms=70 agree_ms=310
+released	new	3	first_ms=70 agree_ms=550
+released	new	4	first_ms=50 agree_ms=1120
+released	new	5	first_ms=570 agree_ms=40
+released	new	6	first_ms=570 agree_ms=40
+released	new	7	first_ms=50 agree_ms=50
+released	new	8	first_ms=50 agree_ms=50
+released	new	9	first_ms=90 agree_ms=800
+released	new	10	first_ms=90 agree_ms=800
+released	old	1	newer_leader_ms=5150 followed=0 lost=2 old_leader_ms=4750 agree_ms=never
+released	old	2	newer_leader_ms=5130 followed=0 lost=1 old_leader_ms=4740 agree_ms=never
+released	old	3	newer_leader_ms=5140 followed=0 lost=2 old_leader_ms=4760 agree_ms=never
+released	old	4	newer_leader_ms=5130 followed=0 lost=1 old_leader_ms=4760 agree_ms=never
+released	old	5	newer_leader_ms=5130 followed=0 lost=2 old_leader_ms=4750 agree_ms=never
+released	old	21	newer_leader_ms=5140 followed=0 led_by=old lost=2 old_leader_ms=4510 agree_ms=never
+released	old	22	newer_leader_ms=5140 followed=0 led_by=old lost=1 old_leader_ms=4520 agree_ms=never
+released	old	23	newer_leader_ms=5140 followed=0 led_by=old lost=2 old_leader_ms=4510 agree_ms=never
+released	partly	1	part=79 whole=237 died=yes confirmed=229 while_held=27 lost=28 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	2	part=143 whole=236 died=yes confirmed=228 while_held=24 lost=24 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	3	part=15 whole=223 died=yes confirmed=213 while_held=11 lost=11 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	4	part=79 whole=228 died=yes confirmed=219 while_held=16 lost=16 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	5	part=143 whole=225 died=yes confirmed=216 while_held=16 lost=16 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	6	part=15 whole=231 died=yes confirmed=222 while_held=21 lost=21 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	7	part=79 whole=235 died=yes confirmed=228 while_held=24 lost=24 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	8	part=143 whole=230 died=yes confirmed=223 while_held=19 lost=19 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	9	part=15 whole=222 died=yes confirmed=214 while_held=14 lost=14 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	10	part=79 whole=229 died=yes confirmed=220 while_held=17 lost=17 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	21	part=135 whole=241 died=yes confirmed=236 while_held=32 lost=31 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	22	part=199 whole=241 died=yes confirmed=236 while_held=32 lost=32 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	partly	23	part=15 whole=240 died=yes confirmed=235 while_held=30 lost=30 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	snap	21	compacted=2 snapshot_lines=6 confirmed=139 while_held=23 lost=23 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	snap	22	compacted=2 snapshot_lines=6 confirmed=140 while_held=24 lost=24 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	snap	23	compacted=2 snapshot_lines=6 confirmed=191 while_held=34 lost=35 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	snap	24	compacted=2 snapshot_lines=6 confirmed=191 while_held=34 lost=35 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	snap	25	compacted=2 snapshot_lines=6 confirmed=181 while_held=33 lost=34 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	snap	26	compacted=2 snapshot_lines=6 confirmed=181 while_held=33 lost=34 silent=0 fenced_starts=0 leader_before_last=ctl-1 agree_ms=never after_ms=skipped
+released	upgrade	21	confirmed=2095 longest_gap_ms=230 lost=0 agree_ms=80 through=3 after_ms=20 unsure=0
+released	upgrade	22	confirmed=2111 longest_gap_ms=220 lost=0 agree_ms=80 through=3 after_ms=20 unsure=0
+released	upgrade	23	confirmed=2093 longest_gap_ms=220 lost=0 agree_ms=70 through=3 after_ms=20 unsure=0

@@ -5,6 +5,7 @@ on:
   pull_request:
     paths:
       - "virtax-patch/**"
+      - "!virtax-patch/fence/**"
       - "scripts/prove_clock.py"
       - "scripts/prove_clock_group.py"
       - "scripts/prove_check_group.py"
