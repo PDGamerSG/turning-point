@@ -16,7 +16,30 @@ defaults:
   run:
     shell: bash
 jobs:
+  # The PR path filter sees all commits together. Publishing the tables alone
+  # must not start another 26 trials of the same code.
+  changes:
+    runs-on: ubuntu-26.04
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+      - id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          run=true
+          if [ -n "$BEFORE" ] && git diff --quiet "$BEFORE" HEAD -- .github/workflows/course.yml \
+              incidents/others/main.sh incidents/others/devops-labs; then
+            run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
   solve:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     name: linux-${{ matrix.lab }}
     strategy:
       fail-fast: false
@@ -45,6 +68,17 @@ jobs:
           test "$(ls runs/books/*.toml | wc -l)" = 26
           cp "runs/books/$LAB.toml" runs/course/
           ./scripts/room-image.sh "$COURSE"
+      - name: Check the authors' fix in a fresh copy of the image
+        # Keep the Virtax evidence even if this separate check fails.
+        continue-on-error: true
+        run: |
+          image="127.0.0.1:5000/${ROOM_IMAGE#*/}"
+          box=$(docker run -d --privileged --network none --cgroupns=private \
+            -v /var/lib/docker -v /var/lib/containerd "$image")
+          trap 'docker rm -fv "$box" >/dev/null' EXIT
+          docker exec "$box" timeout 60 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
+          docker exec "$box" docker load -q -i /incident/server.tar
+          docker exec "$box" timeout 300 /opt/labs/linux-lab/lab selftest "$LAB" 2>&1 | tee "runs/course/$LAB.selftest"
       - run: ./scripts/install-virtax.sh
         env:
           POOL_SIZE: 72GiB

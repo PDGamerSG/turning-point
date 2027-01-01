@@ -9,6 +9,12 @@ RUN apt-get update \
 COPY --from=docker /usr/local/bin/ /usr/local/bin/
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/
 
+# Static dockerd passes its 0000 umask to docker exec. Use a server's usual
+# 0022 so SSH and cron accept the files the lab writes.
+RUN cd /usr/local/bin && mv containerd-shim-runc-v2 /usr/local/libexec/ \
+ && printf '#!/bin/sh\numask 022\nexec /usr/local/libexec/containerd-shim-runc-v2 "$@"\n' > containerd-shim-runc-v2 \
+ && chmod 755 containerd-shim-runc-v2
+
 # The authors' files at one commit. A commit's name is the checksum of all it holds, and git checks it.
 COPY source.env /incident/
 RUN . /incident/source.env \

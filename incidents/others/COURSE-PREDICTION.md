@@ -82,3 +82,35 @@ We will record which processes are blocked. For each service with a finite
 by it or has memory in swap. We will split the file hash by top directory
 and record Docker's two network files separately. All 26 get the same changes.
 We will keep the individual checks as they are, even if they vary on replay.
+
+## Note before the final run, 1 January 2027
+
+The first three runs had a fault in our image. Commands run by
+`docker exec` inherited a umask of `0000`. The lab created files that
+anyone could write. In 13 SSH refused the client's config. In 18 cron
+ignored the new backup job. Even the authors' fixes could not pass.
+
+We will set the usual server umask of `0022` in the containerd shim for
+every lab. We will run the authors' self-test in a separate container
+before each Virtax trial. We will score the final run alone. A rejected
+table is no answer, even if an earlier run passed.
+
+In the [third run](https://github.com/PDGamerSG/turning-point/actions/runs/53091791785),
+a power cut in 24 left one extra directory at the root. Its hash matched
+an empty `/.pivot_root` directory with a random number after the name,
+owned by root and mode 0700. We will leave that temporary mount directory
+out of all 26 fingerprints. We still count files inside it.
+
+In 18 one replay changed the hash of `/var`. Running Debian's daily
+apt upgrade service in a local copy reproduced that exact hash. We will
+omit its new lock and package list backup in every lab. We will also
+omit the unchanged parent directories Docker lists only because of them.
+
+In 22 the same apt files explain both changes to `/var`, one on the
+server and one on the client. All four hashes matched before and after
+adding those files. In 08, 13, 17 and 19 no directory hash changed on
+replay in the third run. The earlier single hashes cannot tell us which
+files changed.
+
+In 21 the third run reached the shared 120 minute limit (exit 124)
+before it could write a table. The limit stays the same for all 26.

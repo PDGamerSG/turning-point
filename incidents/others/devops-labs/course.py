@@ -153,6 +153,31 @@ def interesting(path):
     )
 
 
+def file_digests(changes):
+    # Keep separate digests so a mismatch says which part changed.
+    groups = {}
+    for path, row in changes.items():
+        groups.setdefault(path.split("/")[1], {})[path] = row
+    # Debian's daily apt timer adds two files. Docker marks their parents changed too.
+    var = groups.get("var", {})
+    for path in ("/var/lib/apt/daily_lock", "/var/backups/apt.extended_states.0"):
+        row = var.get(path, [])
+        if len(row) == 6 and row[:5] == ["A", 0o644, 0, 0, ""]:
+            del var[path]
+            parent = path.rsplit("/", 1)[0]
+            if var.get(parent) == ["C", 0o755, 0, 0, ""] and not any(p.startswith(parent + "/") for p in var):
+                del var[parent]
+    digests = {}
+    for name, rows in groups.items():
+        if not rows:
+            continue
+        # A power cut can leave Docker's empty mount directory behind. Keep any contents.
+        if re.fullmatch(r"\.pivot_root[0-9]+", name) and rows == {f"/{name}": ["A", 0o700, 0, 0, ""]}:
+            continue
+        digests[name] = hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+    return digests
+
+
 def files(host):
     changes = {}
     for line in output("docker", "diff", host).splitlines():
@@ -176,14 +201,7 @@ def files(host):
         export.stdout.read()
         if export.wait():
             raise RuntimeError(f"cannot export {host}")
-    # Keep separate digests so a mismatch says which part changed.
-    groups = {}
-    for path, row in changes.items():
-        groups.setdefault(path.split("/")[1], {})[path] = row
-    digests = {
-        name: hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
-        for name, rows in groups.items()
-    }
+    digests = file_digests(changes)
     # Docker keeps these two files outside the writable layer.
     for path in ("/etc/hosts", "/etc/resolv.conf"):
         data = subprocess.check_output(["docker", "cp", f"{host}:{path}", "-"])

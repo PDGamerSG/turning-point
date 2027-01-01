@@ -138,3 +138,32 @@ def test_a_blocked_worker_and_a_service_over_its_limit_are_visible(tmp_path):
     }
     (service / "memory.high").write_text("max")
     assert not module["pressure"](["worker.service"], tmp_path)
+
+
+def test_only_an_empty_temporary_mount_at_the_root_is_ignored():
+    digests = runpy.run_path(str(COURSE / "course.py"))["file_digests"]
+    mount = "/.pivot_root4071725732"
+    directory = ["A", 0o700, 0, 0, ""]
+    files = {"/etc/example": ["A", 0o644, 0, 0, "", "content hash"]}
+    assert digests(files | {mount: directory}) == digests(files)
+    assert digests({mount: directory, mount + "/file": ["A"]})
+    assert digests({mount: [*directory, "content hash"]})
+    assert digests({"/home" + mount: directory})
+    assert digests({"/.pivot_root_config": directory})
+
+
+def test_daily_apt_files_do_not_hide_other_changes():
+    digests = runpy.run_path(str(COURSE / "course.py"))["file_digests"]
+    directory = ["C", 0o755, 0, 0, ""]
+    regular = ["A", 0o644, 0, 0, "", "hash"]
+    daily = {
+        "/var/lib/apt": directory,
+        "/var/lib/apt/daily_lock": regular,
+        "/var/backups": directory,
+        "/var/backups/apt.extended_states.0": regular,
+    }
+    assert digests(daily) == {}
+    lab = {"/var/backups": directory, "/var/backups/db": ["A", 0o755, 0, 0, ""]}
+    assert digests(lab | daily) == digests(lab) != {}
+    assert digests(daily | {"/var/lib/apt": ["C", 0o777, 0, 0, ""]})
+    assert digests(daily | {"/var/lib/apt/daily_lock": ["D"]})
