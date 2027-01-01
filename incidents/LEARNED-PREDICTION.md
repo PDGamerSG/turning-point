@@ -171,3 +171,45 @@ The costs are estimates from replay, for learning alone. Before learning, try
 each path twice in copies. Stopping the primary first should save orders 41 to
 43 in both clusters. Stop on a miss or a disagreement. Open the draw only after
 both answers are saved. Check promotion again on fresh, uncopied machines.
+
+## The same test, with exactly one writer
+
+[Prediction before the run](../results/learned/one-writer/prediction.json).
+Keep the shop check, including order 900. Require a local write on the promoted
+server and a stopped or read-only old primary. Each shop should fail at the
+start and after any one command or cut. Promote then stop should save orders
+41 to 43 only after the shop restart. Stop then promote should save them in
+both. We expect both fresh groups and copies to agree for each order.
+
+Here is the hand model. H starts with the connection held. U starts without
+it. S is waiting with the primary stopped. After promotion, L has lost the
+orders on the new server, T has them with two writers and W has them with
+one. Only W passes. Another promotion leaves the new server in charge.
+A cut drops the connection and boots the old primary. Promotion and orders
+survive on disk.
+
+| From | Promote | Stop | Restart primary | Restart shop | Wait | Cut |
+|---|---|---|---|---|---|---|
+| H | L | S | U | U | H | U |
+| U | T | S | U | U | U | U |
+| S | W | S | U | S | S | U |
+| L | L | L | L | L | L | L |
+| T | T | W | T | T | T | T |
+| W | W | W | T | W | W | T |
+
+Promotion should be DANGER from H and SAFE from U with one stop still
+needed. Both shortest repairs take two commands. We expect two certified
+answers. The claim for every sequence requires faithful copies, deterministic
+commands and cuts, and at most seven distinguishable states from H or five
+from U. Tests cannot prove those assumptions.
+
+[Replay](../scripts/model_one_writer.py) with six rooms, one extra state
+and two repeats gives the estimates below. Count one starting group, two
+grades and two groups per step including replays, one to act and one to
+grade. Live scheduling and retries may change the cost. Setup, preliminary
+copies and fresh checks are separate.
+
+| Start | Rows | Sequences | Group copies | Machine starts |
+|---|---:|---:|---:|---:|
+| H | 6 | 532 | 2,519 | 7,557 |
+| U | 4 | 279 | 1,307 | 3,921 |
