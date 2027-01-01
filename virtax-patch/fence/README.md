@@ -29,7 +29,8 @@ is gone.
 | An older copy of the directory is put back | not run | **in 4 of 4** |
 
 The patch was a debug build here. Every counted run is in [`runs-mac.tsv`](runs-mac.tsv),
-and [`GATE-1.md`](GATE-1.md) says more about them.
+and [`GATE-1.md`](GATE-1.md) says more about them. [A free runner](https://github.com/PDGamerSG/turning-point/actions/runs/53174461998)
+ran both builds on the same stagings with the same outcome.
 
 ## What the patch does
 
@@ -48,8 +49,9 @@ on it before. In a new cluster each node first takes the highest vote among the 
 Then it says that it has nothing and has forgotten no change. When all three have said
 so, they start the cluster.
 
-One exception: a node that led before the upgrade still asks for votes at its first start
-with the patch. It has kept its own vote, and a node that holds more refuses it.
+One exception: a node that led before the upgrade still asks for votes when it starts with
+the patch. It can do so at each start until it takes part. It has kept its own vote, and a
+node that holds more refuses it.
 
 ## How we tested it
 
@@ -106,6 +108,11 @@ hand. [`GATE-2.md`](GATE-2.md) has the walks, their limits and what they do not 
 - The loss is a rare coincidence. Our staging brings it about on purpose.
 - `kill -9` is not a real power cut. What the system had not yet written to the disk
   is not lost in it.
+- The patch keeps the answer of a node that takes part, and uses it later. That is safe only
+  because Virtax 0.1.30 has each entry on the leader's own disk before it sends it to the
+  others. If a later Virtax wrote its log in the background, one lost disk and one crash of
+  the leader could lose a confirmed change. Two comments in the patch, in `fencing.rs`, say
+  this wrongly: the one above `stood`, and the one where it keeps the answers.
 - The model has small limits, and it knows no snapshots and no time. Our longest staging
   confirmed about 1,800 changes.
 - Reviewers found lost changes in the fourth and the eighth version, and a wait without end

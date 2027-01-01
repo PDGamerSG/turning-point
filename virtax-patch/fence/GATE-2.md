@@ -32,8 +32,8 @@ This one we cut short after 50 minutes:
 | The released build, and each node gets the patch once | 2 terms, no write, 1 lost disk that may get a part of its log back | 156,176,967 | none |
 
 Then long runs by chance, with up to three lost disks, one after the other, four crashes,
-three writes and starts of the released build in between: 1,127,036 runs, 1,032,150 lost disks,
-6,655,584 confirmed entries, none lost.
+three writes and starts of the released build in between: 896,952 runs, 821,868 lost disks,
+5,296,166 confirmed entries, none lost.
 
 ### What the walks found that stops a cluster
 
@@ -82,6 +82,10 @@ in the tests, all 16 are found.
   write that is in memory and not yet on the disk. So it could not find that a leader
   refused a higher vote for as long as others answered it. Somebody found that with the real
   programs, and the tenth version repairs it.
+- The patch uses the answer of a node that takes part also later. That is safe only because
+  Virtax 0.1.30 has each entry on the leader's own disk before it sends it to the others. We
+  read that in its source. A reviewer wrote a model of their own with a log that is written in
+  the background. There one lost disk and one crash of the leader lost a confirmed change.
 - What the patch does around a decision is written again in the model, in the same order:
   write the vote, then the mark, then open. So is the sending of messages.
 - It is a model. Its network and its disks are not real ones. The stagings in

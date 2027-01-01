@@ -99,6 +99,31 @@ with a quick disk the node held everything again within 1.5 s, in 5 of 5. No cha
 In `upgrade` we wait 4 s before the next node. An installer that goes on as soon as the
 port answers is faster, and we did not test that.
 
+## The same on a free runner
+
+[This run](https://github.com/PDGamerSG/turning-point/actions/runs/53174461998) built both programs
+from commit `924e90a`, the tenth version, and ran both on the same stagings, on x86. Every
+run counted.
+
+| Staging | With the change: a change missing | Released build |
+|---|---|---|
+| `lost` | in 0 of 14. All agree after 1.3 to 3.5 s, votes after 3.1 to 3.7 s | in 14 of 14 |
+| `again` | in 0 of 14 | not run |
+| `partly` | in 0 of 14 | in 14 of 14 |
+| `snap` | in 0 of 8. All three agreed in each run | in 8 of 8 |
+| `old` | in 0 of 5 | in 5 of 5 |
+| `floor` | in 0 of 5 | not run |
+| `lease` | in 0 of 8 | not run |
+| `upgrade` | in 0 of 5 | not run |
+| `once` | in 0 of 5 | not run |
+| `kept` | in 0 of 14 | in 0 of 14 |
+| `copy` | **in 3 of 3** | not run |
+| `new`: takes a change | 10 of 10 | 10 of 10 |
+
+`mixed` took a change in 8 of 8 runs, and the way out in `late` worked in 4 of 4. In `unready`
+the two others waited in 2 of 4 runs, on the Mac in 3 of 4. An empty node in the third place
+helped in 4 of 4. Virtax's own tests passed there too, except for the one that fails by design.
+
 ## What does not count, and what is not independent
 
 - Three runs had only one change confirmed while O was held still: released `lost` 8 and
