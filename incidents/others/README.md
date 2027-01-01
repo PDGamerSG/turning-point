@@ -2,6 +2,8 @@
 
 A fair objection to our other incidents: we arranged them ourselves. The three here were written by other people, for courses. **The fault, the check that says "solved" and the reference solution are the authors', unchanged.** We did not know the incidents before, and we do not know the authors. Ours are the list of commands, the look at the state, and the machine around it.
 
+We also ran [a whole course of 26 labs](COURSE.md), each with the same four choices. The third incident here is one of them.
+
 | | What is broken | Written by |
 |---|---|---|
 | [`10-final-incident`](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be/labs/scenarios/10-final-incident), the final challenge | Three things at once in a shop with a MySQL primary and a replica. A colleague's uncommitted stock correction blocks every checkout. A new API query reads a whole table. The replica has stopped, because a row was deleted there | [DBRE Academy](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be), code Apache-2.0 |

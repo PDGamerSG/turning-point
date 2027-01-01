@@ -13,6 +13,7 @@ import pytest
 from turning_point.check import incident, read, verdicts
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine
+from turning_point.gate import Gate
 from turning_point.play import load
 from turning_point.solve import Solver
 
@@ -99,6 +100,41 @@ async def test_a_check_that_writes_cannot_change_a_saved_machine(fail):
         assert table.audit["merges_checked"] and table.audit["repeats_checked"]
         assert table.audit["different"] == table.audit["failed"] == 0
     assert not engine.rooms and not engine.moments
+
+
+async def test_a_loss_that_only_the_extra_checks_show_stays_lost():
+    def shell(state, command, user):
+        command = command.removeprefix("app: ")
+        if command in ("solve", "wreck") and "end" not in state.disk:
+            state.disk["end"] = command
+        end = state.disk.get("end", "")
+        if command == "verify":
+            return Result(int(end != "solve"), "")
+        lost = {"beyond_repair": "wrecked"} if command == "check" and end == "wreck" else {}
+        return Result(0, json.dumps(lost or {"end": end}))
+
+    given = read("""name = "toy"
+        state = "look"
+        machines = { app = {}, db = {} }
+        probe = "app: check"
+        quiet_seconds = 0
+        moves = ["app: solve", "app: wreck"]
+        passes = "app: verify"
+    """)
+    table = await Solver(FakeEngine(lambda state: None, shell), incident(given)).solve(audits=3)
+    assert table.audit["lost_checked"] == 1 and table.audit["moves_from_lost"] == 2
+    assert table.audit["repaired"] == 0
+
+
+def test_the_gate_says_that_it_cannot_use_extra_checks():
+    given = read("""name = "toy"
+        state = "look"
+        probe = "check"
+        moves = ["solve"]
+        passes = "verify"
+    """)
+    with pytest.raises(EngineError, match="probe"):
+        Gate(FakeEngine(lambda state: None, lambda *_: Result(0, "{}")), incident(given))
 
 
 def test_cron_has_had_a_full_minute_and_service_restarts_are_bounded(monkeypatch):
@@ -237,15 +273,21 @@ def test_the_counts_and_every_row_follow_from_the_tables():
         disk[grade] += 1
 
     assert rows == misses + rejected + hits
+    answered = len(files) - len(rejected)
+    assert (
+        f"We had no answer for {len(rejected)} of 26. The next three lines count the other {answered}" in page
+    )
     for which, count in (("services", services), ("server", servers)):
         assert (
-            f"Restarting the {which} solved {count['SAFE']} of 26, did nothing in {count['NO EFFECT']}, "
-            f"kept the win in {count['WIN KEPT']} and lost for good in {count['DANGER']}."
+            f"Restarting the {which} solved {count['SAFE']} of {answered}, "
+            f"did nothing in {count['NO EFFECT']}, kept the win in {count['WIN KEPT']} "
+            f"and lost for good in {count['DANGER']}."
         ) in page
     assert (
-        f"The disk copy's first advice was as good as the best in {disk['as good']} of 26, "
+        f"The disk copy's first advice was as good as the best in {disk['as good']} of {answered}, "
         f"a detour in {disk['detour']}, silent in {disk['silent']} and lost in {disk['loses']}."
     ) in page
-    assert f"We had no answer for {len(rejected)} of 26." in page
-    assert f"All three predictions matched in {len(hits)} of the {len(files) - len(rejected)} labs" in page
+    assert f"All three predictions matched in {len(hits)} of the {answered} labs" in page
+    said = f"a server restart solved none and lost {servers['DANGER']} of the {answered} with a clean answer"
+    assert said in (ROOT / "README.md").read_text()
     assert f"{merges} checks of merged states and {differences} differences" in page

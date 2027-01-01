@@ -504,7 +504,11 @@ class Solver:
                 try:
                     room = await self._open(self.moments[at], move)
                     try:
-                        return bool(self.incident.beyond_repair(await self.incident.state(room)))
+                        state = await self.incident.state(room)
+                        if self.incident.probe:
+                            await room.go()
+                            state["probe"] = await self.incident.probe(room)
+                        return bool(self.incident.beyond_repair(state))
                     finally:
                         await room.close()
                 except EngineError as error:

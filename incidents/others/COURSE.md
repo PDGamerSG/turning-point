@@ -1,9 +1,9 @@
 # What does a restart do in all 26 Linux labs?
 
-- Restarting the services solved 0 of 26, did nothing in 20, kept the win in 1 and lost for good in 1.
-- Restarting the server solved 0 of 26, did nothing in 13, kept the win in 3 and lost for good in 6.
-- The disk copy's first advice was as good as the best in 0 of 26, a detour in 16, silent in 6 and lost in 0.
-- We had no answer for 4 of 26.
+- We had no answer for 4 of 26. The next three lines count the other 22.
+- Restarting the services solved 0 of 22, did nothing in 20, kept the win in 1 and lost for good in 1.
+- Restarting the server solved 0 of 22, did nothing in 13, kept the win in 3 and lost for good in 6.
+- The disk copy's first advice was as good as the best in 0 of 22, a detour in 16, silent in 6 and lost in 0.
 
 We took every scenario in [linux-lab](https://github.com/RomanVihovsky/devops-troubleshooting-labs/tree/883bfb48d34072e41398eb0deca4dfc92f66b56c/linux-lab).
 In the [final Virtax run](https://github.com/PDGamerSG/turning-point/actions/runs/53105838857)
@@ -81,12 +81,15 @@ We kept the four rejected tables so you can see what the audit rejected.
   had ten differences. The list of blocked workers changed each time.
   Eight also changed the result of the 15-second check. Once, after a
   power cut and server restart, the memory limit was no longer visible.
+  In this rejected table the server restart and the wait both passed the
+  check. The authors' fix did too. We do not count it either way.
 - [04](https://github.com/PDGamerSG/turning-point/actions/runs/53105838857/job/164448729674)
   had two. After a power cut and server restart the worker restarted
   automatically and failed the 40-second check where it had passed.
 - [05](https://github.com/PDGamerSG/turning-point/actions/runs/53105838857/job/164448729781)
   had two. The check for a running API changed in both directions.
-  The HTTP and file limit checks still failed.
+  The HTTP and file limit checks still failed. In this rejected table
+  restarting the services changed the state, and we had expected no effect.
 - [17](https://github.com/PDGamerSG/turning-point/actions/runs/53105838857/job/164448729805)
   had one. After a server restart and the fix, cachewarm showed a past
   automatic restart. All three checks still passed. We kept the rejection.
