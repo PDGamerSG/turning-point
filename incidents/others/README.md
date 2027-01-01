@@ -18,9 +18,11 @@ What we expected is in [`PREDICTION.md`](PREDICTION.md). It was committed before
 |---|---|---|
 | 03-metadata-lock | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53033871091): 12 states, 153 machines, **no command loses** | 6 states entered another way, 42 commands compared, 0 differences |
 | 07-disk-full-nothing-there | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53035954602): 7 states, 99 machines, **three commands lose for good** | 6 states entered another way, 36 commands compared, 0 differences |
-| 10-final-incident | **not solved yet** | none |
+| 10-final-incident | **not solved**: the run ended without an answer | could not run |
 
-**The final challenge has no result.** Its lab runs in a Virtax machine, and a copy goes on with all its connections and shows the same broken state. But the search was still going on after 77 minutes when this page was written. So we say nothing about its commands, and what we predicted for it is untested.
+**The final challenge has no result.** Its lab runs in a Virtax machine, and a copy goes on with all its connections and shows the same broken state. But [our one run](https://github.com/PDGamerSG/turning-point/actions/runs/53033871091) ended after five hours without an answer: 71 states found, and 39 of them stayed open. The runner had no room for more copies ("no worker has room for the machine"), and the slow ones ran out of time. No state that passes the authors' check was reached, and the audit could not run. So we give no verdict on any command that changed something.
+
+What the run did show is only what each first command left behind, without a grade and without an audit: after the kill of the idle transaction, which is the authors' first step, and after a restart of the databases, the colleague's stock correction was gone. After the commit it was there. The authors' check does not ask for it. That fits our prediction, but it does not test the rest of it.
 
 ### 03-metadata-lock
 
