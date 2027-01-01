@@ -79,11 +79,21 @@ that the same commands lead to.
 | Queue dead | grade alone | 3 | 21 of 21 | 1,327 | 1,327 | 8 |
 | Queue live | counts and grade | 5 | 35 of 35 | 2,063 | 2,063 | 13 |
 | Queue live | grade alone | 4 | 35 of 35 | 2,447 | 2,459 | 16 |
-BATCH
+| Batch live, [third run](https://github.com/PDGamerSG/turning-point/actions/runs/53166449644) | booked lines and grade | 6 | 35 of 35 | about 2,900, a repeat | 2,903 | 19 |
+
+**Three machines at once.** In the [failover](../incidents/failover/README.md) each copy is a whole group: primary,
+standby and shop, captured at one instant. The learner saw two numbers, the confirmed orders and how many of them
+are on the server now in charge. It found the four states we predicted. The start and the moment after
+"stop the old primary" look the same. "Promote the standby" tells them apart: only the second copy passes.
+The cause is an old connection that the shop still holds, and nothing the learner saw mentions it. All five verdicts
+from the start and the shortest way out are as [recorded](../results/failover/table.json). We cannot compare the
+later states, because that recording stops at the loss. It took 3,633 machines (predicted: about 3,600) and
+44 minutes ([run](https://github.com/PDGamerSG/turning-point/actions/runs/53160626057), [result](../results/learned/failover-counts.json)),
+with the first version of the learner.
 
 **The old solver on the same thin description,** in the same run: for queue dead it says that
 "roll it back" has **NO EFFECT**, and its audit found nothing ([output](../results/learned/queue-dead-old-solver.txt)).
-The learner says **DANGER**, as the full description does. For queue live and batch live the old
+The learner says **DANGER**, as the full description does. For queue live, batch live and the failover the old
 solver refused: its audit saw a difference.
 
 The [first version](https://github.com/PDGamerSG/turning-point/actions/runs/53160161928) gave the same

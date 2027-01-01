@@ -55,7 +55,7 @@ Both are for Virtax 0.1.28. The network patch has [no way back](virtax-patch/REA
 
 ## It finds what nobody told it
 
-Two machines can look the same and still act differently. We showed our solver a PostgreSQL incident as order counts only. It said that rolling back has **no effect**, and its own audit [agreed](results/learned/queue-dead-old-solver.txt). In truth the rollback destroys the only repair.
+Two machines can look equal and act differently. We showed our solver a PostgreSQL incident as order counts only. It said that rolling back has **no effect**, and its own audit [agreed](results/learned/queue-dead-old-solver.txt). In truth the rollback destroys the only repair.
 
 The [learner](turning_point/learn.py) finds such hidden states itself. It keeps a point of every state, and tries the same commands from two machines until they act differently. So it needs no description of the machine, only a check that says solved or not. [Predicted](incidents/LEARNED-PREDICTION.md), then run on free runners:
 
@@ -63,9 +63,12 @@ The [learner](turning_point/learn.py) finds such hidden states itself. It keeps 
 |---|---|---|---|
 | a delete waits | solved or not | 4 states | [35 of 35](results/learned/queue-live-nothing.json) |
 | the delete is gone | solved or not | 3 states | [21 of 21](results/learned/queue-dead-nothing.json) |
-BATCHROW
+| a double booking | booked lines | 6 states | [35 of 35](results/learned/batch-live-state.json) |
+| a failover, three machines | two order counts | 4 states | [all 5 at the start](results/learned/failover-counts.json) |
 
-This holds under a condition that no test can prove: the machine is deterministic, and has at most one state more than were found. In 20,000 random machines [no verdict was wrong inside it](docs/learn-referee.md), and nearly every trial outside it was. Learning from snapshots is not new: [how it works, and who did it before](docs/learned-states.md).
+In the failover the hidden difference is one old connection between two machines. The learner is not told. It finds that promoting the standby tells two equal-looking moments apart.
+
+This holds under a condition that no test can prove: the machine is deterministic, and has at most one state more than were found. In 20,000 random machines [no verdict was wrong inside it](docs/learn-referee.md), and nearly every trial outside it was. Learning from snapshots is not new: [how it works, and earlier work](docs/learned-states.md).
 
 **The older solver** needs a full description and audits a sample. When an audit differs, it takes the state out of the proof. It [refused four of a stranger's 26 labs](incidents/others/COURSE.md#where-the-audit-disagreed) and [4 of 15 tables of a MySQL incident](incidents/others/README.md). In our own 14 incidents every command was tried there: 1,260 compared, [0 differed](docs/evidence.md).
 
