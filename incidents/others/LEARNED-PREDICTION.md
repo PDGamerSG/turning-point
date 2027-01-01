@@ -1,0 +1,29 @@
+# What the learner will find in a stranger's 26 labs
+
+Written on 1 January 2027, before any run of the learner on these labs. We know the
+[tables of the older solver](COURSE.md). So this predicts the learner, not the labs.
+
+The labs, their faults, checks and fixes are [the author's](https://github.com/RomanVihovsky/devops-troubleshooting-labs/tree/883bfb48d34072e41398eb0deca4dfc92f66b56c/linux-lab),
+unchanged. The four choices are the same as before. New: the learner sees one thing, whether the
+author's own check passes. Our long description of each lab is used only to notice when the
+machine has come to rest. None of it is shown to the learner.
+
+We replayed the recorded tables with `extra = 1` and two repeats.
+
+| Labs | States | Copies | We expect |
+|---|---:|---:|---|
+| 01, 03, 06, 09, 11 to 16, 18, 19, 20, 25, 26 | 4 | about 1,000 | an answer, with the verdicts of the full table |
+| 07, 08, 10, 21, 22, 23 | 3 | about 670 | the same, and DANGER for the server restart |
+| 24 | 6 | about 2,100 | the same, if it fits into the time of a runner |
+| 05, 17 | 4 | about 1,000 | an answer. The older solver gave none, because its description varied. The check did not |
+| 02, 04 | none | none | no answer: the author's check itself varied between equal copies |
+
+Where the full description shows a change without any consequence, the learner says NO EFFECT and the
+full table WIN KEPT. We count these apart. We expect them in 07, 08, 10, 11, 20, 21, 22 and 23.
+
+So we expect an answer in 24 of 26 labs, no DANGER missed and none invented. A lab may fail for a
+plain reason: these machines are big, a runner has 16 GB, and a job may last six hours. Then it counts
+as no answer. Each copy gets 1.5 GiB here, and had 2.5 GiB before.
+
+**Pilot.** Labs 07, 09 and 24 run first, to see whether it fits. If settings change after that, this
+page will say so.

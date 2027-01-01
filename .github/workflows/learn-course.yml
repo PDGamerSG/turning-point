@@ -1,0 +1,68 @@
+# The learner on a stranger's whole course. It sees one thing: does the author's own check pass?
+name: learn-course
+on:
+  workflow_dispatch:
+    inputs:
+      labs: { description: "JSON list of labs", type: string, default: '["01","02","03","04","05","06","07","08","09","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26"]' }
+      extra: { description: "Assumed maximum number of additional states", type: string, default: "1" }
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  learn:
+    name: linux-${{ matrix.lab }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lab: ${{ fromJSON(inputs.labs) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 355
+    env:
+      LAB: ${{ matrix.lab }}
+      COURSE: incidents/others/devops-labs
+      EXTRA: ${{ inputs.extra }}
+      ROOMS: 8
+      MEMORY: 1536
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make room for the copies
+        run: |
+          mkdir -p runs/course
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift /opt/microsoft /opt/google
+          df -h /
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - name: Build the authors' server and write all the runbooks
+        run: |
+          "$COURSE/prepare.sh"
+          uv run python "$COURSE/generate.py" runs/books
+          test "$(ls runs/books/*.toml | wc -l)" = 26
+          cp "runs/books/$LAB.toml" runs/course/
+          ./scripts/room-image.sh "$COURSE"
+      - run: ./scripts/install-virtax.sh
+        env:
+          POOL_SIZE: 72GiB
+      - name: Learn from the author's check alone
+        run: |
+          out="runs/course/$LAB"
+          # Four recordings were refused by our own audit, so there is nothing to compare with.
+          full="results/others/course/$LAB.json"
+          compare=(--compare "$full")
+          if jq -e '.audit.different > 0' "$full" > /dev/null; then compare=(); fi
+          code=0
+          timeout -s INT -k 5m 325m uv run python -m turning_point.learn "$out.toml" --see nothing --extra "$EXTRA" \
+            --memory "$MEMORY" --cpus 2 --rooms "$ROOMS" --out "$out.json" "${compare[@]}" \
+            > "$out.txt" 2>&1 || code=$?
+          echo "$code" > "$out.exit"
+          tail -n 200 "$out.txt"
+          { echo "### Linux $LAB (exit $code)"; echo ' ```'; tail -30 "$out.txt"; echo ' ```'; } >> "$GITHUB_STEP_SUMMARY"
+          # No answer is an answer about the lab, and stays visible as a red job.
+          jq -e '.certificate.certified == true' "$out.json" > /dev/null
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: learn-course-${{ matrix.lab }}
+          path: runs/course
