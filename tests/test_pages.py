@@ -99,7 +99,6 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         "machines": (r"\| Machines \| ([\d,]+)\.", (sum(table.machines for table in OURS),)),
         "merges": (r"(\d+) merged positions", (audit["merges_checked"],)),
         "moves": (r"([\d,]+) commands and (\d+) power cuts compared", (commands, audit["cuts_compared"])),
-        "moves, in short": (r"tried there: ([\d,]+) compared", (both,)),
         "moves, hard questions": (r"0 of ([\d,]+) in the fourteen", (both,)),
         "lost positions tried": (
             r"([\d,]+) commands run from all (\d+) lost",
@@ -250,4 +249,24 @@ def test_the_pages_give_the_numbers_of_the_learned_tables():
         row += rf"\| {proof['seconds'] / 60:.0f} \|"
         assert re.search(row, page), path.name
         if f"learned/{path.name}" in readme:
-            assert f"| {proof['states']} states | [{agree} of {agree}](results/learned/{path.name})" in readme
+            assert f"[{agree} of {agree} verdicts](results/learned/{path.name})" in readme
+
+
+def test_the_front_pages_give_the_outcome_of_the_blind_trials():
+    trials = [json.loads(path.read_text()) for path in (numbers.RESULTS / "learned/live").glob("*.json")]
+    trials = [one for one in trials if "draw" in one]
+    said = Counter()
+    for one in trials:
+        assert one["passed"] and sorted(one["draw"].values()) == ["kept", "restarted"]
+        for group, kind in one["draw"].items():
+            (verdict,) = {v for move, v in one["answers"][group]["verdicts"].items() if "promote" in move}
+            said[kind, verdict, len(one["fresh"][kind]["trial"]["found"])] += 1
+    count = len(trials)
+    every = f"{count} of {count}"
+    assert trials and said == {("kept", "DANGER", 0): count, ("restarted", "SAFE", 3): count}
+    readme = (ROOT / "README.md").read_text()
+    assert f"| **DANGER**, {every} | 0 of 3 orders on the new server, {every} |" in readme
+    assert f"| **SAFE**, {every} | 3 of 3 orders, {every} |" in readme
+    site = (ROOT / "site/index.html").read_text()
+    assert f"<strong>Danger</strong>, in {every} trials" in site
+    assert f"<strong>Safe</strong>, in {every} trials" in site

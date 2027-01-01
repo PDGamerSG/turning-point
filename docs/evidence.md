@@ -10,7 +10,7 @@ We arranged these incidents. By the times of our own commits, each prediction in
 |---|---|---|---|
 | [PostgreSQL, a forgotten delete](../incidents/postgres-queue/README.md) | commit the batch | **every order is lost** | yes |
 | [Graphile Worker, a locked job](../incidents/graphile-worker/README.md) | force-unlock the worker. [Its documentation](https://worker.graphile.org/docs/admin-functions) offers this for workers that are gone, and warns: not for live ones | **the partner gets the order twice** | yes |
-| [Mosquitto, a new password](../incidents/mosquitto/README.md), by a test user | send the orders again | **every order is booked twice** | yes |
+| [Mosquitto, a new password](../incidents/mosquitto/README.md), by a test user | send the orders again | **every order waits twice, and the next reload books both** | yes |
 | [Redis, every write refused](../incidents/redis/README.md), by a test user | nothing. It looks healthy, and 36 orders are gone | a restart loses them, two other commands save all | yes |
 | [etcd, out of space](../incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** | the advice yes, two details no |
 

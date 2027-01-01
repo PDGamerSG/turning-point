@@ -290,6 +290,6 @@ def test_the_counts_and_every_row_follow_from_the_tables():
         f"a detour in {disk['detour']}, silent in {disk['silent']} and lost in {disk['loses']}."
     ) in page
     assert f"All three predictions matched in {len(hits)} of the {answered} labs" in page
-    said = f"a server restart solved none and lost {servers['DANGER']} of the {answered} with a clean answer"
+    said = f"a container, solved none and lost {servers['DANGER']} of the {answered} with a clean answer"
     assert said in (ROOT / "README.md").read_text()
     assert f"{merges} checks of merged states and {differences} differences" in page

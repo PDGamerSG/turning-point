@@ -6,7 +6,7 @@
     <title>Turning Point: rehearse on the machine as it is, memory included</title>
     <meta
       name="description"
-      content="Turning Point tries every command of your runbook in whole copies of a live machine and shows which ones you can never take back."
+      content="Turning Point tries the commands of your runbook in whole copies of a live machine and shows which ones you can never take back."
     />
     <meta name="theme-color" content="#bfc7cc" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
@@ -28,9 +28,10 @@
         Turning Point
       </a>
       <nav aria-label="Main">
+        <a href="#blind">Blind test</a>
         <a href="#map">Map</a>
         <a href="#findings">Findings</a>
-        <a href="#exam">Exam</a>
+        <a href="#virtax">Virtax</a>
         <a href="#links">Links</a>
         <a class="button small" href="https://github.com/PDGamerSG/turning-point">GitHub</a>
       </nav>
@@ -78,11 +79,47 @@
         </ol>
       </section>
 
+      <section class="findings blind" id="blind">
+        <h2>Two live clusters look the same. One command saves one and ruins the other</h2>
+        <p class="note">
+          A PostgreSQL primary, a standby and a shop, twice. Both shops show three waiting orders. In one, an old
+          connection is still open, and <mark>only the memory knows about it</mark>. A script drew in secret which is
+          which. Our learner used one thing of each copy: solved or not.
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">The shop</th>
+              <th scope="col">“Promote the standby”, said the learner</th>
+              <th scope="col">Then on fresh machines, never copied</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Kept its old connection</th>
+              <td data-head="The learner said"><strong>Danger</strong>, in 4 of 4 trials</td>
+              <td data-head="Fresh machines"><strong>0 of 3 orders</strong> on the new server, each time</td>
+            </tr>
+            <tr>
+              <th scope="row">Was restarted</th>
+              <td data-head="The learner said"><strong>Safe</strong>, in 4 of 4 trials</td>
+              <td data-head="Fresh machines"><strong>3 of 3 orders</strong> on the new server, each time</td>
+            </tr>
+          </tbody>
+        </table>
+        <p class="note">
+          Safe means that the shop’s orders are on the promoted server. Our check passes while both servers still take
+          writes. One promotion tells the two apart. The learner then shows that nothing on the list helps after the wrong
+          one. The shop and its fault are ours, and after the setup no command ran on the running clusters.
+          <a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/learned-states.md#two-live-clusters-that-look-the-same">How it was done, and what it does not show</a>
+        </p>
+      </section>
+
       <section class="map" id="map">
         <div class="intro">
           <h2>Above the line you can still win</h2>
           <div>
-            <p>Each dot is a state of the machine. Give a command and see where it leads.</p>
+            <p>Each dot is a state of a real machine, recorded on Virtax. Give a command and see where it led.</p>
             <label>
               <span>Incident</span>
               <select></select>
@@ -97,7 +134,7 @@
               <b></b>
               <ul data-memory></ul>
               <details>
-                <summary>On its disk</summary>
+                <summary>What else it shows</summary>
                 <ul data-disk></ul>
               </details>
             </div>
@@ -127,34 +164,34 @@
             <tr>
               <th scope="col">Incident</th>
               <th scope="col">The disk copy says</th>
-              <th scope="col">On the live machine</th>
+              <th scope="col">With the memory kept</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row"><a href="#map" data-open="postgres-queue-live">PostgreSQL, a forgotten delete</a></th>
               <td data-head="The disk copy says">Commit the batch</td>
-              <td data-head="On the live machine"><strong>Every order is lost</strong></td>
+              <td data-head="With the memory kept"><strong>Every order is lost</strong></td>
             </tr>
             <tr>
               <th scope="row"><a href="#map" data-open="graphile-worker-live">Graphile Worker, a locked job</a></th>
               <td data-head="The disk copy says">Force-unlock the worker</td>
-              <td data-head="On the live machine"><strong>The partner gets the order twice</strong></td>
+              <td data-head="With the memory kept"><strong>The partner gets the order twice</strong></td>
             </tr>
             <tr>
               <th scope="row"><a href="#map" data-open="mosquitto-new-password">Mosquitto, a new password</a></th>
               <td data-head="The disk copy says">Send the orders again</td>
-              <td data-head="On the live machine"><strong>Every order is booked twice</strong></td>
+              <td data-head="With the memory kept"><strong>Every order waits twice</strong>, and the next reload books both</td>
             </tr>
             <tr>
               <th scope="row"><a href="#map" data-open="redis-misconf">Redis, every write refused</a></th>
               <td data-head="The disk copy says">Nothing, it looks healthy</td>
-              <td data-head="On the live machine"><strong>A restart loses 36 orders</strong></td>
+              <td data-head="With the memory kept"><strong>A restart loses 36 orders</strong></td>
             </tr>
             <tr>
               <th scope="row"><a href="#map" data-open="etcd-space-exceeded">etcd, out of space</a></th>
               <td data-head="The disk copy says">Compact or disarm</td>
-              <td data-head="On the live machine">The same. The disk copy is right</td>
+              <td data-head="With the memory kept">The same. The disk copy is right</td>
             </tr>
           </tbody>
         </table>
@@ -164,25 +201,14 @@
         </p>
       </section>
 
-      <section class="exam" id="exam">
-        <div>
-          <h2>We taught one small model twice</h2>
-          <p>
-            The only difference: whether the teacher’s copies had kept the memory. With it, the model passed 152 of 168
-            problems. Without it, 102.
-          </p>
-          <p>
-            <strong>The gain is on kinds of problem it had practised.</strong> On new kinds there is no clear difference,
-            and a fixed rule that only reacts to a refusal passes 144 of 168 too.
-          </p>
-          <p><a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/evidence.md#the-exam">All scores and weak points</a></p>
-        </div>
-        <div class="plots">
-          <h3>Problems passed, practised kinds</h3>
-          <div data-group="practised"></div>
-          <h3>Problems passed, new kinds</h3>
-          <div data-group="new"></div>
-        </div>
+      <section class="what changed" id="virtax">
+        <h2>We changed Virtax to make this possible</h2>
+        <ol>
+          <li><b>A network keeps its addresses.</b> Copies of three machines run beside the originals, with their connections still open.</li>
+          <li><b>A clock does not jump.</b> PostgreSQL no longer ends healthy replication in an old copy.</li>
+          <li><b>We found a fault.</b> A new network could lose its first question for a name. <a href="https://github.com/boxd-sh/virtax/issues/3270">Virtax’s makers confirmed it</a>.</li>
+        </ol>
+        <p class="note"><a href="https://github.com/PDGamerSG/turning-point/blob/main/virtax-patch/README.md">The patches, their proofs and their limits</a></p>
       </section>
 
       <section class="limits" id="limits">
@@ -190,9 +216,10 @@
         <ul>
           <li>We or our test users, who were AI agents, arranged all incidents but four and one course.</li>
           <li>“Lost” holds for the commands on the list, and for what we record of the machine.</li>
+          <li>The learner assumes faithful copies, a machine that always acts the same, and at most one more state than it found. No test can prove that.</li>
           <li>
-            Look first. In five of our seven live incidents in public software with work at risk in memory, a standard
-            command already shows the danger.
+            Look first. In five of seven live incidents that we inspected, a standard command named the work at risk. We
+            graded this ourselves and knew the answers.
           </li>
           <li>A copy has a new name. In one incident, restic, that made the whole copy wrong.</li>
         </ul>

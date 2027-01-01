@@ -111,6 +111,10 @@ shop after the rule takes effect. The other keeps its connection. When a new
 connection works again, the checkout sends waiting orders on its old connection
 if it still has one. This shop, the fault and the runbook are ours.
 
+**One promotion in a copy already tells the two shops apart.** What takes the rest of the
+hour is the other half of the answer: after the wrong promotion no listed command helps, and
+which commands help before it.
+
 The [owner](../scripts/prove_learn_group.py) draws the assignment and prints a
 SHA-256 hash of the assignment and a random salt. It tries promotion alone and
 stopping the primary before promotion, twice each, in separate copies. A miss
@@ -143,7 +147,8 @@ promotion **DANGER**. In each fresh group the shop confirmed all three orders,
 but the promoted server had **none**. After a restart the learner found two
 rows and called promotion **SAFE**. That server had **all three**. Stopping
 the primary first saved all three in every paired copy test. No original
-logged a learner command or changed its service process.
+logged a learner command or changed its service process. The restart of one shop belongs to
+the setup and came before the log.
 
 The starts count machines in groups the learner opened. The minutes cover
 the whole experiment, including setup, copy tests, fresh checks and cleanup.

@@ -1,4 +1,4 @@
-# The website, as a static site on Render. docs/view.html and results/exam.json are read during the build and lie
+# The website, as a static site on Render. docs/view.html is read during the build and lies
 # outside site/, so there is no rootDir: Render would hide them from the build.
 services:
   - type: web
@@ -11,7 +11,6 @@ services:
       paths:
         - site/**
         - docs/view.html
-        - results/exam.json
         - render.yaml
     envVars:
       - key: NODE_VERSION
