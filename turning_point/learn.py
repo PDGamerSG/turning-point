@@ -186,6 +186,7 @@ class _Tree:
         self.copies = copies
         self.repeats = repeats
         self.width = max(1, rooms // repeats)
+        self.cache_limit = 3 * self.width
         self.alphabet = alphabet
         self.seen: dict[Word, Observation] = {}
         self.basis: dict[Word, Points] = {}
@@ -246,7 +247,9 @@ class _Tree:
 
         # Only these children can enter the basis in the next round.
         keep = set(
-            itertools.islice((r for r in roots if r not in self.frontier), self.width - len(self.frontier))
+            itertools.islice(
+                (r for r in roots if r not in self.frontier), self.cache_limit - len(self.frontier)
+            )
         )
         wrong: Word | None = None
 
@@ -261,6 +264,9 @@ class _Tree:
                 if wrong:
                     break
                 await visit(child, points)
+            if mismatch and not wrong:
+                # This branch passed. Its descendants have all been tested.
+                self.frontier.pop(word, None)
             if word not in self.frontier:
                 await self.copies.drop(points)
 
@@ -361,9 +367,14 @@ class _Learner:
         # Stop an oversized suite before even building its tree in memory.
         left = (copies.limit - copies.counts["machines"]) // (2 * copies.size * self.tree.repeats)
         needed: set[Word] = set()
-        for depth in range(self.extra + 2):
-            for middle in itertools.product(self.tree.alphabet, repeat=depth):
-                for access in self.tree.basis:
+        for access in self.tree.basis:
+            # Try inputs that visibly change this state first. A short
+            # counterexample can save a long walk through the wrong table.
+            first = sorted(
+                self.tree.alphabet, key=lambda a: self.tree.seen[(*access, a)] == self.tree.seen[access]
+            )
+            for depth in range(self.extra + 2):
+                for middle in itertools.product(first, repeat=depth):
                     for suffix in suffixes:
                         word = access + middle + suffix
                         if word in self.tree.seen or word in needed:
