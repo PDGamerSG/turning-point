@@ -76,6 +76,12 @@ def _way(word: Word, names: dict[str, str] | None = None) -> str:
     return ", then ".join(map(say, word)) or "the start"
 
 
+class _Changed(_NoAnswer):
+    def __init__(self, word: Word, saved: str, seen: str) -> None:
+        super().__init__(f"after {_way(word)} the machine shows {saved} but its copy shows {seen}")
+        self.word, self.saved, self.seen = word, saved, seen
+
+
 class _Copies:
     """Own all rooms and points, including ones made just as a task is cancelled."""
 
@@ -147,7 +153,9 @@ class _Copies:
         # JSON distinguishes false from 0, even though Python equates them.
         return json.dumps(await self.incident.state(room), sort_keys=True)
 
-    async def capture(self, word: Word, parent: Moment | None) -> tuple[str, Moment]:
+    async def capture(
+        self, word: Word, parent: Moment | None, expected: str | None = None
+    ) -> tuple[str, Moment]:
         incident = self.incident
         cut = bool(word) and word[-1] is CUT
 
@@ -157,11 +165,17 @@ class _Copies:
                     await incident.ready(room)
                     await incident.arm(room)
             else:
-                self.counts["steps"] += 1
                 command = word[-1]
                 if command is CUT:
+                    self.counts["steps"] += 1
                     await incident.ready(room)
                 else:
+                    # A whole copy may have aged since its point was graded.
+                    assert expected is not None
+                    seen = await self._look(room)
+                    if seen != expected:
+                        raise _Changed(word[:-1], expected, seen)
+                    self.counts["steps"] += 1
                     await room.run(command, user=incident.user, timeout=incident.move_seconds)
             # As in Solver, the disk must be current before we can try a power cut.
             state = await self._look(room)
@@ -181,10 +195,7 @@ class _Copies:
             # At the root start() compares the independent readings before checking the original.
             seen = await self._look(room)
             if word and seen != state:
-                self.counts["conflicts"] += 1
-                raise _NoAnswer(
-                    f"after {_way(word)} the machine shows {state} but its grading copy shows {seen}"
-                )
+                raise _Changed(word, state, seen)
             passed = await self.incident.passes(room)
             if not isinstance(passed, bool):
                 raise EngineError("`passes` gave no answer")
@@ -236,15 +247,19 @@ class _Tree:
         if self.seen[word] == result:
             return
         counts["conflicts"] += 1
+        counts["traces"] = self.traces(word, self.seen[word], result)
+        raise _NoAnswer(f"independent copies disagreed at {_way(word)}: {json.dumps(counts['traces'])}")
+
+    def traces(self, word: Word, *ends: tuple[str, bool | None]) -> list[dict[str, Any]]:
+        # A copy that already differs on arrival has no grade yet.
         prefix = [self.seen[word[:i]] for i in range(len(word))]
-        counts["traces"] = [
+        return [
             {
                 "word": list(word),
                 "observations": [{"state": json.loads(s), "passes": g} for s, g in [*prefix, last]],
             }
-            for last in (self.seen[word], result)
+            for last in ends
         ]
-        raise _NoAnswer(f"independent copies disagreed at {_way(word)}: {json.dumps(counts['traces'])}")
 
     async def start(self) -> None:
         state, root = await self.copies.capture((), None)
@@ -252,11 +267,11 @@ class _Tree:
         for answer in await together(self.copies.grade((), state, root) for _ in range(self.repeats)):
             self._record((), answer)
         if self.seen[()][0] != state:
-            raise _NoAnswer(f"the armed machine shows {state} but its copies show {self.seen[()][0]}")
+            raise _Changed((), state, self.seen[()][0])
 
     async def _step(self, word: Word, parents: Points) -> Points:
         async def one(parent: Moment) -> Moment:
-            state, point = await self.copies.capture(word, parent)
+            state, point = await self.copies.capture(word, parent, self.seen[word[:-1]][0])
             self._record(word, await self.copies.grade(word, state, point))
             return point
 
@@ -533,6 +548,9 @@ async def learn(
         finally:
             await to_the_end(copies.clean())
     except (_NoAnswer, EngineError) as error:
+        if isinstance(error, _Changed):
+            counts["conflicts"] += 1
+            counts["traces"] = tree.traces(error.word, (error.saved, None), (error.seen, None))
         counts["why_not"].append(str(error))
         positions = [
             Position(i, json.loads(tree.seen[b][0]), len(b), open_because=str(error), cut_short=True)
@@ -555,9 +573,12 @@ async def learn(
         seconds=round(time.monotonic() - start, 3),
     )
     counts["condition"] = (
-        "The table covers every sequence if the machine is deterministic under the listed commands "
-        f"and the power cut and has at most {len(tree.basis) + extra} distinguishable states "
-        f"({len(tree.basis)} found plus {extra} assumed). Testing cannot prove that bound."
+        "The tests passed. The table gives the right answers for every sequence of listed commands "
+        "and power cuts if copies behave like the original, the machine is deterministic and it has "
+        f"at most {len(tree.basis) + extra} distinguishable states "
+        f"({len(tree.basis)} found plus {extra} assumed). Testing cannot prove these assumptions."
+        if counts["certified"]
+        else "No answer. Do not use this table for verdicts."
     )
     return Learned(table, witnesses, dict(enumerate(tree.basis)), counts)
 
@@ -716,6 +737,7 @@ async def main() -> int:
                 cert["why_not"].append(str(error))
         if cert["why_not"] and cert["certified"]:
             cert["certified"] = False
+            cert["condition"] = "No answer. Do not use this table for verdicts."
             # Keep the observed edges for replay, but withdraw the saved answers too.
             for row in result.table.positions:
                 row.refused = row.cut_short = True

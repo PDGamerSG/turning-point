@@ -99,13 +99,16 @@ class Points:
         self.live: set[str] = set()
         self.grades = host.grades
 
-    async def capture(self, word: Word, parent: Moment | None) -> tuple[str, Moment]:
+    async def capture(
+        self, word: Word, parent: Moment | None, expected: str | None = None
+    ) -> tuple[str, Moment]:
         self.counts["machines"] += 1
         number = self.counts["machines"]
         node, first = 0, 0
         if parent:
             assert parent.id in self.live
             node, first = parent.handle
+            assert expected == f'{{"lamp": {self.graph.outputs[node][0]}}}'
             node = self.graph.rows[node][word[-1]]
             first = first or number
             self.counts["steps"] += 1
