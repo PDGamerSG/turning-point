@@ -61,3 +61,17 @@ def test_sealed_live_results(path: Path) -> None:
                 predicted["orders"] if trial["stop_first"] or kind == "restarted" else []
             )
     assert len(machines) == 12
+
+
+def test_the_page_counts_every_draw_once() -> None:
+    page = (LIVE.parents[2] / "docs/learned-states.md").read_text()
+    seals = set()
+    for name in ("first", "repeat-1", "repeat-2", "repeat-3"):
+        path = LIVE / f"{name}.json"
+        run = json.loads(path.read_text())
+        assert run["seal"] not in seals
+        seals.add(run["seal"])
+        kept, restarted = sorted(run["draw"], key=run["draw"].get)
+        starts = [run["answers"][key]["certificate"]["machines"] for key in (kept, restarted)]
+        row = f"| {kept} | {starts[0]:,} | {starts[1]:,} | {run['seconds'] / 60:.1f} |"
+        assert page.count(f"{row} [Result](../results/learned/live/{path.name})") == 1
