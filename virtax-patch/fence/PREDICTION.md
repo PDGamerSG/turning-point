@@ -117,3 +117,37 @@ The second attack also found our staging too kind. It is stricter now:
 | `floor`: a confirmed change is missing on a node 30 s later | not asked | 0 of 5 |
 
 The predictions of the five points and of `old` stay as they are.
+
+## Added after the third attack
+
+Written on 1 January 2027, before any counted run of the fourth version.
+
+The third version passed all five points in ten runs each. We do not count those
+runs. A third attack, by somebody who had not seen the change before, found that
+it still lost confirmed changes in two ways:
+
+- The node loses only the folder of its log, and is started twice before the
+  others answer. Changes were missing in 4 of 5 runs.
+- The disk is lost, the released build is put back, dies while it catches up, and
+  then the changed build runs again. Changes were missing at 1 of 3 moments.
+
+Both came from one new rule, which let a node that was still asking trust its own
+log. That rule is gone for such a node. So the change is now a fourth version,
+and only runs of that one count. The price: after a step back to the released
+build while a new cluster lacked a node, the changed build can wait for ever. The
+released build still runs on those folders.
+
+The staging had three more ways to look like a pass. Now:
+
+- A run of `lost` or `again` needs two changes confirmed while O was held still.
+  The first of them may be one that O already had. A run with fewer is named,
+  does not count, and is done again.
+- A run in which no node names a leader to kill is named as broken. So is a run of
+  `old` or `floor` without a newer leader.
+
+| Extra, with the scripts of the attack | With the change |
+|---|---|
+| Only the log folder is lost, two starts, 4 runs | nothing missing |
+| Back to the released build, which dies while it catches up, 6 moments | nothing missing |
+
+The predictions of the five points, of `old` and of `floor` stay as they are.

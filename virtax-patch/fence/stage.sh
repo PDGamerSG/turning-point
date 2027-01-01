@@ -95,6 +95,7 @@ if [ "$what" = old ] || [ "$what" = floor ]; then
     kill -STOP "$(cat $L.pid)"
     newer=$(confirmed $O 15000 n)
     echo "ctl-$L is held still; a change through ctl-$O confirmed after $newer ms"
+    [ "$newer" = never ] && { echo "RESULT what=$what broken=no-newer-leader"; exit 1; }
     N=$(leader $O); N=${N#ctl-}
     # The newer leader keeps its disk. The other one of the two loses it.
     if [ "$N" = "$V" ]; then V=$O; O=$N; fi
@@ -145,7 +146,8 @@ done
 after=skipped
 if [ "$same" != never ]; then
     # The emptied node has to vote now: the leader goes, and only it and one other are left.
-    sleep 2; N=$(leader $V); N=${N#ctl-}
+    sleep 2; N=; for _ in $(seq 20); do N=$(leader $V); N=${N#ctl-}; [ -n "$N" ] && break; sleep 0.2; done
+    [ -n "$N" ] || { echo "RESULT what=$what broken=no-leader-to-kill"; exit 1; }
     if [ "$N" = "$V" ]; then gone=$O; else gone=$N; fi
     echo "ctl-$N leads; ctl-$gone is killed"; down "$gone"
     after=$(confirmed $V 30000 k)
