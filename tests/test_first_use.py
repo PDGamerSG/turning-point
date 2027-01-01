@@ -260,3 +260,27 @@ async def test_where_nothing_wins_the_reason_is_not_that_it_was_not_followed():
     table.positions.append(replace(table.positions[0], id=1, after={"start": 1}))
     [(_, word, why)] = verdicts(table)
     assert word == "UNKNOWN" and "not followed" not in why and "nothing on the list" in why
+
+
+class NoBoot(FakeEngine):
+    async def open(self, moment, *, keep="whole"):
+        if keep == "files":
+            raise EngineError("it does not boot again")
+        return await super().open(moment, keep=keep)
+
+
+def capped(state, command, user):
+    """Without `beyond_repair`, so a loss is known only because every command was followed."""
+    state.disk["paid"] = min(2, state.disk["paid"])
+    if command == "state":
+        return Result(0, json.dumps({"work": state.memory["work"], "paid": state.disk["paid"]}))
+    return shell(state, command, user)
+
+
+async def test_a_failed_power_cut_does_not_hide_a_command_that_loses():
+    """No verdict on a command rests on the copy of the disk alone."""
+    table = await Solver(NoBoot(boot, capped), incident(read(TWO))).solve(audits=3)
+    assert {move: word for move, word, _ in verdicts(table)} == {"resume": "SAFE", "resubmit": "DANGER"}
+    assert not table.complete, "it must still be told that something could not be tried"
+    assert table.audit["failed"] == 0 and table.audit["merges_checked"] and not table.audit["cuts_compared"]
+    assert "A copy of the disk alone could not be tried" in report(table)
