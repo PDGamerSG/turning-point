@@ -192,7 +192,7 @@ def advised(table: Table, at: int) -> str | None:
         return "solved, stop here. TOO EARLY: this machine does not pass yet"
     if not given.commands and given.worth == "unknown":
         return "NOT KNOWN: that copy was not followed to the end"
-    if not given.commands:
+    if not given.commands or (given.worth == "right" and table.positions[at].passes):
         return "solved, stop here. Right"
     ends = {
         "right": "This keeps the win",
