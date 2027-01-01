@@ -30,6 +30,14 @@ The [template](template) is a small working incident: three letters have not gon
 
 In `state`, the key `beyond_repair` with a text means: lost for this reason, do not go on from here. Use it only for what no command can take back. You can leave it out; then the solver finds out by trying.
 
+For a group, a `passes` command without a machine name runs on every member.
+All must succeed. A missing answer on one member takes priority over a failure
+on another. A single script can branch on `$ROLE`. The [one writer check](../incidents/one-writer/passes.sh)
+runs the usual checkout on the shop. On each running database it tries an insert
+as the shop over a local socket and rolls it back. Only a read-only transaction
+error counts as read-only. It accepts a stopped old primary after checking the
+data directory, socket and local `pg_ctl status`.
+
 ## All entries of incident.toml
 
 | Entry | Meaning | If left out |
