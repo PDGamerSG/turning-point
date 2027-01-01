@@ -4,7 +4,7 @@ The observation tree records the description and the grade at every prefix.
 As in L# we keep one access word for each state we can tell apart. A shared
 suffix with different observations is evidence that two words are apart.
 
-The W-method test covers every sequence if the machine is deterministic under
+The Wp test covers every sequence if the machine is deterministic under
 these inputs and has at most `extra` more distinguishable states than we found.
 Testing cannot establish that bound.
 """
@@ -403,14 +403,45 @@ class _Learner:
             answers[i, j] = suffix
         return answers
 
-    def _suite(self) -> Iterable[Word]:
-        """State cover, up to extra + 1 inputs, then every distinguishing suffix."""
-        suffixes = dict.fromkeys([(), *self._witnesses().values()])
+    def _identifiers(self, table: Table, witnesses: Iterable[Word]) -> list[list[Word]]:
+        """Pick suffixes that tell each row from every other row in the proposed table."""
+        outputs = [self.tree.seen[b] for b in self.tree.basis]
+
+        def trace(at: int, suffix: Word) -> tuple[Observation, ...]:
+            answers = []
+            for move in suffix:
+                at = _follow(table, (move,), at)
+                answers.append(outputs[at])
+            return tuple(answers)
+
+        # The inner paths already try every single input. Longer witnesses can
+        # distinguish several pairs along the way since we check every prefix.
+        choices = dict.fromkeys([*((a,) for a in self.tree.alphabet), *witnesses])
+        traces = {s: [trace(i, s) for i in range(len(outputs))] for s in choices if s}
+        identifiers: list[list[Word]] = []
+        for i, output in enumerate(outputs):
+            chosen: list[Word] = [()]
+            others = {j for j, other in enumerate(outputs) if other == output and i != j}
+            while others:
+                # Prefer the most distinctions per step. Only coverage matters for correctness.
+                splits = {s: {j for j in others if t[i] != t[j]} for s, t in traces.items()}
+                best = max(splits, key=lambda s: (len(splits[s]) / len(s), len(splits[s])))
+                if not splits[best]:
+                    raise _NoAnswer(f"the table cannot distinguish row {i} from {min(others)}")
+                chosen.append(best)
+                others -= splits[best]
+            identifiers.append(chosen)
+        return identifiers
+
+    def _suite(self, table: Table) -> Iterable[Word]:
+        """Wp checks all witnesses through depth extra. Only the last step uses row identifiers."""
+        suffixes = list(dict.fromkeys([(), *self._witnesses().values()]))
+        identifiers = self._identifiers(table, suffixes)
         copies = self.tree.copies
         # Stop an oversized suite before even building its tree in memory.
         left = (copies.limit - copies.counts["machines"]) // (2 * copies.size * self.tree.repeats)
         needed: set[Word] = set()
-        for access in self.tree.basis:
+        for at, access in enumerate(self.tree.basis):
             # Try inputs that visibly change this state first. A short
             # counterexample can save a long walk through the wrong table.
             first = sorted(
@@ -418,7 +449,8 @@ class _Learner:
             )
             for depth in range(self.extra + 2):
                 for middle in itertools.product(first, repeat=depth):
-                    for suffix in suffixes:
+                    tests = identifiers[_follow(table, middle, at)] if depth == self.extra + 1 else suffixes
+                    for suffix in tests:
                         word = access + middle + suffix
                         if word in self.tree.seen or word in needed:
                             continue
@@ -454,7 +486,7 @@ class _Learner:
         for word in self.tree.seen:
             if mismatch(word):
                 return word
-        return await self.tree.ask(self._suite(), mismatch)
+        return await self.tree.ask(self._suite(table), mismatch)
 
     async def run(self) -> tuple[Table, Witnesses]:
         await self.tree.start()
