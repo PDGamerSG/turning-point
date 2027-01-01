@@ -1,26 +1,21 @@
 # Gate 2, a walk through every order of events
 
 [`model/`](model) runs the patch's own decision code and openraft's own engine, for three
-control nodes. Messages come late, in any order or never. Nodes crash, and one loses its disk. After
-every step the model asks two questions. Is a confirmed change still there? Can the cluster
+control nodes. Messages come late, in any order or never. Nodes crash, and one loses its
+disk. After every step the model asks two questions. Is a confirmed change still there? Can the cluster
 still come to rest, so that it takes changes again? It asks the second one for a sample of the
 states only.
 
-1 January 2027, on a Mac, with the eighth version of the patch.
+1 January 2027, on a Mac, with the ninth version of the patch.
 
-## Walks that came to their end
+## The walks
 
-| Start | Limits | States | Confirmed change lost |
-|---|---|---|---|
-| A running cluster | 2 terms, 1 write, 1 crash, 1 lost disk | 4,672,983 | none |
-| A new cluster | 1 term, 1 crash, 1 lost disk | 1,772,547 | none |
-| A new cluster, each node with a first entry of its own | 1 term, 1 crash, 1 lost disk | 3,929,102 | none |
-
-In each of them one of 50 states was asked the second question, and all of those came to rest.
+The walks run again with this version, and their numbers come here when they end.
 
 ## Planted mistakes
 
-Each one is a change to the patch that makes it wrong. The model has to find it.
+Each one makes the steps around the decision wrong, in the model's own copy of them. The
+decision code itself stays as it is in the patch. The model has to find each one.
 
 | Mistake | Found |
 |---|---|
@@ -38,9 +33,13 @@ Each one is a change to the patch that makes it wrong. The model has to find it.
 | Keeps a first entry of its own | a cluster that stops |
 | Starts a new cluster before all are ready | a cluster that stops |
 | Writes no first entry | a cluster that stops |
+| Says it is ready without taking the others' highest vote, as our eighth version did | a lost change, in two orders written by hand |
+| Asks the others only once | a cluster that stops, in an order written by hand |
 
-All 14 were found. A fifteenth, asking the others only once, and the walks that take longer
-were still running when this was written. So were the long runs by chance.
+**The model did not find the last two by itself.** A reviewer found the first of them, which
+was a real fault of our eighth version. The second one was in our list from the start. The
+walk we had for it ended without finding it, after 3,848,497 states. With these three orders
+in the tests, all 16 are found.
 
 ## What it does not show
 

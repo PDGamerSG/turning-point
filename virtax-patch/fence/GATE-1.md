@@ -9,42 +9,58 @@ the node back.
 
 1 January 2027, in Docker, with [`stage.sh`](stage.sh). The predictions are in
 [`PREDICTION.md`](PREDICTION.md). Each run is a line in [`runs-mac.tsv`](runs-mac.tsv),
-and [`judge.py`](judge.py) counts them. The change is its eighth version,
+and [`judge.py`](judge.py) counts them. The change is its ninth version,
 [`fence.patch`](fence.patch), in a debug build.
 
 | Point | Released 0.1.30, started against the advice of its manual | With the change |
 |---|---|---|
-| 1. Confirmed changes missing (`lost`) | in 10 of 10 runs | in 0 of 12 |
-| 1b. All three agree within 30 s | 0 of 10 | 12 of 12, in 1.5 to 2.2 s |
-| 2. A change through V within 10 s | not asked | 12 of 12, in 3.1 to 4.0 s |
-| 3. A new cluster takes a change within 30 s (`new`) | 10 of 10 | 10 of 10, in 0.6 to 3.4 s |
+| 1. Confirmed changes missing (`lost`) | in 13 of 13 runs | in 0 of 11 |
+| 1b. All three agree within 30 s | 0 of 13 | 11 of 11, in 1.7 to 5.6 s |
+| 2. A change through V within 10 s | not asked | 11 of 11, in 3.1 to 4.1 s |
+| 3. A new cluster takes a change within 30 s (`new`) | 10 of 10 | 10 of 10, in 0.6 to 0.7 s |
 | 4. Killed twice, it stays behind the fence (`again`) | not asked | 12 of 12, nothing missing |
 | 5. Virtax's `agreeing` tests, unchanged | not run by us | 11 of 11 pass |
 
-With every disk kept, a change was missing in 0 of 10 runs of the released build, and
+With every disk kept, a change was missing in 0 of 13 runs of the released build, and
 in 0 of 12 with the change.
 
-The 20 tests of the change itself pass too. One test of Virtax outside `agreeing` fails
+The 21 tests of the change itself pass too. One test of Virtax outside `agreeing` fails
 with the change, by design. The [limits](README.md#limits) name it.
 
 **Gate 1 passes with this version.**
 
-## Three faults of the fourth version
+## It had passed before, and that was wrong
 
-The fourth version passed the five points and had three faults beside them.
+The eighth version passed the same five points. Then a reviewer who had not written it
+found two orders of events in which it **loses a confirmed change**, with one lost disk.
+In both, a node gives its vote, loses its disk before the vote arrives, and starts again
+while no node holds an entry of a leader yet. It then said that it had forgotten nothing,
+and voted a second time. They ran both orders in our model, not with real programs. The
+node has to come back while that vote is still on its way. Virtax waits one second for a
+vote, so this is rare.
+
+The ninth version takes the highest vote among the answers as its own before it says that
+it is ready. Both orders are now tests in the [model](model/fence_model.rs). They lose a
+change when we plant the old rule, and none with the new one.
+
+The reviewer also found that our judge could leave out a failed run as one that does not
+count. It now fails on each run of the change that lost something or broke off. The
+numbers of the earlier versions did not change by this.
+
+## Three faults of the fourth version
 
 1. **A confirmed change was lost: repaired.** The disk of V is lost. The released build
    starts on the empty folder first and dies early. Then the changed build starts there.
-   In `partly` the released build dies with 15, 79 or 143 of about 225 entries. With the
-   change nothing was missing in 12 of 12 runs. Where the released build started again
-   instead, 11 to 28 confirmed changes were missing in 10 of 10. In a trial run the
-   fifth version still lost 20.
+   In `partly` the released build dies with a part of the log. With the change nothing
+   was missing in 12 of 12 runs. Where the released build started again instead, 11 to
+   32 confirmed changes were missing in 13 of 13. In a trial run the fifth version still
+   lost 20.
 2. **A new cluster could stop when its first leader dies: repaired for a leader, a
    limit before that.** In `mixed` the released build ran on all three nodes first, and
    the first leader died at once and for good. The two others took a change in 8 of 8
    runs. In trial runs the fifth version took none in 4 of 4. But the first node that
-   takes part can also die before there is a leader. Then the two others wait, in 4 of
-   4 runs of `unready`. Nothing was ever confirmed by then. An empty node in its place
+   takes part can also die before there is a leader. Then the two others wait, as in 3 of
+   4 runs of `unready`. In the fourth they had taken part just before. Nothing was ever confirmed by then. An empty node in its place
    is enough: 4 of 4.
 3. **A new cluster could wait for ever when the released build ran on one of its nodes
    first: repaired** by the same rule as the second. One case stays, as a limit: two of
@@ -53,29 +69,34 @@ The fourth version passed the five points and had three faults beside them.
 
 ## More stagings
 
-| Staging | With the change |
-|---|---|
-| `old`: an old leader wakes up and meets the emptied node | a change missing in 0 of 5. Released build: in 5 of 5 |
-| `floor`: the emptied node heard of the newer leader first | in 0 of 5 |
-| `upgrade`: node by node, under load | in 0 of 5. Longest gap between two confirmed changes: 0.7 to 0.9 s |
-| `once`: all three at once, after a power cut | in 0 of 5 |
-| `copy`: an older copy of the folder is put back | **in 4 of 4. The change does not help there** |
+| Staging | With the change | Released build |
+|---|---|---|
+| `old`: an old leader wakes up and meets the emptied node | a change missing in 0 of 5 | in 8 of 8 |
+| `floor`: the emptied node heard of the newer leader first | in 0 of 5 | not run |
+| `snap`: the two others had compacted their logs, so the emptied node gets a snapshot | in 0 of 6 | in 6 of 6 |
+| `upgrade`: node by node, under load | in 0 of 5. Longest gap between two confirmed changes: 0.6 to 1.0 s | a restart without an upgrade: in 0 of 3, 0.2 s |
+| `once`: all three at once, after a power cut | in 0 of 6 | not run |
+| `copy`: an older copy of the folder is put back | **in 4 of 4. The change does not help there** | not run |
+
+In `upgrade` we wait 4 s before the next node. An installer that goes on as soon as the
+port answers is faster, and we did not test that.
 
 ## What does not count, and what is not independent
 
 - Two runs had only one change confirmed while O was held still: released `lost` 8 and
-  fenced `once` 5. By the rule written down before, they do not count. Later runs
-  replace them.
-- The runs of the released build in `lost`, `kept`, `new` and `old` are from the time of
-  the fourth version. The staging has more parts now, but these four do the same.
-- Two runs went on at one time. The two of a pair often had the same rhythm, so they are
-  not fully independent.
+  fenced `lost` 12. By the rule written down before, they do not count. Nothing was
+  missing in the second one.
+- Most runs of the released build are from the time of the fourth version. Runs 21 and
+  later are from today's staging, and did the same.
+- Up to three runs went on at one time. They often had the same rhythm, so they are not
+  fully independent. The Mac was busy with other work during the first runs of `lost`.
 - In `partly` a small library ends the released build right after it has written its
   log for the 10th, 11th or 12th time.
+- The trial runs this page mentions are not in the table of runs.
 
-## The last attack
+## The attacks
 
-Somebody who had not seen the change attacked the seventh version, which decides the
-same as the eighth. They found no lost change that it causes, and no two leaders that
-confirm at one time. They found four orders in which it stops, or comes too late. All
-four are in the [limits](README.md#limits).
+Somebody who had not seen the change attacked the seventh version. They found no lost
+change that it causes, and four orders in which it stops, or comes too late. All four are
+in the [limits](README.md#limits). The review of the eighth version then found the two
+orders above. So an attack that finds nothing is no proof.
