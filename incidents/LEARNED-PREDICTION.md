@@ -71,3 +71,53 @@ but ending the console straight after that pays twice.
 We expect the old strict check to refuse both live cases. The cut alone hides a change.
 On queue dead we predict it will miss the rollback and say NO EFFECT. It might sample the
 bad merge and refuse instead. Save its answer either way.
+
+## Three machines with only the order counts
+
+Written before running the learner on [failover](failover/README.md). We know the
+[full recording](../results/failover/table.json). We count only this batch of three.
+We predict four states with `--extra 1 --repeats 2 --rooms 6 --memory 384 --see state`.
+
+| How to get there | Confirmed | Found | Passes | Positions in the recording |
+|---|---:|---:|---|---|
+| Start | 0 | 0 | no | 0 |
+| Stop the old primary, restart it, or restart the shop, each on its own | 0 | 0 | no | 1, 3, 4 |
+| Promote first | 3 | 0 | no | 2 |
+| Stop the old primary, then promote | 3 | 3 | yes | 5, 6 |
+
+Only the first two rows need a witness. **Promote the standby** tells them apart in
+one step. We expect a power cut at the start to lead to the second row too. We expect
+no way out of the third row even when we keep trying commands and cuts there.
+
+From the start we predict DANGER for promotion, SAFE for stopping the old primary,
+restarting it or restarting the shop, and NO EFFECT for waiting. The shortest repair
+is two commands, for example stop the old primary then promote. We expect the old
+strict check on counts to refuse. We expect the learner to give a certificate with
+no conflicts. It covers every sequence only if these commands and the cut are
+deterministic and there are at most five distinguishable states. Testing cannot
+prove the bound.
+
+Compare only the five starting verdicts and one shortest repair, including its length.
+The recording stops at position 2. We cannot check what follows it against the
+recording. We will leave the full comparison for other incidents alone.
+
+### Cost on one runner
+
+There are six inputs including the cut. The start costs three groups, one to arm
+and two to grade. Each new step costs four groups, two tries each with its own
+grading copy. A group is three machines. The old check is separate.
+
+| Extra | Distinct sequences including the start | Groups before replays | Machines before replays | Estimated groups with replays | Estimated minutes |
+|---:|---:|---:|---:|---:|---:|
+| 0 | 13 | 51 | 153 | 51 | 5 |
+| 1 | 277 | 1,107 | 3,321 | 1,200 | 107 |
+
+At zero we expect just two states, the start and the loss, with six inputs each.
+There is no reason yet to try promotion after a restart. That bound would be wrong.
+At one we expect the extra step to expose the hidden difference. Take the four
+paths in the table (use stop for row two), append zero to two inputs, then append
+promotion or nothing. Count each distinct sequence once. We predict about **3,600
+machines** allowing for revisiting prefixes. At eight minutes per 90 groups this
+fits in five hours. Two groups can run at once. We will run only extra one and
+only the counts view. Time spent grading a closed shop and starting from disk
+may change the estimate.
