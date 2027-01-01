@@ -788,10 +788,10 @@ index 0000000..54484a5
 +}
 diff --git a/cluster/src/raft/fencing.rs b/cluster/src/raft/fencing.rs
 new file mode 100644
-index 0000000..3404cac
+index 0000000..ec9b3e6
 --- /dev/null
 +++ b/cluster/src/raft/fencing.rs
-@@ -0,0 +1,421 @@
+@@ -0,0 +1,424 @@
 +//! Asks what the fence of a control node that may have lost its keep needs,
 +//! and does what it decides. See `fence`.
 +
@@ -1121,16 +1121,19 @@ index 0000000..3404cac
 +    }
 +
 +    /// Has the node keep `floor` as its own vote, unless it keeps a higher one.
++    ///
++    /// A node that led before may lead again behind its fence. While the others
++    /// answer it, openraft refuses each vote for another, for as long as the
++    /// lease of the leader runs. So the call says that this leader itself gives
++    /// its place up.
 +    async fn took(&self, floor: VoteOf<Types>) -> std::io::Result<()> {
 +        let own = stood(&self.raft, Some(&self.fence)).await.map_err(io)?;
 +        if own.vote >= floor {
 +            return Ok(());
 +        }
-+        let answer = self
-+            .raft
-+            .vote(VoteRequest::new(floor, own.last))
-+            .await
-+            .map_err(io)?;
++        let mut asked = VoteRequest::new(floor, own.last);
++        asked.leadership_transfer_from = Some(own.vote);
++        let answer = self.raft.vote(asked).await.map_err(io)?;
 +        match answer.vote >= floor {
 +            true => Ok(()),
 +            false => Err(std::io::Error::other(format!(

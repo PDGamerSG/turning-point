@@ -63,7 +63,7 @@ jobs:
       - run: >-
           ./virtax-patch/fence/runs.sh ${{ matrix.build }} runs/${{ matrix.build }}/bin runs/released runs/out
           lost=14 partly=14 kept=14 new=10 old=5 snap=8
-          ${{ matrix.build == 'fence' && 'again=14 floor=5 upgrade=5 once=5 mixed=8 unready=4 late=4 copy=3' || '' }}
+          ${{ matrix.build == 'fence' && 'again=14 floor=5 upgrade=5 once=5 mixed=8 unready=4 late=4 copy=3 lease=8' || '' }}
       - name: Judge
         shell: bash
         run: python3 virtax-patch/fence/judge.py runs/out ${{ matrix.build }} | tee -a "$GITHUB_STEP_SUMMARY"

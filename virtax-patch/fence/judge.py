@@ -14,7 +14,7 @@ from collections import defaultdict
 from pathlib import Path
 
 NEEDED = {"lost": 10, "again": 10, "new": 10, "kept": 10, "old": 5, "floor": 5}
-NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4, "mixed": 8, "copy": 3, "once": 5, "snap": 5}
+NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4, "mixed": 8, "copy": 3, "once": 5, "snap": 5, "lease": 5}
 NEEDED_RELEASED = {"lost": 10, "partly": 10, "kept": 10, "new": 10, "old": 5, "snap": 5}
 
 
@@ -33,6 +33,10 @@ def counts(staging, run):
         return False
     if staging == "partly" and not 0 < (number(run.get("part")) or 0) < (number(run.get("whole")) or 0):
         return False
+    if staging == "lease":
+        # The old leader has to lead again, at a term below the vote of the emptied node.
+        found, raised = (number(run.get(name)) or 0 for name in ("leader_term", "emptied_term"))
+        return run.get("led") == "yes" and raised > found + 1
     if staging == "snap" and (run.get("compacted") != "2" or not number(run.get("snapshot_lines"))):
         return False
     return (
@@ -57,6 +61,8 @@ def held(staging, run):
         return kept and enough and on and run.get("unsure") == "3"
     if staging == "once":
         return kept and within(run, "after_ms", 10000) and run.get("silent") == "0"
+    if staging == "lease":
+        return kept and within(run, "after_ms", 10000)
     if staging == "late":
         return kept and within(run, "after_ms", 30000)
     if staging in ("lost", "again", "partly", "snap"):

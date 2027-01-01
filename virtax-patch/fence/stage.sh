@@ -9,6 +9,8 @@
 #   stage.sh partly   as lost, but the released build runs on the emptied folder first, and dies with a part of the log
 #   stage.sh snap     as lost, but the two others compacted their logs, so the emptied node gets a snapshot
 #   stage.sh upgrade  a cluster on the released build gets the other one node by node, under load
+#   stage.sh lease    a power cut in the middle of an upgrade: the released build runs alone on the emptied folder, and
+#                     raises its vote; the old leader leads again, and has to take that vote
 #   stage.sh once     the same after a power cut, all three at once, and no disk is lost
 #   stage.sh unready  the first node of a new cluster to take part dies at once, and comes back empty
 #   stage.sh late     one node never caught up, another loses its disk: both wait, until the released build helps
@@ -128,7 +130,7 @@ if [ "$what" = late ]; then
     echo "RESULT what=late confirmed=$(wc -l <acked) waited=$([ "$first" = never ] && echo yes || echo no) released_ms=$helped lost=$most agree_ms=$same after_ms=$(confirmed $V 30000 m) all_ms=$(since "$back")"
     exit
 fi
-if [ "$what" = upgrade ] || [ "$what" = once ]; then control=$released; fi
+if [ "$what" = upgrade ] || [ "$what" = once ] || [ "$what" = lease ]; then control=$released; fi
 for n in 1 2 3; do up $n; port $n; echo "node $n answers on its port"; done
 began=$(now)
 key
@@ -194,6 +196,25 @@ if [ "$what" = upgrade ]; then
     done
     for n in 1 2 3; do sed 's/\x1b\[[0-9;]*m//g' $n.log | grep -E 'fence' | cut -c1-200 | sed "s/^/ctl-$n: /"; done
     echo "RESULT what=upgrade confirmed=$(wc -l <times) longest_gap_ms=$gap lost=$most agree_ms=$same through=$through after_ms=$slowest unsure=$(cat *.log | grep -c 'Unsure')"
+    exit
+fi
+if [ "$what" = lease ]; then
+    # The term of the vote that node $1 found on its disk at its last start.
+    term() { sed 's/\x1b\[[0-9;]*m//g' $1.log | grep -oE 'get_initial_state: vote: <T[0-9]+' | tail -1 | grep -oE '[0-9]+$'; }
+    for i in $(seq 20); do ask $L network create --name "n$i" >/dev/null && echo "n$i" >>acked; done
+    control=$new; down $O; up $O; port $O; sleep 4; echo "ctl-$O has the other build, and ctl-$(leader $O | tail -c 2) leads"
+    all down; rm -rf "keep-$V"; : >$V.log
+    control=$released; up $V; sleep 15; down $V; control=$new
+    up $O; port $O; up $L; port $L; alone=$(confirmed $L 20000 m9); sleep 2
+    led=no; [ "$(leader $L)" = "ctl-$L" ] && led=yes
+    up $V; port $V; back=$(now)
+    echo "ctl-$L leads again: $led, a change without ctl-$V after $alone ms; it found a vote of term $(term $L), ctl-$V one of term $(term $V)"
+    same=$(agree 30000); all_ms=$(since "$back"); most=0
+    for n in 1 2 3; do names $n >have-$n || echo "ctl-$n could not be asked"
+        lacks=$(sort -u acked | comm -23 - have-$n | tee lacks | wc -l); [ "$lacks" -gt "$most" ] && most=$lacks; echo "ctl-$n lacks: $(xargs <lacks)"; done
+    after=skipped; [ "$same" = never ] || { down $L; after=$(confirmed $V 30000 k); }
+    for n in $L $V $O; do sed 's/\x1b\[[0-9;]*m//g' $n.log | grep fence | cut -c29-240 | uniq -c | tail -4 | sed "s/^/ctl-$n: /"; done
+    echo "RESULT what=lease confirmed=$(wc -l <acked) led=$led leader_term=$(term $L) emptied_term=$(term $V) lost=$most agree_ms=$same all_ms=$all_ms after_ms=$after"
     exit
 fi
 if [ "$what" = copy ]; then
