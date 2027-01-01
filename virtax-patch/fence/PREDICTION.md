@@ -323,3 +323,12 @@ We expect:
 | All stagings of gate 1 | as predicted for the eighth version |
 | `upgrade`, with the silence at the end counted and one more change through each node | nothing missing, no gap above 10 s, all three changes taken |
 | `AsksOnce` in a walk of an upgrade with one write | a cluster that stops |
+
+One more staging, written at 21:22 IST before any run of it. In all others the emptied node gets
+the log entry by entry. A cluster that has run for long has thrown the old entries away, and
+sends a snapshot of its state. In `snap` the two others compact their logs with Virtax's own
+`compact` command before the power cut. Then it goes on as in `lost`.
+
+| Extra | Released | The ninth version |
+|---|---|---|
+| `snap`, 6 runs each | a change missing in 6 of 6 | nothing missing, all agree within 30 s, the emptied node got a snapshot |
