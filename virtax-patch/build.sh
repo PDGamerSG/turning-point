@@ -66,11 +66,18 @@ if [[ ${1:-} == test ]]; then
         done < "$work/failed"
     }
     for package in "$@"; do
-        tested --package "$package"
+        if [[ $package == virtax-worker ]]; then
+            # Only rustc needs the larger stack. The worker starts many threads and
+            # can run out of memory starting e2fsck if each reserves 64 MiB.
+            CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER='env -u RUST_MIN_STACK' tested --package "$package"
+        else
+            tested --package "$package"
+        fi
         # The tests that load packet programs, and others that need root, as in Virtax's own `check`.
         case $package in
             virtax-network) what=() which=() ;;
-            virtax-worker) what=(--bin virtax-worker) which=(as_root) ;;
+            # Two root tests remove large directory trees with a time limit. Run them one at a time.
+            virtax-worker) what=(--bin virtax-worker) which=(as_root --test-threads=1) ;;
             *) continue ;;
         esac
         built=$(cargo test --locked --package "$package" "${what[@]}" --no-run --message-format=json)
