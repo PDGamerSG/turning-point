@@ -18,14 +18,24 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        incident: [dbre-academy/final-incident, dbre-academy/metadata-lock, devops-labs/disk-full]
+        # The final challenge with all its commands takes hours, so it runs only by hand.
+        incident: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch'
+          && '["dbre-academy/final-incident"]'
+          || '["dbre-academy/final-incident-four", "dbre-academy/metadata-lock", "devops-labs/disk-full"]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 350
     env:
       FILE: incidents/others/${{ matrix.incident }}.toml
-      SHAPE: --memory 2560 --cpus 2 --rooms 3
+      SHAPE: --memory 2560 --cpus 2 --rooms ${{ startsWith(matrix.incident, 'dbre-academy/final') && 2 || 3 }}
     steps:
       - uses: actions/checkout@v4
+      - name: Make room on the disk
+        run: |
+          # Every state keeps its memory and its disk. These tools of the runner are not ours and not used.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift /opt/microsoft /opt/google
+          df -h /
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --extra virtax
       - name: Build the authors' own image with their script
@@ -52,4 +62,6 @@ jobs:
           path: runs/others
       - name: Virtax logs
         if: failure()
-        run: sudo journalctl -u 'virtax-*' -n 200 --no-pager
+        run: |
+          df -h / && free -m
+          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) ' | cut -c1-400 | tail -n 150

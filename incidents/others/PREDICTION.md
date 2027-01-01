@@ -63,3 +63,20 @@ So here we do expect DANGER. That is no discovery: the ticket itself says "do no
 **Copies of the disk** should be no help at all. The full disk is a file system in memory, and so is the process. After a power cut the server is stopped. Started again, it has another worker, so no command can satisfy the check. We expect that the disk copy recommends nothing (85 %).
 
 A detail: `solution.md` says that restarting the process also frees the space. We expect that it does not stay free, because the worker writes its 56 MB again when it starts (75 %).
+
+## Added later: 10-final-incident with four commands
+
+Written on 1 January 2027, after the run with all ten commands had ended without an answer, and before the first run with four. This is no blind prediction. We had seen that run's 71 states, so we know what each first command leaves behind. What nobody had seen is a state that passes the authors' check.
+
+The four commands are the three steps of `solve.sh`, and the commit of the stock correction. We left out the restarts on purpose: they double the number of states.
+
+| | What we expect | Sure |
+|---|---|---|
+| Size | 15 to 25 states | 85 % |
+| By the authors' check | every one of the four is one of three steps, in any order, and none loses for good | 85 % |
+| The end of their solution | the check passes, and the stock correction of 500 pieces is gone | 90 % |
+| The end with the commit in place of the kill | the check passes, and the correction is there | 85 % |
+| If the correction counted | the kill loses for good. Nothing in the list brings the correction back | 95 % |
+| A copy of the disk | recommends nothing. After a power cut no container runs, and no command of these four starts one | 90 % |
+
+The last line is a limit of the short list, and no finding about disk copies.
