@@ -2,7 +2,7 @@
 
 python3 judge.py FOLDER BUILD...: each file there is the output of one run, named BUILD-STAGING-NUMBER.txt.
 It prints a table in Markdown. It ends with 1 when
-- a run with the fence failed, also one that does not count: that one tested too little, and still may lose nothing,
+- a run with the fence failed, also one that does not count: it tested too little, and still may lose nothing,
 - a build has too few runs that count,
 - the released build lost a change with every disk kept.
 When the released build lost nothing where we said it would, that is only named.

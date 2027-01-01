@@ -38,15 +38,27 @@ if [[ -z ${ONLY:-} || $ONLY == walks ]]; then
     walk upgrade '^nothing confirmed was lost' "${upgrade[@]}" MODEL_WRITES=0 MODEL_SETTLE=500 MODEL_SECONDS=3000 MODEL_MOST=200000000
     walk new-cluster "$whole" "${new[@]}" MODEL_SETTLE=${SETTLE:-50}
     walk new-cluster-own-first "$whole" "${new[@]}" MODEL_OWN=1 MODEL_SETTLE=${SETTLE:-50}
+    # The released build founds the cluster, and a node loses its disk before there is a leader. Cut short too.
+    walk new-cluster-upgrade '^nothing confirmed was lost' "${new[@]}" MODEL_UPGRADE=1 MODEL_WRITES=1 MODEL_CRASHES=0 MODEL_SETTLE=500 MODEL_SECONDS=1200 MODEL_MOST=200000000
 fi
 if [[ -z ${ONLY:-} || $ONLY == chance ]]; then
     for seed in 1 2 3 4; do
         chance chance-running-$seed ' 0 stuck; nothing confirmed was lost' $seed
         chance chance-upgrade-$seed ' 0 stuck; nothing confirmed was lost' $seed MODEL_UPGRADE=1
     done
-    chance chance-new 'nothing confirmed was lost' 5 MODEL_NEW=1 MODEL_LOSSES=2
+    for seed in 5 6; do
+        # Two lost disks can stop a new cluster for good. That is a limit we name, so here a stop is no mistake.
+        chance chance-new-$seed 'nothing confirmed was lost' $seed MODEL_NEW=1 MODEL_LOSSES=2
+        chance chance-new-upgrade-$seed 'nothing confirmed was lost' $seed MODEL_NEW=1 MODEL_UPGRADE=1 MODEL_LOSSES=2
+    done
 fi
 [[ ${ONLY:-mistakes} == mistakes ]] || exit $bad
+# Three orders written by hand. Each goes wrong with the mistake planted, ReadyForgetsTheFloor twice and AsksOnce, and
+# comes out right without it. The walks do not find these two mistakes.
+./walk fence_model --nocapture >orders.txt 2>&1
+found=$(grep -oE '(LOST|STUCK):' orders.txt | tr -d : | sort | uniq -c | xargs)
+if grep -q '^test result: ok\.' orders.txt && [[ $found == '2 LOST 1 STUCK' ]]; then said=as-it-must; else said=WRONG; bad=1; fi
+printf '| ReadyForgetsTheFloor, AsksOnce | %s | three orders written by hand | %s |\n' "$found" "$said"
 for mistake in NoFence HearsWhileAsking ForgetsTheFloor VotesWhileFollowing AsksOnlyOne LeastNotMost; do
     walk $mistake '^LOST' "${formed[@]}" MODEL_MISTAKE=$mistake MODEL_DEEP=14 MODEL_SETTLE=0
 done
@@ -60,5 +72,4 @@ walk KeepsItsFirst '^STUCK' "${new[@]}" MODEL_OWN=1 MODEL_MISTAKE=KeepsItsFirst 
 for mistake in FoundsUnready NoFirstEntry; do
     walk $mistake '^STUCK' "${new[@]}" MODEL_MISTAKE=$mistake MODEL_SETTLE=1
 done
-[[ -n ${QUICK:-} ]] || walk AsksOnce '^STUCK' "${new[@]}" MODEL_OWN=1 MODEL_MISTAKE=AsksOnce MODEL_SETTLE=1
 exit $bad
