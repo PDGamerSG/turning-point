@@ -221,3 +221,25 @@ We expect the five points, `old` and `floor` as before, and:
 | Third case, 8 runs | 5 of 8 hung | 8 of 8 find a leader, without a restart |
 | Second case, and the dead node comes back with an empty disk, 4 runs | not run | 4 of 4 take a change |
 | First case, the way out: the released build runs on the two that kept their disks until both hold the same, then all three are upgraded, 4 runs | not run | 4 of 4 come up, nothing missing |
+
+Added at 19:25 IST, still before any run of the sixth version. The fifth version left
+one case of fault 1 open: the released build ran on the emptied folder and died when it
+held a part of the log. We had written that we know of no way to see it. That was
+wrong. The sixth version changes a second rule for it:
+
+- A log with entries of a leader and no mark no longer counts as a full one. The node
+  asks the two others how far they are, follows until it holds the same, and only then
+  takes part. It asks a node on the released build with a vote request that cannot win,
+  and the answer says how far that node is.
+
+This has a price. Each node of a running cluster does this once, at its first start
+with the changed build. So for that first start the two others have to answer. If one
+is down, the node waits for it.
+
+We expect, beside all of the above:
+
+| Extra | With the fifth version | With the sixth |
+|---|---|---|
+| `partly`: V loses its disk, the released build starts there and is killed while it holds a part of the log, then all start with the change, 10 runs | changes missing in some | nothing missing in 10 of 10, all agree within 30 s |
+| `upgrade`: a full cluster on the released build gets the changed one node by node, under load, 5 runs | not run | nothing missing, and no gap between two confirmed changes above 10 s |
+| An older copy of the folder is put back | not caught | not caught |
