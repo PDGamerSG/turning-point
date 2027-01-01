@@ -2,26 +2,27 @@
 
 The [labs](https://github.com/RomanVihovsky/devops-troubleshooting-labs/tree/883bfb48d34072e41398eb0deca4dfc92f66b56c/linux-lab),
 their faults, checks and fixes are their author's, unchanged. Each lab had the four choices of [our earlier run](COURSE.md):
-the author's whole fix, a restart of the services, a restart of the server, and a wait. The [learner](../../docs/learned-states.md)
+the author's whole fix, a restart of the services, a restart of the lab's server, and a wait. That server is a Docker container:
+the restart is `docker restart`, and the Virtax machine around it keeps running. The [learner](../../docs/learned-states.md)
 saw one thing of each copy: whether the author's own check passes. Nobody described a machine to it.
 
 We [predicted](LEARNED-PREDICTION.md) the outcome and named [the run that counts](https://github.com/PDGamerSG/turning-point/actions/runs/53183389412)
 before it started.
 
 - It gave an answer in 26 of 26 labs. We had predicted 24.
-- 22 of them can be compared with a full table of the older solver. 437 verdicts are the same and 0 differ.
-  In 35 more the full table says "keeps the win" and the learner says "no effect". Both mean that nothing is lost.
-  The full description shows a change there, and no sequence of commands does.
-- Every loss in the compared tables was found, and none was invented. In the six labs where a restart of the server loses for good, the learner said so.
-- It used 21,954 copies and 24 hours of free runners, several labs at a time. Each lab needed fewer copies than we had estimated.
+- 22 of them can be compared with a full table of the older solver, 472 verdicts in all. 437 are the same word.
+  35 are another word, because the full description shows a change that no later command turns into a different result. In 33 of them
+  everything was lost before and stays lost, in 2 a repair was there before and is there after. The two disagree about which repairs are left in 0.
+- In the six labs where the restart of the server takes away the last repair, the learner said so. It reported no loss that the full tables do not have.
+- It opened 21,954 copies and learned for 24 hours in all, several labs at a time, setup not counted. Each lab needed fewer copies than we had estimated.
 
 ## Where we were wrong
 
 **Labs 02 and 04: an answer where we expected none.** In our earlier runs the author's check of these two sometimes passed
 with the fault still there. So we predicted that two repeats would disagree, and that the learner would refuse. They never did.
-In all 4,736 sequences of all labs, each tried twice, there were 0 disagreements. We see two explanations and do not know which is right.
-The learner waits for [a short signal](devops-labs/settled.sh), and the older solver waited until a long description had held still, so the check
-ran at another moment. Or the check still varies, too rarely to be seen. With 187 sequences in one lab, a difference that shows in one of a hundred can
+In all 4,736 sequences of all labs, each tried at least twice, there were 0 disagreements. We do not know why. The learner waits for [a short signal](devops-labs/settled.sh), and the older solver waited until a long description had held still, so the check
+ran at another moment. Each copy had 1.5 GiB in place of 2.5, eight ran at a time in place of three, and one of the two labs is about
+memory. Or the check still varies, too rarely to be seen. With 187 sequences in one lab, a difference that shows in one of a hundred can
 easily stay hidden. **These two answers stand on a condition that we had seen broken before. Do not count them as right.** We have nothing to compare them with.
 
 **Labs 05 and 17** have no full table either. The older solver had refused them because its description varied, single parts of
@@ -36,9 +37,9 @@ the check among it. The check as a whole had not varied, so we predicted an answ
 
 ## Every lab
 
-"Same future" counts the verdicts where only the full description shows a change. A minus: there is no full table to compare with.
+"Other word" counts the verdicts where only the full description shows a change, and the same repairs are left. A minus: there is no full table to compare with.
 
-| Lab | States | Same verdict | Same future | Differ | Copies | Minutes | As predicted |
+| Lab | States | Same word | Other word | Repairs differ | Copies | Minutes | As predicted |
 |---|---:|---:|---:|---:|---:|---:|---|
 | [01 cpu-hog-respawns](../../results/others/learned/01.json) | 4 | 16 | 0 | 0 | 867 | 79 | yes |
 | [02 load-high-cpu-idle](../../results/others/learned/02.json) | 4 | - | - | - | 867 | 59 | **no** |

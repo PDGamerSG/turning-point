@@ -620,7 +620,7 @@ def compare(table: Table, full: Table) -> dict[str, int]:
                 counts["verdicts_agree"] += 1
                 continue
             # The full description can show a change that no command ever turns into another result.
-            # Then it says WIN KEPT where the learner says NO EFFECT, and both lead to the same future.
+            # Where the learner says NO EFFECT it then says WIN KEPT, or UNKNOWN if all was lost before.
             there = table.positions[left.after[a[0]]], full.positions[right.after[b[0]]]
             same = a[1] == "NO EFFECT" and there[0].wins_in == there[1].wins_in
             counts["same_future" if same and b[1] != "DANGER" else "verdicts_differ"] += 1

@@ -2,6 +2,7 @@
 
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
@@ -22,14 +23,21 @@ def test_its_sums_are_those_of_the_files():
     compared = [lab["told"] for lab in answered if lab["told"]]
     total = {key: sum(one[key] for one in compared) for key in compared[0]}
     assert f"It gave an answer in {len(answered)} of 26 labs. We had predicted 24." in PAGE
-    assert f"{len(compared)} of them can be compared" in PAGE
-    assert f"{total['verdicts_agree']} verdicts are the same and {total['verdicts_differ']} differ" in PAGE
-    assert f"In {total['same_future']} more the full table" in PAGE
+    both = total["verdicts_agree"] + total["same_future"]
+    page = " ".join(PAGE.split())
+    assert f"{len(compared)} of them can be compared" in page and f"{both} verdicts in all" in page
+    assert f"{total['verdicts_agree']} are the same word" in page
+    words = sum((learned_labs.pairs(n) for n, lab in enumerate(rows, 1) if lab["told"]), Counter())
+    lost, kept = words["UNKNOWN", "NO EFFECT"], words["WIN KEPT", "NO EFFECT"]
+    assert lost + kept == total["same_future"] and sum(words.values()) == both
+    assert f"In {lost} of them everything was lost before" in page and f"in {kept} a repair was there" in page
+    assert f"which repairs are left in {total['verdicts_differ']}." in page
     assert not total["shortest_differ"] and not total["lost_differ"]
     sequences = sum(one["certificate"]["sequences"] for one in FILES.values())
     conflicts = sum(one["certificate"]["conflicts"] for one in FILES.values())
     assert (
-        f"all {sequences:,} sequences of all labs, each tried twice, there were {conflicts} disagree" in PAGE
+        f"all {sequences:,} sequences of all labs, each tried at least twice, there were {conflicts} disagree"
+        in PAGE
     )
 
 

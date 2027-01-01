@@ -43,4 +43,5 @@ In the [second pilot](https://github.com/PDGamerSG/turning-point/actions/runs/53
 three states, and every verdict as in the full table. Labs 09, 13 and 24 were still running when all
 26 labs were started with the same settings. **That run of all 26 is the one that counts,** for 07 too.
 
-**What came of it:** [LEARNED.md](LEARNED.md). Nothing above was changed after that run.
+**What came of it:** [LEARNED.md](LEARNED.md). Nothing above was changed after that run. One sentence above was wrong: where the learner says NO EFFECT
+and the full table another word, that word is mostly UNKNOWN, because all was lost before. It is WIN KEPT in 2 of 35.
