@@ -96,6 +96,14 @@ enum Mistake {
     NoFirstEntry,
     /// It asks once how far the others are, and waits for that for ever.
     AsksOnce,
+    /// A log with entries of a leader and no mark counts as a full one.
+    TrustsItsLog,
+    /// A kept vote and no mark counts as a full node, whatever its log holds.
+    TrustsItsVote,
+    /// A first entry of its own, from the released build, stays.
+    KeepsItsFirst,
+    /// It keeps the mark first, and only then takes the others' highest vote.
+    MarkBeforeFloor,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -109,6 +117,10 @@ struct Limits {
     new: bool,
     /// With `new`: the released build has started on each and gone no further, so each has a first entry of its own.
     own: bool,
+    /// The cluster runs the released build. Each node gets the build with the fence once, when its time comes.
+    upgrade: bool,
+    /// A node that lost its disk may have run the released build on the empty one since, and hold a part of the log.
+    part: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -123,6 +135,8 @@ struct Disk {
 struct Running {
     eng: Engine<Types>,
     mark: Mark,
+    /// It is the released build: it takes part in full, and keeps no mark.
+    released: bool,
     answers: BTreeMap<u64, Stood>,
 }
 
@@ -135,6 +149,7 @@ impl Clone for Running {
         Self {
             eng,
             mark: self.mark,
+            released: self.released,
             answers: self.answers.clone(),
         }
     }
@@ -175,8 +190,12 @@ enum Message {
 enum Event {
     Start(u64),
     Crash(u64),
-    /// A crash after the first `1` writes of the event before.
     Lose(u64),
+    /// Its disk is lost. The released build then ran there, and kept the vote of `of` and the first `held` of its
+    /// entries.
+    Part { id: u64, of: u64, held: usize },
+    /// The released build stops here. The build with the fence starts next.
+    Upgrade(u64),
     Elect(u64),
     Write(u64),
     Beat(u64, u64),
@@ -299,10 +318,11 @@ impl Seal {
             Some(Mark::Asking) => self.0.push(1),
             Some(Mark::Ready) => self.0.push(2),
             Some(Mark::Open) => self.0.push(3),
-            Some(Mark::Following { until }) => {
-                self.0.push(4);
+            Some(Mark::Following { until, unsure }) => {
+                self.0.push(4 + u8::from(*unsure));
                 self.log(until);
             }
+            Some(Mark::Unsure) => self.0.push(6),
         }
     }
 
@@ -338,11 +358,14 @@ impl World {
             return world;
         }
         // A cluster as the released build founds it, run until all is quiet.
-        for node in &mut world.nodes {
-            node.disk.mark = Some(Mark::Open);
+        if !limits.upgrade {
+            for node in &mut world.nodes {
+                node.disk.mark = Some(Mark::Open);
+            }
         }
         for id in 1..=3 {
             world = world.after(Event::Start(id), None, Mistake::NoFence).ok().expect("it starts").0;
+            world.node(id).run.as_mut().expect("it runs").released = limits.upgrade;
         }
         for _ in 0..200 {
             if world.messages.is_empty() {
@@ -369,18 +392,26 @@ impl World {
         let mark = match mistake {
             Mistake::NoFence => Mark::Open,
             Mistake::MarkNotKept if !empty => Mark::Open,
+            Mistake::TrustsItsLog if kept.is_none() && fence::led(node.disk.last()) => Mark::Open,
+            Mistake::TrustsItsVote if kept.is_none() && node.disk.vote.is_some() => Mark::Open,
             _ => Mark::at_start(kept, fence::led(node.disk.last())),
         };
         if kept.is_none() && !mark.stands() {
             node.disk.mark = Some(mark);
         }
-        if node.disk.log.is_empty() && !matches!(mistake, Mistake::NoFirstEntry | Mistake::NoFence) {
+        let other = match mistake {
+            Mistake::NoFirstEntry | Mistake::NoFence => false,
+            Mistake::KeepsItsFirst => node.disk.log.is_empty(),
+            _ => !fence::led(node.disk.last()),
+        };
+        if other {
             // The same for all: they are told of the same control nodes.
-            node.disk.log.push((first(0), true));
+            node.disk.log = vec![(first(env("MODEL_TOLD", 0)), true)];
         }
         node.run = Some(Running {
             eng: node.disk.start(id),
             mark,
+            released: false,
             answers: BTreeMap::new(),
         });
         // As the program does at each start of a node that takes part.
@@ -403,7 +434,7 @@ impl World {
     fn stood(&self, id: u64) -> Stood {
         let run = self.run(id).expect("it runs");
         Stood {
-            mark: run.mark,
+            mark: if run.released { Mark::Unsure } else { run.mark },
             vote: *run.eng.state.vote_ref(),
             last: run.eng.state.log_ids.last().copied(),
         }
@@ -626,6 +657,21 @@ impl World {
                 world.node(id).disk = Disk::default();
                 return Ok((world, 0));
             }
+            Event::Part { id, of, held } => {
+                world.losses += 1;
+                let other = &world.nodes[of as usize - 1].disk;
+                let (vote, log) = (other.vote, other.log[..held].to_vec());
+                world.node(id).disk = Disk {
+                    vote,
+                    log,
+                    ..Disk::default()
+                };
+                return Ok((world, 0));
+            }
+            Event::Upgrade(id) => {
+                world.dies(id);
+                return Ok((world, 0));
+            }
             Event::Elect(id) => {
                 actor = id;
                 world.node(id).run.as_mut().expect("it runs").eng.elect();
@@ -846,8 +892,8 @@ impl World {
     fn decide(mut self, id: u64, cut: Option<usize>, mistake: Mistake) -> Result<(World, usize), Broken> {
         let own = self.stood(id);
         let others: Vec<Stood> = self.run(id).expect("it runs").answers.values().copied().collect();
-        let mark = self.run(id).expect("it runs").mark;
-        let mut next = fence::next(id, mark, own.last, &others);
+        let unsure = matches!(own.mark, Mark::Unsure | Mark::Following { unsure: true, .. });
+        let mut next = fence::next(id, &own, &others);
         match (mistake, &mut next) {
             (Mistake::LeastNotMost, Next::Follow { until, .. }) => {
                 *until = others.iter().map(|other| other.last).min().flatten();
@@ -864,10 +910,18 @@ impl World {
             }
             Next::Ready => (None, Mark::Ready),
             Next::Found => (None, Mark::Open),
-            Next::Nearer { until } => (None, Mark::Following { until }),
-            Next::Follow { floor, until } => (Some(floor), Mark::Following { until }),
+            Next::Nearer { until } => (None, Mark::Following { until, unsure }),
+            Next::Follow { floor, until } => (Some(floor), Mark::Following { until, unsure }),
         };
         let mut writes = 0;
+        if mistake == Mistake::MarkBeforeFloor && floor.is_some() {
+            if cut == Some(writes) {
+                self.dies(id);
+                return Ok((self, writes));
+            }
+            writes += 1;
+            self.node(id).disk.mark = Some(mark);
+        }
         if let Some(floor) = floor.filter(|_| mistake != Mistake::ForgetsTheFloor)
             && own.vote < floor
         {
@@ -922,10 +976,19 @@ impl World {
                 let holds = node.disk.vote.is_some() || !node.disk.log.is_empty() || node.disk.mark.is_some();
                 if self.losses < limits.losses && holds {
                     events.push(Event::Lose(id));
+                    for of in (1..=3).filter(|of| limits.part && *of != id) {
+                        // It can only have followed a leader, or one that followed it.
+                        let other = &self.nodes[of as usize - 1].disk;
+                        if other.vote.is_some_and(|vote| vote.is_committed()) {
+                            events.extend((0..=other.log.len()).map(|held| Event::Part { id, of, held }));
+                        }
+                    }
                 }
                 continue;
             };
-            if self.crashes < limits.crashes {
+            if run.released {
+                events.push(Event::Upgrade(id));
+            } else if self.crashes < limits.crashes {
                 events.push(Event::Crash(id));
             }
             let leads = run.eng.leader.is_some();
@@ -959,7 +1022,7 @@ impl World {
                 let others: Vec<Stood> = run.answers.values().copied().collect();
                 // While it follows, only an answer that brings it nearer changes anything.
                 let one = mistake == Mistake::AsksOnlyOne && !others.is_empty();
-                if (one || run.mark.knows_enough(&others, 2)) && (!again || fence::next(id, run.mark, node.disk.last(), &others) != Next::Wait) {
+                if (one || run.mark.knows_enough(&others, 2)) && (!again || fence::next(id, &self.stood(id), &others) != Next::Wait) {
                     events.push(Event::Decide(id));
                 }
             }
@@ -1019,13 +1082,13 @@ impl World {
         })
     }
 
-    /// Whether all three take part, one leads, and all hold what it holds.
-    fn settled(&self) -> bool {
+    /// Whether all but `dead` take part, one leads, and all hold what it holds.
+    fn settled(&self, dead: Option<u64>) -> bool {
         let Some(leader) = self.leader() else {
             return false;
         };
         let holds = &self.nodes[leader as usize - 1].disk.log;
-        (1..=3).all(|id| {
+        (1..=3).filter(|id| Some(*id) != dead).all(|id| {
             self.run(id).is_some_and(|run| run.mark == Mark::Open)
                 && self.nodes[id as usize - 1].disk.log == *holds
         }) && self.run(leader).is_some_and(|run| {
@@ -1033,21 +1096,54 @@ impl World {
         })
     }
 
-    /// Lets the world run on with no more mishaps, and looks whether it comes to rest: all up, one leader.
+    /// Whether the cluster comes to rest from here: with all up, and also when one node is gone for good and the two
+    /// others, one of which takes part, have forgotten nothing. Two that are only ready need the third: nothing was
+    /// ever confirmed then, and that is a limit we name. So is an upgrade while one is down.
     fn settles(&self, mistake: Mistake) -> Result<(), Broken> {
+        self.rests(mistake, None)?;
+        for dead in 1..=3 {
+            let mut marks = (1..=3).filter(|id| *id != dead).map(|id| {
+                self.run(id).filter(|run| !run.released).map(|run| run.mark)
+            });
+            let (one, two) = (marks.next().flatten(), marks.next().flatten());
+            let whole = |mark| matches!(mark, Some(Mark::Open | Mark::Ready));
+            if whole(one) && whole(two) && (one == Some(Mark::Open) || two == Some(Mark::Open)) {
+                self.rests(mistake, Some(dead))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Lets the world run on with no more mishaps, and looks whether it comes to rest: all but `dead` up, one leader.
+    fn rests(&self, mistake: Mistake, dead: Option<u64>) -> Result<(), Broken> {
         let mut world = self.clone();
+        if let Some(dead) = dead {
+            world.dies(dead);
+        }
+        for id in 1..=3 {
+            if world.run(id).is_some_and(|run| run.released) {
+                world.dies(id);
+            }
+        }
         let tell = std::env::var("MODEL_TELL").is_ok();
         for round in 0..40u64 {
             if tell && round < 6 {
                 println!("round {round}: {}", world.told());
             }
             for id in 1..=3 {
-                if world.run(id).is_none() {
+                if world.run(id).is_none() && Some(id) != dead {
                     world = world.after(Event::Start(id), None, mistake)?.0;
                 }
             }
             for _ in 0..200 {
                 world.tidy();
+                // To one that is gone for good nothing comes, and nothing from it.
+                world.messages.retain(|message| match message {
+                    Message::Vote { from, to, .. }
+                    | Message::Voted { from, to, .. }
+                    | Message::Append { from, to, .. }
+                    | Message::Appended { from, to, .. } => Some(*from) != dead && Some(*to) != dead,
+                });
                 if world.messages.is_empty() {
                     break;
                 }
@@ -1061,17 +1157,20 @@ impl World {
                 let again = mistake != Mistake::AsksOnce
                     && world.run(id).is_some_and(|run| matches!(run.mark, Mark::Following { .. }));
                 if again || world.run(id).is_some_and(|run| run.mark.asks()) {
-                    for of in (1..=3).filter(|of| *of != id) {
+                    for of in (1..=3).filter(|of| *of != id && Some(*of) != dead) {
                         world = world.after(Event::Answer { of, to: id }, None, mistake)?.0;
                     }
-                    world = world.after(Event::Decide(id), None, mistake)?.0;
+                    let others: Vec<Stood> = world.run(id).map(|run| run.answers.values().copied().collect()).unwrap_or_default();
+                    if world.run(id).is_some_and(|run| run.mark.knows_enough(&others, 2)) {
+                        world = world.after(Event::Decide(id), None, mistake)?.0;
+                    }
                 }
                 let last = world.nodes[id as usize - 1].disk.last();
                 if world.run(id).is_some_and(|run| run.mark.reached(last)) {
                     world = world.after(Event::Reach(id), None, mistake)?.0;
                 }
             }
-            if world.messages.is_empty() && world.settled() {
+            if world.messages.is_empty() && world.settled(dead) {
                 return Ok(());
             }
             match world.leader() {
@@ -1100,7 +1199,7 @@ impl World {
         }
         let marks: Vec<Option<Mark>> = (1..=3).map(|id| world.run(id).map(|run| run.mark)).collect();
         Err(Broken(format!(
-            "STUCK: with all up and no more mishaps it never comes to one leader and three that take part: {marks:?}, leader {:?}, \
+            "STUCK: with all up but {dead:?} and no more mishaps it never comes to one leader and three that take part: {marks:?}, leader {:?}, \
              votes {:?}, logs {:?}, committed {:?}, under way {:?}",
             world.leader(),
             (1..=3).map(|id| world.run(id).map(|run| run.eng.state.vote_ref().to_string())).collect::<Vec<_>>(),
@@ -1131,6 +1230,7 @@ impl World {
             let eng = &run.eng;
             all.vote(Some(eng.state.vote_ref()));
             all.mark(Some(&run.mark));
+            all.put(&[u8::from(run.released)]);
             all.log(&eng.state.cluster_committed().copied());
             let members = &eng.state.membership_state;
             all.log(&members.committed().log_id().clone());
@@ -1447,6 +1547,8 @@ fn asked_limits() -> Limits {
         drops: env("MODEL_DROPS", 0) as u8,
         new: env("MODEL_NEW", 0) == 1,
         own: env("MODEL_OWN", 0) == 1,
+        upgrade: env("MODEL_UPGRADE", 0) == 1,
+        part: env("MODEL_PART", 0) == 1,
     }
 }
 
@@ -1465,6 +1567,10 @@ fn one_walk() {
         "FoundsUnready" => Mistake::FoundsUnready,
         "NoFirstEntry" => Mistake::NoFirstEntry,
         "AsksOnce" => Mistake::AsksOnce,
+        "TrustsItsLog" => Mistake::TrustsItsLog,
+        "TrustsItsVote" => Mistake::TrustsItsVote,
+        "KeepsItsFirst" => Mistake::KeepsItsFirst,
+        "MarkBeforeFloor" => Mistake::MarkBeforeFloor,
         "" => Mistake::None,
         other => panic!("no such mistake: {other}"),
     };

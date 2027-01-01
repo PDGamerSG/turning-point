@@ -4,10 +4,11 @@
 #   FOLDER/walk one_walk --ignored --nocapture   runs one walk, with the limits the environment gives
 # MODEL_MISTAKE names a planted mistake. MODEL_NEW=1 starts with three empty nodes.
 # MODEL_TERMS, MODEL_WRITES, MODEL_CRASHES and MODEL_LOSSES are the limits.
+# MODEL_UPGRADE=1 starts from the released build. MODEL_PART=1 lets it run on an emptied disk.
 # MODEL_SETTLE=n looks at every nth state for whether the cluster can still come to rest.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
-[[ ${1:-} == build && -n ${2:-} ]] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ ${1:-} == build && -n ${2:-} ]] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
 mkdir -p "$2"; out=$(cd "$2" && pwd)
 crate=openraft-0.10.1
 if [[ ! -d $out/$crate ]]; then

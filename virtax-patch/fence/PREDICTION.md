@@ -1,6 +1,6 @@
 # A control node that lost its disk
 
-> Note of 1 January 2027, 19:10 IST, added after gate 1. No prediction below is changed.
+> Note of 1 January 2027, 19:02 IST, added after gate 1. No prediction below is changed.
 > Virtax documents this case: [One control node](https://docs.virtax.dev/setup/backups.md#one-control-node).
 > Its manual says to leave such a node stopped and to contact the Virtax team. It says
 > not to start it with an empty directory, because the node then forgets a vote it cast
@@ -222,7 +222,7 @@ We expect the five points, `old` and `floor` as before, and:
 | Second case, and the dead node comes back with an empty disk, 4 runs | not run | 4 of 4 take a change |
 | First case, the way out: the released build runs on the two that kept their disks until both hold the same, then all three are upgraded, 4 runs | not run | 4 of 4 come up, nothing missing |
 
-Added at 19:25 IST, still before any run of the sixth version. The fifth version left
+Added at 19:05 IST, still before any run of the sixth version. The fifth version left
 one case of fault 1 open: the released build ran on the emptied folder and died when it
 held a part of the log. We had written that we know of no way to see it. That was
 wrong. The sixth version changes a second rule for it:
