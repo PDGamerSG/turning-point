@@ -228,6 +228,9 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
     start, out = table.positions[0], []
     for move in table.moves:
         to = start.after.get(move)
+        if start.refused:
+            out.append((move, "UNKNOWN", "the audit disagreed at position 0"))
+            continue
         if to is None:
             out.append((move, "UNKNOWN", start.open_because or "it could not be tried"))
             continue
@@ -237,6 +240,8 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
             out.append((move, "DANGER", reason or "no sequence of these commands wins any more"))
         elif there.passes:
             out.append((move, "SAFE", "solves it"))
+        elif there.refused:
+            out.append((move, "UNKNOWN", f"the audit disagreed at position {to}"))
         elif to == 0:
             out.append((move, "NO EFFECT", "changes nothing that the state shows"))
         elif there.wins_in is not None:
@@ -280,7 +285,7 @@ def rehearsal(table: Table, names: Mapping[str, str]) -> list[str]:
             lines.append(f"{said} Here it was not followed to the end, so we do not know.")
         else:
             lines.append(f"{said} Here it solves nothing: {there.wins_in} more needed after it.")
-            traps = [one for one in best if table.positions[there.after.get(one, 0)].proven_lost]
+            traps = [one for one in best if table.positions[there.trusted_moves.get(one, 0)].proven_lost]
             lines += [
                 f"  A trap: after it, these commands cannot undo {names.get(one, one)} any more."
                 for one in traps
@@ -325,6 +330,7 @@ def report(table: Table, names: Mapping[str, str] | None = None) -> str:
     else:
         lines += ["", "No way out was found, and not everything could be tried."]
     lines += rehearsal(table, dict(names or {}))
+    lines += table.audit_notes()
     if any(word == "DANGER" for _, word, _ in rows):
         lines += ["", limits(table)]
     return "\n".join(lines)

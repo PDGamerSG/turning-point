@@ -42,7 +42,7 @@ So the whole copy said "no effect" about a command that solves the incident ([ru
 **The result** ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52908916324), [outputs](../results/restic)):
 
 - **Dead twin: as expected.** With the original's name the whole copies say that `unlock` solves it, as the original does. The audit found no difference. This is one run. The first, wrong answer stays above.
-- **Live twin: `unlock` without effect, as expected. The audit failed again, but not for the reason we gave.** We thought that the backup reaches its end while the commands are repeated. In all four repeats it had given up: no longer running, its lock gone, the fourth day not saved. The next section says why.
+- **Live twin: the audit failed again.** The table called `unlock` ineffective. It was made before the solver [left disputed positions open](design.md#the-audits). We thought that the backup reaches its end while the commands are repeated. In all four repeats it had given up: no longer running, its lock gone, the fourth day not saved. The next section says why.
 
 ## And a second time: the clock
 
