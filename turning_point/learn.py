@@ -601,6 +601,7 @@ def compare(table: Table, full: Table) -> dict[str, int]:
             "shortest_differ",
             "lost_agree",
             "lost_differ",
+            "same_future",
         ),
         0,
     )
@@ -615,7 +616,14 @@ def compare(table: Table, full: Table) -> dict[str, int]:
             counts["lost_agree" if left.proven_lost else "lost_differ"] += 1
             continue
         for a, b in zip(check.verdicts(table, i), check.verdicts(full, j), strict=True):
-            counts["verdicts_agree" if a[1] == b[1] else "verdicts_differ"] += 1
+            if a[1] == b[1]:
+                counts["verdicts_agree"] += 1
+                continue
+            # The full description can show a change that no command ever turns into another result.
+            # Then it says WIN KEPT where the learner says NO EFFECT, and both lead to the same future.
+            there = table.positions[left.after[a[0]]], full.positions[right.after[b[0]]]
+            same = a[1] == "NO EFFECT" and there[0].wins_in == there[1].wins_in
+            counts["same_future" if same and b[1] != "DANGER" else "verdicts_differ"] += 1
         same = left.wins_in == right.wins_in and check.shortest(table, i) == check.shortest(full, j)
         counts["shortest_agree" if same else "shortest_differ"] += 1
         for move in (*table.moves, CUT):
@@ -658,6 +666,11 @@ def _report(result: Learned, names: dict[str, str]) -> int:
     if comparison := cert.get("comparison"):
         for key in ("verdicts", "shortest"):
             print(f"{key}: {comparison[key + '_agree']} agree, {comparison[key + '_differ']} differ")
+        if comparison["same_future"]:
+            print(
+                f"NO EFFECT here, a change without consequence in the full description: "
+                f"{comparison['same_future']}"
+            )
         if stopped := comparison["lost_agree"] + comparison["lost_differ"]:
             print(
                 f"called beyond repair by the full description: {stopped}. "
@@ -691,7 +704,8 @@ def _incident(said: dict[str, Any], see: str) -> Incident:
         await broken.state(room)
         return {}
 
-    return replace(broken, state=nothing)
+    # A probe only adds to the description, so it is hidden with it.
+    return replace(broken, state=nothing, probe=None)
 
 
 async def main() -> int:
