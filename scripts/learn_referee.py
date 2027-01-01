@@ -14,7 +14,7 @@ import random
 from collections import Counter, deque
 from collections.abc import Awaitable, Iterable
 from dataclasses import dataclass, field
-from itertools import combinations
+from itertools import combinations, product
 from multiprocessing import get_context
 from typing import Any
 from unittest.mock import patch
@@ -141,6 +141,52 @@ def verdict(before: list[str] | None, after: list[str] | None, same: bool) -> st
     return "SAFE" if len(after) < len(before) else "WIN KEPT"
 
 
+def coverage(host: Host, result: Learned, extra: int) -> None:
+    """Check the actual grade log independently of the suite generator and its pruning."""
+    graph = host.graph
+    inputs = graph.rows[0]
+    inner = {
+        access + middle
+        for access in result.access.values()
+        for depth in range(extra + 1)
+        for middle in product(inputs, repeat=depth)
+    }
+    cover = inner | {(*word, a) for word in inner for a in inputs}
+    assert cover <= host.grades.keys(), "missing path through the last layer"
+
+    # Every recorded prefix, even from a discarded hypothesis, must fit the final one.
+    rows = {(): 0}
+    for word in host.grades:
+        if word:
+            before = result.table.positions[rows[word[:-1]]]
+            move = word[-1]
+            target = before.after_cut if move is None else before.after[move]
+            assert target is not None
+            rows[word] = target
+        row = result.table.positions[rows[word]]
+        assert (row.state["lamp"], row.passes) == graph.outputs[graph.follow(word)]
+    assert all(rows[word] == i for i, word in result.access.items())
+
+    # Find suffixes actually tested from every inner path. For each pair of rows,
+    # one of those suffixes must also have been tried from each relevant last step.
+    if len(result.access) == 1:
+        return
+    common = set(host.grades)
+    for word in inner:
+        common = {s for s in common if word + s in host.grades}
+    answers = {s: [graph.outputs[graph.follow(word + s)] for word in result.access.values()] for s in common}
+    distinct = {
+        (i, j): [s for s, obs in answers.items() if obs[i] != obs[j]]
+        for i, j in combinations(result.access, 2)
+    }
+    for word in cover - inner:
+        at = rows[word]
+        for other in result.access:
+            if other != at:
+                suffixes = distinct[min(at, other), max(at, other)]
+                assert any(word + s in host.grades for s in suffixes), "missing distinction"
+
+
 def judge(graph: Graph, result: Learned, extra: int) -> Counter[str]:
     table = result.table
     classes = graph.classes()
@@ -211,6 +257,7 @@ async def trials(seeds: range) -> list[Counter[str]]:
                     continue
                 assert len(host.grades) == cert["sequences"]
                 assert all(len(first) >= 2 for first in host.grades.values())
+                coverage(host, result, extra)
                 total.update(judge(graph, result, extra))
                 total["machines"] += cert["machines"]
                 total["counterexamples"] += cert["counterexamples"]

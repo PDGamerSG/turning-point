@@ -6,9 +6,9 @@ show as paid. The repair check fails both times.
 
 If we describe the machine by those counts, the old solver can say **NO EFFECT**.
 In a simulation using the [recorded table](../results/incidents/postgres-queue-dead.json),
-the default audit missed the mistake in 69 of 100 seeds. The right verdict is **DANGER**.
+the default audit missed the mistake in 69 of 100 seeds. The full recording gives **DANGER**.
 Before rollback, committing the batch pays 40 orders and solves the incident.
-After rollback, no listed command can do that.
+After rollback, no sequence of listed commands does that in the recorded table.
 
 ## Try the same next command
 
@@ -24,30 +24,52 @@ to look without revealing what is running.
 
 For each row the learner saves a way there. It tries commands and power cuts,
 looking for sequences that tell rows apart. It follows lost rows too.
-The final test combines ways into rows, short sequences of inputs and witnesses.
-Tests with the same beginning share a saved point. A mismatch can reveal a missing
-row. The learner repeats differences from fresh copies, including the way there.
-Conflicting repeats, persistent failures or unfinished rows mean no certificate.
+The final test tries up to `extra` more inputs from each row, then all the witnesses.
+After one more input it uses just the tests needed to tell the predicted row from
+the others. This is the [Wp method](learn-referee.md#why-the-smaller-suite-keeps-the-condition).
+A mismatch can reveal a missing row. Each repeat uses its own copies from the
+same starting point. Paths within a repeat can share a saved beginning.
+Conflicting repeats, persistent failures or unfinished rows mean no answer.
 
-Working backwards from rows that pass gives the shortest repair.
+Working backwards from rows that pass gives a shortest repair in the table.
 A power cut can reveal a difference. It never counts as a repair step.
 
-## What a certificate means
+## What passed the tests
 
-**If the machine is deterministic under the listed commands and the power cut,
-and has at most `extra` more distinguishable states than the learner found,
-then a certified table gives the right answer for every sequence of those inputs.**
+The saved field `certified` means the required tests passed. It does not mean
+that the learner measured the size of the real machine or ruled out a race.
+
+**If copies behave like the original, the machine is deterministic under the
+listed commands and power cuts, and it has at most `extra` more distinguishable
+states than the learner found, a table that passed gives the right answer for
+every sequence of those inputs.**
 
 Testing cannot prove that bound. A counter that matters only on the hundredth try
 can hide from short tests. Repeats can expose a race but cannot prove determinism.
 A larger `extra` can make the tests grow exponentially. The table says nothing about
 unlisted repairs or damage that neither the observations nor the grade can reveal.
 
+## What a copy can hide
+
+After a power cut the learner waits for `ready` and then for `settled` before
+reading the state. The thin queue files wait until every other client in the
+shop database is gone or waiting for a lock. The thin batch file counts batch
+clients and checks that all their sessions are blocked on locks. The learner
+uses only the signal to decide when to look. An early signal can still let a
+race through, for example while a cancellation is taking effect.
+
+The three thin descriptions and their grades do not read the hostname or wall
+clock directly. The checks do use lock timeouts. A [new name or a clock jump](what-a-copy-changes.md)
+can change what software does. The learner compares the visible description
+when it reopens a whole copy for a command or a grade. A change that always
+stays hidden can still fool it. With `--see nothing` there is no visible
+description to compare.
+
 ## Public runs
 
 [Predictions](../incidents/LEARNED-PREDICTION.md) came first. A refusal is never a hit.
 
-| Incident | States and machines | Comparison and certificate |
+| Incident | States and machines | Comparison and test result |
 |---|---|---|
 | Queue dead, counts and grade | RESULTS | RESULTS |
 | Queue dead, grade alone | RESULTS | RESULTS |
