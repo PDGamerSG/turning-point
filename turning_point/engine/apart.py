@@ -123,6 +123,21 @@ async def resumed(client: Any, machine: str) -> str | None:
     return machine
 
 
+async def require_patch(client: Any) -> None:
+    version = await limited("version", client.cluster.version())
+    if version.build != PATCHED or version.differing:
+        others = f", and other builds on {', '.join(version.differing)}" if version.differing else ""
+        raise EngineError(
+            f"this cluster runs build {version.build}{others}. That is not the patched Virtax 0.1.28 of "
+            f"virtax-patch/ (build {PATCHED}), and only that one knows copied networks"
+        )
+    if version.rules != RULES:
+        raise EngineError(
+            f"this cluster applies rules {version.rules}, and copied networks are rules {RULES} of "
+            "the patch in virtax-patch/. The cluster has not raised its rules yet"
+        )
+
+
 class ApartEngine(GroupEngine):
     patched = False
 
@@ -134,18 +149,7 @@ class ApartEngine(GroupEngine):
         """
         if self.patched:
             return
-        version = await limited("version", self.one.client.cluster.version())
-        if version.build != PATCHED or version.differing:
-            others = f", and other builds on {', '.join(version.differing)}" if version.differing else ""
-            raise EngineError(
-                f"this cluster runs build {version.build}{others}. That is not the patched Virtax 0.1.28 of "
-                f"virtax-patch/ (build {PATCHED}), and only that one knows copied networks"
-            )
-        if version.rules != RULES:
-            raise EngineError(
-                f"this cluster applies rules {version.rules}, and copied networks are rules {RULES} of "
-                "the patch in virtax-patch/. The cluster has not raised its rules yet"
-            )
+        await require_patch(self.one.client)
         self.patched = True
 
     async def moment_of(self, machines: Mapping[str, str]) -> Moment:
