@@ -92,7 +92,8 @@ took about that long. Then the second copy replaces the first one while the node
 it, and the node stops its part in the cluster. So we made only the disk of that node slow,
 by 8 to 10 ms for each write it waits for, and emptied it again and again, in trial runs.
 The released build stopped in 4 of 9 tries, and the changed one in 3 of 10, with the same
-message. So this is not from the change, and the change does not repair it. After a restart
+message. With 3 or 6 ms neither build stopped, in 20 and 17 tries, and with 13 ms neither in 2
+tries each. So this is not from the change, and the change does not repair it. After a restart
 with a quick disk the node held everything again within 1.5 s, in 5 of 5. No change was lost.
 
 In `upgrade` we wait 4 s before the next node. An installer that goes on as soon as the
@@ -118,4 +119,16 @@ port answers is faster, and we did not test that.
 Somebody who had not seen the change attacked the seventh version. They found no lost
 change that it causes, and four orders in which it stops, or comes too late. All four are
 in the [limits](README.md#limits). The review of the eighth version then found the two
-lost changes above. So an attack that finds no loss, as the one on the ninth, is no proof.
+lost changes above. So an attack that finds no loss is no proof.
+
+Somebody else attacked the tenth version, which changed one call. They found no lost change
+and no wait without end. Their runs were `lease` with constant writes, and most of them with
+slow disks. In 19 runs that count, with up to 1,656 confirmed changes each, none was
+missing. In 3 of the 19 they killed the old leader just as it gave its place up, and it came
+back. They ran the ninth version once in the same way, and it never agreed. These runs are
+not in the table of runs.
+
+They found one short wait. A leader that is writing can refuse the higher vote, because its
+log has grown since it asked itself how far it is. It asks again after a quarter of a
+second. They saw this once, and the next try went through. They never saw two in a row, but
+nothing rules that out.
