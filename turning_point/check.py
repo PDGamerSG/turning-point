@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from .engine import Engine, EngineError, Moment, Room
-from .engine.base import to_the_end
+from .engine.base import NO_ANSWER, to_the_end
 from .solve import Grade, Incident, Solver, State, Table
 
 NEEDED = {"name": str, "moves": list, "state": str, "passes": str}
@@ -59,6 +59,7 @@ OPTIONAL = {
     "image": str,
     "user": str,
     "ready": str,
+    "settled": str,
     "probe": str,
     "arm": list,
     "settle_seconds": (int, float),
@@ -68,13 +69,6 @@ OPTIONAL = {
     "same_name": bool,
     "machines": dict,
 }
-NO_ANSWER = {
-    124: "it ran out of time",
-    126: "it, or something in it, cannot be executed",
-    127: "it, or something in it, was not found",
-    137: "it was killed",
-}
-"""Exit codes of `passes` that say nothing about the machine. 0 is solved, any other code is not solved."""
 
 
 def read(text: str) -> dict[str, Any]:
@@ -87,6 +81,8 @@ def read(text: str) -> dict[str, Any]:
     for name, kind in (NEEDED | OPTIONAL).items():
         if name in given and not isinstance(given[name], kind):
             raise ValueError(f"{name} has the wrong type")
+    if "settled" in given and not given["settled"].strip():
+        raise ValueError("settled must be a command")
     names = {}
     for at, move in enumerate(given["moves"]):
         if isinstance(move, dict):
@@ -112,7 +108,13 @@ def _check_machines(given: Mapping[str, Any]) -> None:
         raise ValueError('machines must give each its environment, in texts: { app = { ROLE = "app" }, ... }')
     if odd := [name for name in machines if not re.fullmatch(r"[a-z][a-z0-9-]*", name)]:
         raise ValueError(f"a machine's name has small letters, digits and '-' only: {', '.join(odd)}")
-    commands = [*given["moves"], *given.get("arm", []), given["passes"], given.get("ready", "")]
+    commands = [
+        *given["moves"],
+        *given.get("arm", []),
+        given["passes"],
+        given.get("ready", ""),
+        given.get("settled", ""),
+    ]
     for command in commands:
         named = re.match(r"\s*([\w.-]+)\s*:(\s|$)", command)
         if named and not any(command.startswith(f"{name}:") for name in machines):
@@ -172,8 +174,15 @@ def incident(
             await asyncio.sleep(0.2)
 
     async def settled(room: Room) -> State:
-        """Two looks a moment apart must agree. Without that, "the state" would depend on when we looked."""
-        end, before = time.monotonic() + patience, await look(room)
+        """Wait for the incident's signal, or for two looks a moment apart to agree."""
+        end = time.monotonic() + patience
+        if command := given.get("settled"):
+            while (await room.run(command, user="root", timeout=limit)).code:
+                if time.monotonic() >= end:
+                    raise EngineError(f"the machine never settled after {patience:g} s")
+                await asyncio.sleep(quiet)
+            return await look(room)
+        before = await look(room)
         while True:
             await asyncio.sleep(quiet)
             now = await look(room)
@@ -238,13 +247,13 @@ async def same_state(engine: Any, machine: str, moment: Moment, broken: Incident
         raise EngineError(f"a copy does not look like your machine; these differ: {', '.join(odd)}")
 
 
-def verdicts(table: Table) -> list[tuple[str, str, str]]:
-    """(command, SAFE | WIN KEPT | NO EFFECT | DANGER | UNKNOWN, why) for every command from the start."""
-    start, out = table.positions[0], []
+def verdicts(table: Table, at: int = 0) -> list[tuple[str, str, str]]:
+    """(command, SAFE | WIN KEPT | NO EFFECT | DANGER | UNKNOWN, why) for every command from position `at`."""
+    start, out = table.positions[at], []
     for move in table.moves:
         to = start.after.get(move)
         if start.refused:
-            out.append((move, "UNKNOWN", "the audit disagreed at position 0"))
+            out.append((move, "UNKNOWN", f"the audit disagreed at position {at}"))
             continue
         if to is None:
             out.append((move, "UNKNOWN", start.open_because or "it could not be tried"))
@@ -257,7 +266,7 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
             out.append((move, "SAFE", "solves it"))
         elif there.refused:
             out.append((move, "UNKNOWN", f"the audit disagreed at position {to}"))
-        elif to == 0:
+        elif to == at:
             out.append((move, "NO EFFECT", "changes nothing that the state shows"))
         elif there.proven_lost:
             out.append((move, "UNKNOWN", "nothing on the list solves it, neither before nor after it"))
@@ -269,9 +278,9 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
     return out
 
 
-def shortest(table: Table) -> list[str]:
+def shortest(table: Table, at: int = 0) -> list[str]:
     """The commands of one shortest way to a solved machine."""
-    at, way = 0, []
+    way = []
     while table.positions[at].wins_in:
         move = table.best(at)[0]
         way.append(move)

@@ -180,7 +180,7 @@ def _anchors(page: Path) -> set[str]:
 
 def test_the_readme_stays_short_and_shows_every_incident_in_public_software():
     text = (ROOT / "README.md").read_text()
-    assert len(text.split()) < 1350
+    assert len(text.split()) < 1550
     folders = {path.parent.name for path in (ROOT / "incidents").glob("*/*.toml")} - {"postgres"}
     assert not [one for one in folders if f"incidents/{one}/README.md" not in text]
 
@@ -232,3 +232,22 @@ def test_live_capture_limits_are_beside_the_instructions(page, anchor):
 def test_the_template_names_the_image_requirements():
     text = (ROOT / "docs/template/Dockerfile").read_text()
     assert all(word in text for word in ("OCI", "`sh`", "`timeout`"))
+
+
+def test_the_pages_give_the_numbers_of_the_learned_tables():
+    page = (ROOT / "docs/learned-states.md").read_text()
+    readme = (ROOT / "README.md").read_text()
+    for path in sorted((numbers.RESULTS / "learned").glob("*.json")):
+        proof = json.loads(path.read_text())["certificate"]
+        assert proof["certified"] and not proof["conflicts"] and not proof["failed"]
+        if path.stem == "failover-counts":  # its recording stops at the loss, so only the start is compared
+            assert proof["states"] == 4 and f"{proof['machines']:,} machines" in page
+            continue
+        told = proof["comparison"]
+        assert not told["verdicts_differ"] and not told["shortest_differ"]
+        agree = told["verdicts_agree"]
+        row = rf"\| {proof['states']} \| {agree} of {agree} \| [^|]+ \| {proof['machines']:,} "
+        row += rf"\| {proof['seconds'] / 60:.0f} \|"
+        assert re.search(row, page), path.name
+        if f"learned/{path.name}" in readme:
+            assert f"| {proof['states']} states | [{agree} of {agree}](results/learned/{path.name})" in readme

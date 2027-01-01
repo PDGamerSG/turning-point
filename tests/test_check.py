@@ -208,3 +208,25 @@ async def test_a_grader_that_fails_once_is_asked_again():
 
     table = await Solver(FakeEngine(boot, slow), incident(read(FILE))).solve()
     assert table.positions[0].passes is False and table.positions[0].wins_in == 1
+
+
+async def test_settled_decides_when_to_read_even_if_the_state_would_always_look_the_same() -> None:
+    calls = []
+
+    def busy(state, command, user):
+        calls.append((command, user))
+        if command == "idle":
+            return Result(int(len(calls) < 3), "private session details")
+        return Result(0, '{"orders": 436}')
+
+    room = await FakeEngine(boot, busy).start("toy")
+    given = read(FILE + 'settled = "idle"\n')
+    assert await incident(given).state(room) == {"orders": 436}
+    assert calls == [("idle", "root")] * 3 + [("state", "root")]
+    calls.clear()
+    with pytest.raises(EngineError, match="never settled") as error:
+        await incident(given | {"settle_seconds": 0}).state(room)
+    assert calls == [("idle", "root")]
+    assert "private" not in str(error.value)
+    with pytest.raises(ValueError, match="settled has the wrong type"):
+        read(FILE + "settled = 1\n")

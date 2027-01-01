@@ -53,15 +53,24 @@ Both are for Virtax 0.1.28. The network patch has [no way back](virtax-patch/REA
 
 **One instant of several machines.** All are paused, then captured. 4.3 million messages in 40 copies: [0 of 120 connections damaged](results/failover/equal-time/paused.txt). Without the pause: [120 of 120](results/failover/equal-time/running.txt).
 
-## It refuses its own wrong answers
+## It finds what nobody told it
 
-Two states that look equal count as one. That can be wrong: a machine can hide something that our look at it leaves out. So the solver enters a sample of them another way and repeats every command. If anything differs, it drops that state from the proof and works backwards again. Where no other proof is left, it says `UNKNOWN`.
+Two machines can look equal and act differently. We showed our solver a PostgreSQL incident as order counts only. It said that rolling back has **no effect**, and its own audit [agreed](results/learned/queue-dead-old-solver.txt). In truth the rollback destroys the only repair.
 
-- **A stranger's 26 labs:** it [refused four](incidents/others/COURSE.md#where-the-audit-disagreed), so they count as no answer.
-- **A stranger's MySQL incident:** it [refused 4 of the first 15 tables](incidents/others/README.md). A likely cause: MySQL reuses connection numbers, and our state did not show that. Now it does, and five of five new audits agreed.
-- **Our own 14 incidents:** every command tried there: 1,260 compared, [0 differed](docs/evidence.md).
+The [learner](turning_point/learn.py) finds such hidden states itself. It keeps a point of every state, and tries the same commands from two machines until they act differently. So it needs no description of the machine, only a check that says solved or not, and a signal when work has stopped. [Predicted](incidents/LEARNED-PREDICTION.md), then run on free runners:
 
-Outside the sample a wrong merge can slip through. [How it works](docs/design.md#the-audits), [`solve.py`](turning_point/solve.py), [tests with a hidden counter](tests/test_refuse_merges.py).
+| Incident | It sees | States found | Verdicts as with the full description |
+|---|---|---|---|
+| a delete waits | solved or not | 4 states | [35 of 35](results/learned/queue-live-nothing.json) |
+| the delete is gone | solved or not | 3 states | [21 of 21](results/learned/queue-dead-nothing.json) |
+| a double booking | booked lines | 6 states | [35 of 35](results/learned/batch-live-state.json) |
+| a failover, three machines | two order counts | 4 states | [all 5 at the start](results/learned/failover-counts.json) |
+
+In the failover the hidden difference is one old connection between two machines. The learner is not told. It finds that promoting the standby tells two equal-looking moments apart.
+
+This holds under a condition that no test can prove: the machine is deterministic, and has at most one state more than were found. In 20,000 random machines [no verdict was wrong inside it](docs/learn-referee.md), and nearly every trial outside it was. Learning from snapshots is not new: [how it works, and earlier work](docs/learned-states.md).
+
+**The older solver** needs a full description and audits a sample. When an audit differs, it takes the state out of the proof. It [refused four of a stranger's 26 labs](incidents/others/COURSE.md#where-the-audit-disagreed) and [4 of 15 tables of a MySQL incident](incidents/others/README.md). In our own 14 incidents every command was tried there: 1,260 compared, [0 differed](docs/evidence.md).
 
 ## One example
 
@@ -120,7 +129,7 @@ Public software, arranged by us or by test users (**AI agents**):
 |---|---|
 | [`virtax-patch/`](virtax-patch) | our changes to Virtax, with proofs |
 | [`turning_point/engine/`](turning_point/engine) | every call to Virtax, and several machines at one instant |
-| [`turning_point/solve.py`](turning_point/solve.py) | the solver and its audits |
+| [`learn.py`](turning_point/learn.py), [`solve.py`](turning_point/solve.py) | the learner, and the older solver |
 | [`incidents/`](incidents) | each incident, with its prediction |
 | [`results/`](results) | every table the pages quote |
 | [`tests/`](tests), [`.github/workflows/`](.github/workflows) | tests, and the public runs |

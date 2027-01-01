@@ -1,0 +1,17 @@
+postgres-queue-live-thin: audit: a state never seen before: {'orders': 436, 'paid': 40}
+postgres-queue-live-thin: audit at position 0: First (the start), psql shop -c "commit prepared 'batch-417'" led to position 1. On replay (power cut from position 0), psql shop -c "commit prepared 'batch-417'" led to a state outside the table.
+postgres-queue-live-thin: audit at position 0: First (the start), psql shop -c "rollback prepared 'batch-417'" led to position 1. On replay (power cut from position 0), psql shop -c "rollback prepared 'batch-417'" led to position 0.
+postgres-queue-live-thin: 2 positions, 84 machines
+
+  UNKNOWN   look                              the audit disagreed at position 0
+  UNKNOWN   commit the prepared transaction   the audit disagreed at position 0
+  UNKNOWN   roll it back                      the audit disagreed at position 0
+  UNKNOWN   cancel whatever waits for a lock  the audit disagreed at position 0
+  UNKNOWN   end whoever waits for a lock      the audit disagreed at position 0
+  UNKNOWN   restart PostgreSQL                the audit disagreed at position 0
+  UNKNOWN   wait                              the audit disagreed at position 0
+
+No way out was found, and not everything could be tried.
+Audit at position 0: First (the start), psql shop -c "commit prepared 'batch-417'" led to position 1. On replay (power cut from position 0), psql shop -c "commit prepared 'batch-417'" led to a state outside the table.
+
+Do not trust this: the state command leaves something out that matters. {'merges_checked': 6, 'cut_merges_checked': 2, 'grades_compared': 6, 'moves_compared': 48, 'cuts_compared': 6, 'repeats_checked': 5, 'different': 2, 'failed': 0, 'lost_checked': 0, 'moves_from_lost': 0, 'repaired': 0}

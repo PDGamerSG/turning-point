@@ -1,0 +1,11 @@
+postgres-queue-dead-thin: 2 positions, 85 machines
+
+  NO EFFECT look                              changes nothing that the state shows
+  SAFE      commit the prepared transaction   solves it
+  NO EFFECT roll it back                      changes nothing that the state shows
+  NO EFFECT cancel whatever waits for a lock  changes nothing that the state shows
+  NO EFFECT end whoever waits for a lock      changes nothing that the state shows
+  NO EFFECT restart PostgreSQL                changes nothing that the state shows
+  NO EFFECT wait                              changes nothing that the state shows
+
+Shortest way out: commit the prepared transaction

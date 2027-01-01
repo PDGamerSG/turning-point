@@ -1,0 +1,70 @@
+# The same shop, servers and runbook as incident.toml.
+name = "failover-thin"
+image = "turning-point-failover"
+user = "root"
+machines = { primary = { ROLE = "primary" }, standby = { ROLE = "standby" }, app = { ROLE = "app" } }
+
+ready = "/incident/ready.sh"
+arm = ["primary: /incident/arm.sh", "app: /incident/arm.sh"]
+
+# Both database machines always say {}. The shop counts receipts and looks up just
+# those orders through the ordinary route for new orders. No receipts means zero
+# matches, even before the shop can open. A failed lookup must not look like zero.
+# No server name, role, connection, firewall rule or per-server count is returned.
+state = '''
+if [ "$ROLE" != app ]; then echo '{}'; exit 0; fi
+cd /incident || exit 1
+exec python3 - <<'PY'
+import json
+from shop import TAKEN, connect
+
+receipts = [int(order.name) for order in TAKEN.iterdir()]
+found = 0
+if receipts:
+    with connect("monitor") as database, database.cursor() as cursor:
+        cursor.execute("select count(*) from orders where id = any(%s)", (receipts,))
+        found = cursor.fetchone()[0]
+print(json.dumps({"confirmed": len(receipts), "found": found}))
+PY
+'''
+
+# Only the exit status decides when to look. pg_ctl waits for each change.
+# A stopped primary is quiet too. Wait for running servers to finish client
+# work and for the shop to finish a fresh checkout cycle. A queue blocked
+# until another command is at rest. None of these checks prints a state.
+settled = '''
+case "$ROLE" in
+    primary|standby)
+        if [ "$ROLE" = primary ] && [ ! -e /var/lib/postgresql/data/postmaster.pid ]; then exit 0; fi
+        idle=$(psql -X -U postgres -d shop -Atq -v ON_ERROR_STOP=1 -c "
+            select not exists (select from pg_stat_activity where datname = 'shop'
+                and backend_type = 'client backend' and pid <> pg_backend_pid()
+                and state = 'active')") && [ "$idle" = t ] ;;
+    app)
+        cd /incident || exit 1
+        exec python3 - <<'PY'
+import time
+from shop import NOW, QUEUE, is_open, running
+
+if not running() or not NOW.exists():
+    raise SystemExit(1)
+before = NOW.stat().st_mtime_ns
+while NOW.stat().st_mtime_ns == before:
+    time.sleep(0.05)
+raise SystemExit(any(QUEUE.iterdir()) and is_open())
+PY
+        ;;
+    *) exit 1 ;;
+esac
+'''
+passes = "app: /incident/solved.sh"
+quiet_seconds = 0.2
+settle_seconds = 30
+
+moves = [
+    { say = "promote the standby", run = "standby: /incident/standby.sh promote" },
+    { say = "stop the old primary", run = "primary: /incident/primary.sh stop" },
+    { say = "restart the old primary", run = "primary: /incident/primary.sh restart" },
+    { say = "restart the shop", run = "app: /incident/shop.py restart" },
+    { say = "wait", run = "sleep 5" },
+]

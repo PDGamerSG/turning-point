@@ -15,6 +15,15 @@ ENDED_BY_SIGNAL = (137, 143)
 OUTPUT_LIMIT = 4000
 
 
+NO_ANSWER = {
+    TIMED_OUT: "it ran out of time",
+    126: "it, or something in it, cannot be executed",
+    127: "it, or something in it, was not found",
+    137: "it was killed",
+}
+"""Exit codes of `passes` that say nothing about the machine. 0 is solved, any other code is not solved."""
+
+
 class EngineError(RuntimeError):
     """The machinery failed. This says nothing about the agent and never counts as an agent failure."""
 
