@@ -125,7 +125,7 @@ This danger is no discovery. The ticket says "do not restart or kill it", and th
 
 **A copy of the disk alone** recommends nothing. The full disk and the worker exist only in memory, so after a power cut there is no way left to pass the check. [The table](../../results/others/disk-full.json).
 
-We ran this one twice. In the [first run](https://github.com/PDGamerSG/turning-point/actions/runs/53034220509) one state stayed open, because our own look at the state asked a server that was still starting. Now it waits for the start. No command was changed, and the verdicts of both runs are the same.
+In the [first run](https://github.com/PDGamerSG/turning-point/actions/runs/53034220509) one state stayed open, because our own look at the state asked a server that was still starting. Now it waits for the start. No command was changed. The second run gave the same verdicts, and so did 16 more runs on 1 January, the [last one](https://github.com/PDGamerSG/turning-point/actions/runs/53147774294) among them.
 
 ## The machine around it
 

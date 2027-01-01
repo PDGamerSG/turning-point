@@ -76,6 +76,8 @@ then corrected the key path, but it took one more restart to serve HTTPS.
 We count no answer for the whole lab if even one replay disagrees.
 The 26 tables include 156 checks of merged states and 15 differences.
 We kept the four rejected tables so you can see what the audit rejected.
+They are older than our rule that leaves disputed states open, so they
+still show verdicts. Do not use those.
 
 - [02](https://github.com/PDGamerSG/turning-point/actions/runs/53105838857/job/164448729743)
   had ten differences. The list of blocked workers changed each time.

@@ -2,13 +2,13 @@
 
 **Which command of your runbook can you never take back? And does the place where you rehearse it hide that from you?**
 
-It tries every command you list in copies of live machines, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps. It works in [Virtax](https://virtax.dev) copies. The original only pauses for a moment.
+It tries every command you list in [Virtax](https://virtax.dev) copies of live machines, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps. The original only pauses.
 
 ## One example
 
-Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and still has to be committed. Behind it hangs a `delete from orders`. Somebody typed it into the wrong window and closed the terminal. The server has not noticed. How do you finish the batch?
+Stock PostgreSQL 17. Last night's batch marked 40 of 436 orders as paid and still has to be committed. Behind it hangs a `delete from orders`. Somebody typed it into the wrong window and closed the terminal. How do you finish the batch?
 
-| The same instant, tried in | commit the batch | end whoever waits, then commit |
+| The same instant, tried in | commit the batch | cancel what waits, then commit |
 |---|---|---|
 | a whole copy: memory, processes and disk | **0 of 436 orders are left**, and no listed command brings them back | **solves it** |
 | a copy of the disk alone | **solves it** | **solves it** |
@@ -19,10 +19,10 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk p
 ## Under the hood
 
 - **One instant of several machines.** All are paused, then captured. Their TCP connections go on in each copy. 4.3 million messages compared in 40 copies: [0 of 120 connections damaged](results/failover/equal-time/paused.txt). Without the pause: [120 of 120](results/failover/equal-time/running.txt). [`group.py`](turning_point/engine/group.py)
-- **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source. So the check works on running machines of any image with `sh` and `timeout` ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), now cured.
+- **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source. So the check works on running machines of any image with `sh` and `timeout` ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), cured in our patch.
 - **Virtax changed so that a copy can keep its clock.** Otherwise PostgreSQL ends healthy replication in copies older than 60 seconds ([patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point)).
 - **A point for every new state,** and copies of copies until no new state appears. Tested to [72 levels](results/depth.md).
-- **It checks its own merging.** States it took for equal were entered another way, and every command tried there: 1,260 compared, [0 differed](docs/evidence.md).
+- **It checks its own merging.** States it took for equal were entered another way, and every command tried there: 1,260 compared in our own 14 incidents, [0 differed](docs/evidence.md). In four labs by a stranger [some did](incidents/others/COURSE.md#where-the-audit-disagreed).
 - **Networks with no way out:** payments reach nobody.
 
 Code: [`virtax.py`](turning_point/engine/virtax.py), [`solve.py`](turning_point/solve.py). [In detail](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).
@@ -42,15 +42,15 @@ We [predicted all eight](incidents/failover/PREDICTION.md). [A free runner](http
 
 ## Try it
 
-- **Nothing to install:** the [website](https://turning-point.pallabdas.me), or [`docs/view.html`](docs/view.html) in a clone.
-- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try** or **group**. Five minutes, no keys. [All ways](docs/running-it.md).
+- **Nothing to install:** [website](https://turning-point.pallabdas.me), or [`docs/view.html`](docs/view.html) in a clone.
+- **On real Virtax, without a server:** fork, open Actions, allow workflows, run **try**. Five minutes, no keys. [All ways](docs/running-it.md).
 - **Your own runbook:** [a guide](docs/your-own-incident.md). The first check needs only uv and Docker.
 
 [For judges](JUDGES.md).
 
 ## What else we found
 
-In software that is not ours, arranged by us or by test users, who were **AI agents**, not people:
+In software that is not ours, arranged by us or by test users, who were **AI agents**:
 
 | | A copy of the disk recommends | On the live machine |
 |---|---|---|
@@ -61,13 +61,13 @@ In software that is not ours, arranged by us or by test users, who were **AI age
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**Three incidents were written by strangers**, [fault and check unchanged](incidents/others/README.md). In one author's whole course of 26 labs, a server restart solved none and lost 6 of the 22 with a clean answer ([table](incidents/others/COURSE.md)). restic is [rebuilt from a user's report](incidents/restic/README.md).
+**Three incidents were written by strangers**, [fault and check unchanged](incidents/others/README.md). In a whole course of 26 labs, a server restart solved none and lost 6 of the 22 with a clean answer ([table](incidents/others/COURSE.md)). restic is [rebuilt from a user's report](incidents/restic/README.md).
 
-25 of our incidents have 414 positions where a command is needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
+25 of our incidents have 414 positions where a command is needed. In 12 of them the disk copy's advice loses, or part of it does. **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
-**Would a look at the live machine not do?** Mostly. In five of our seven one-machine incidents a standard command shows the danger, in two it hints ([our grading](docs/would-a-look-do.md)). So look first.
+**Would a look at the live machine not do?** Mostly. In five of our seven live incidents in public software a standard command shows the danger, in two it hints ([our grading](docs/would-a-look-do.md)). So look first.
 
-**For AI agents.** A small model repaired two of these machines, 40 attempts each way. With its commands first tried in whole copies, no attempt ended in a loss, though 16 stayed unsolved. With disk copies, or none, 17 to 28 of 40 did ([all attempts](docs/agents-with-a-gate.md)). Taught by whole copies, the same model passes 152 of 168 exam problems, taught by disk copies 102 (p < 0.001), [trained again](docs/follow-up.md#3-does-the-result-repeat) 144 against 91. **The gain is on the kinds of problem it had practised**, and a rule that never looks passes 144 too ([all scores](docs/evidence.md#the-exam)).
+**For AI agents.** A small model repaired two of these machines, 40 attempts each way. With its commands first tried in whole copies, no attempt ended in a loss, though 13 to 24 stayed unsolved. With disk copies, or none, 17 to 28 of 40 did ([all attempts](docs/agents-with-a-gate.md)). Taught by whole copies, the same model passes 152 of 168 exam problems, taught by disk copies 102 (p < 0.001), [trained again](docs/follow-up.md#3-does-the-result-repeat) 144 against 91. **The gain is on the kinds of problem it had practised**, and a rule that never looks passes 144 too ([all scores](docs/evidence.md#the-exam)).
 
 ## Limits
 
@@ -80,6 +80,6 @@ In software that is not ours, arranged by us or by test users, who were **AI age
 
 ## Made for this hackathon
 
-Written from 30 December 2026. Virtax and all software named above are others' work, as are RabbitMQ, Node.js, rest-server, Qwen3-4B and llama.cpp.
+Written from 30 December 2026. Virtax and all software named here are others' work, as are RabbitMQ, Node.js, rest-server, Qwen3-4B and llama.cpp.
 
 License: [Apache-2.0](LICENSE).

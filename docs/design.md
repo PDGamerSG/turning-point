@@ -23,7 +23,7 @@ We answer it in three stages:
 1. **Arm.** Start one machine, wait until its services answer, cause the fault, check that it is there. This is position 0.
 2. **Expand.** From each new position, run every command in a whole copy of its own. Also open one files-only copy: the power cut.
 3. **Settle and read.** Wait until nothing goes on by itself, then read everything that can still matter.
-4. **Merge.** Equal states are one position. The first machine to reach it is flushed, read again, paused and saved as a point. If the second reading differs from the first, we begin again, so the saved machine is the one that was described. Later ones are only recorded as another way in.
+4. **Merge.** Equal states are one position. The first machine to reach it is flushed, read again, paused and saved as a point. If the second reading differs from the first, we begin again, so the saved machine is the one that was described. Later ones are only recorded as another way in. With `probe` every machine is saved before the extra checks run.
 5. **Grade** each new position in a copy that is thrown away.
 6. **Repeat** with the new positions, until there are none.
 7. **Work backwards.** A position is won in 0 if it passes as it is, and won in N+1 if some command leads to one won in N.
@@ -35,7 +35,7 @@ What a position can be:
 |---|---|
 | won in N | N is the fewest commands of the list to a machine that passes |
 | proven lost | No sequence of the listed commands wins, and nothing on the way was left open |
-| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. In the last two cases the whole table counts as not complete. If only the power cut failed, the position keeps its verdict, because no verdict on a command rests on that copy, but the table is still not complete. A position that cannot be shown to win and can lead to an open one is open too |
+| open | We did not follow it: a limit we set, a full table, a machine that kept failing, or an audit that disagreed. In the last three cases the whole table counts as not complete. If only the power cut failed, the position keeps its verdict, because no verdict on a command rests on that copy, but the table is still not complete. A position that cannot be shown to win and can lead to an open one is open too |
 
 Some positions are lost because of a fact that no command can undo, for example a partner who has received a file twice and never gives anything back. These facts are written down per family in `problems/state.py`. We do not expand such positions, and the reason is kept with them.
 
@@ -49,7 +49,7 @@ The reader waits until two reads in a row agree and no service is busy. A machin
 
 ### The audits
 
-If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, and compare three things: the state on arrival, the grade, and where every move leads, the power cut included. A command that seems to do nothing at the start is given three times in one copy, and that copy is graded too. The first fourteen tables were audited before the grade was compared.
+If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, and compare three things: the state on arrival, the grade, and where every move leads, the power cut included. A command that seems to do nothing at the start is given three times in one copy, and that copy is graded too. The tables of our own 14 incidents, the 11 in `results/incidents`, the failover and restic were audited before the grade was compared.
 
 If the two copies disagree, the table says how each got there and what differed. We leave that position open. We keep its moves for replay and work backwards again without using them. If both copies pass as they are, the position is still won in zero commands. If their grades differ, we set the grade aside too. A command that depended on the position now gets `UNKNOWN` unless another way proves the answer. A difference at the start leaves every first command in doubt.
 
@@ -77,7 +77,7 @@ We count only positions that can be reached without a power cut and where a win 
 
 ## Reading and replaying a table
 
-`turning_point/play.py` prints a table as text and opens any position again. It does not trust the file: the verdicts are worked out again from the saved moves and grades. It ends with exit code 1 if the table's audit had found a difference. `--at N` arms a fresh machine and gives it the shortest known commands, with a power cut only for positions that need one. After every step the state's fingerprint must be the expected one. `--then` runs a command in a whole copy, looks its new state up in the table and grades that copy anew. A table made by `check.py` can be read, but not opened again.
+`turning_point/play.py` prints a table as text and opens any position again. It does not trust the file: the verdicts are worked out again from the saved moves and grades. It ends with exit code 1 if the audit found a difference, repaired a lost position, or could not be run at all. `--at N` arms a fresh machine and gives it the shortest known commands, with a power cut only for positions that need one. After every step the state's fingerprint must be the expected one. `--then` runs a command in a whole copy, looks its new state up in the table and grades that copy anew. A table made by `check.py` can be read, but not opened again.
 
 So a table made from hundreds of short-lived copies can be checked on a machine that lived through the whole path.
 
