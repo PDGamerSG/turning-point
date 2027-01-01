@@ -57,9 +57,9 @@ Both are for Virtax 0.1.28. The network patch has [no way back](virtax-patch/REA
 
 Two machines can look equal and act differently. We showed our solver a PostgreSQL incident as order counts only. It said that rolling back has **no effect**, and its own audit [agreed](results/learned/queue-dead-old-solver.txt). In truth the rollback destroys the only repair.
 
-The [learner](turning_point/learn.py) finds such hidden states itself. It keeps a point of every state, and tries the same commands from two machines until they act differently. So it needs no description of the machine, only a check that says solved or not. [Predicted](incidents/LEARNED-PREDICTION.md), then run on free runners:
+The [learner](turning_point/learn.py) finds such hidden states itself. It keeps a point of every state, and tries the same commands from two machines until they act differently. So it needs no description of the machine, only a check that says solved or not, and a signal when work has stopped. [Predicted](incidents/LEARNED-PREDICTION.md), then run on free runners:
 
-| Incident | It sees | Hidden states found | Verdicts as with the full description |
+| Incident | It sees | States found | Verdicts as with the full description |
 |---|---|---|---|
 | a delete waits | solved or not | 4 states | [35 of 35](results/learned/queue-live-nothing.json) |
 | the delete is gone | solved or not | 3 states | [21 of 21](results/learned/queue-dead-nothing.json) |
