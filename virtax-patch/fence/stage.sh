@@ -109,11 +109,14 @@ if [ "$what" = old ] || [ "$what" = floor ]; then
     follows=$(grep -c 'this node follows' $V.log)
     alone=$(confirmed $L 10000 k)
     echo "ctl-$O leads and is held still, ctl-$V is emptied; a change through the old leader ctl-$L confirmed: $alone"
+    # A node that has caught up may win a new election with the old leader's vote. That is as it should be.
+    by=none; [ "$alone" = never ] || { by=$(leader $L); [ "$by" = "ctl-$V" ] && by=emptied; [ "$by" = "ctl-$L" ] && by=old; }
+    echo "log: $(sed 's/\x1b\[[0-9;]*m//g' $V.log | grep -c 'is lifted') times lifted"
     kill -CONT "$(cat $O.pid)"
     same=$(agree 30000); most=0
     for n in 1 2 3; do names $n >have-$n || echo "ctl-$n could not be asked"
         lacks=$(sort -u acked | comm -23 - have-$n | wc -l); [ "$lacks" -gt "$most" ] && most=$lacks; done
-    echo "RESULT what=$what newer_leader_ms=$newer followed=$follows lost=$most old_leader_ms=$alone agree_ms=$same"
+    echo "RESULT what=$what newer_leader_ms=$newer followed=$follows led_by=${by:-unknown} lost=$most old_leader_ms=$alone agree_ms=$same"
     exit
 fi
 ( i=0; while :; do i=$((i + 1)); ask $L network create --name "n$i" >/dev/null && echo "n$i" >>acked; done ) & load=$!

@@ -176,3 +176,11 @@ One case stays open. The released build ran on the emptied folder, and died when
 held some entries of a leader but not all. The node then looks like a full one. We
 know of no way to see it. So a node whose disk was replaced has to catch up before
 it is upgraded.
+
+One prediction failed in the runs of the fifth version. In `floor` run 2 a change
+through the old leader was confirmed after 5.3 s, while only it and V ran. We had
+predicted none. Nothing was missing. We think that V had caught up before the newer
+leader was held still, and then won a proper election with the old leader's vote.
+The staging could not show it. It now says who led: `led_by=emptied` is V, and
+`led_by=old` is the old leader. With the change `old` must never come up. This was
+written before the runs that show it.
