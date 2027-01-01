@@ -43,10 +43,11 @@ In `state`, the key `beyond_repair` with a text means: lost for this reason, do 
 | `machines` | the incident spans several machines: `{ primary = { ROLE = "primary" }, app = { ROLE = "app" } }` starts one of each from the same image, with that environment, and they reach each other by these names. A command then says where it runs, as in `app: /opt/restart.sh`; without a name it runs on all of them, and so does `state`. Not with `--docker`. For a running group use [a patched Virtax](../virtax-patch/README.md#a-copied-network-keeps-its-addresses) with `--own-network --machine primary=ID --machine app=ID`. Each OCI image needs `sh` and `timeout`. Capture pauses the originals until all points are ready. Only `--compare` runs `state` on them. [An example](../incidents/failover/README.md) | one machine |
 | `arm` | list of commands that break the machine, run in order, each must succeed | nothing is broken |
 | `ready` | succeeds when the machine is up; asked again and again for 60 seconds, or for `settle_seconds` if that is longer. Ask the service itself, not whether a start script ran | it counts as up at once |
-| `user` | who gives the `moves`. `ready`, `arm`, `state` and `passes` always run as root | `root` |
+| `settled` | a command such as `/opt/idle.sh` that succeeds when work has stopped. We wait for it before reading `state`. Only its exit code matters. Use it when two equal readings could hide work in progress | wait for two equal readings |
+| `user` | who gives the `moves`. `ready`, `arm`, `settled`, `state` and `passes` always run as root | `root` |
 | `command_seconds` | the longest one command may take; then it is stopped | 20 |
-| `quiet_seconds` | two looks at the state this far apart must be equal, or we wait on. Longer than any pause between two tries inside the machine | 0.5 |
-| `settle_seconds` | how long we wait for the state to stop changing; then it is an error | 20 |
+| `quiet_seconds` | time between tries of `settled` or between looks at the state. Longer than any pause between two tries inside the machine | 0.5 |
+| `settle_seconds` | how long we wait for `settled` to succeed or for the state to stop changing. Then it is an error | 20 |
 | `wait_seconds` | also try doing nothing for so long, as one more command | not tried |
 
 Every command runs with `sh -c`. Copies have no way out, so everything that belongs to the incident must be inside the machine, or in the machines of its group.
