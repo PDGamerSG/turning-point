@@ -46,7 +46,8 @@ import sys
 import time
 import tomllib
 import traceback
-from collections.abc import Callable, Coroutine, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -126,7 +127,11 @@ def last_line(text: str) -> str:
 
 
 def incident(
-    given: Mapping[str, Any], moment: Moment | None = None, *, heard: list[str] | None = None
+    given: Mapping[str, Any],
+    moment: Moment | None = None,
+    *,
+    heard: list[str] | None = None,
+    hide_state: bool = False,
 ) -> Incident:
     """`heard` collects what `passes` prints when it does not pass."""
     user = given.get("user", "root")
@@ -181,7 +186,7 @@ def incident(
                 if time.monotonic() >= end:
                     raise EngineError(f"the machine never settled after {patience:g} s")
                 await asyncio.sleep(quiet)
-            return await look(room)
+            return {} if hide_state else await look(room)
         before = await look(room)
         while True:
             await asyncio.sleep(quiet)
@@ -420,10 +425,10 @@ def _end_politely() -> None:
             asyncio.get_running_loop().add_signal_handler(one, end)
 
 
-async def main() -> int:
-    ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ask.add_argument("file", type=Path)
-    ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), help="in place of the file's image")
+Machines = str | dict[str, str] | None
+
+
+def machine_options(ask: argparse.ArgumentParser) -> None:
     ask.add_argument(
         "--machine",
         action="append",
@@ -437,6 +442,71 @@ async def main() -> int:
         help="for several machines: every copy gets a copy of their network, with the same addresses, and "
         "nothing is put into them; needs a Virtax with the patches in virtax-patch/",
     )
+    ask.add_argument(
+        "--keep-clock",
+        action="store_true",
+        help="copies keep the clock of their point; needs a Virtax with the patch in virtax-patch/",
+    )
+
+
+def running(given: argparse.Namespace, said: Mapping[str, Any]) -> Machines:
+    yours = _yours(given.machine, said.get("machines"))
+    if given.own_network and not said.get("machines"):
+        raise ValueError("--own-network is for a file with several machines")
+    if yours and said.get("machines") and not given.own_network:
+        raise ValueError("running machines of a group can only be copied with --own-network")
+    return yours
+
+
+async def connected(given: argparse.Namespace, said: Mapping[str, Any]) -> Any:
+    from .engine.virtax import Shape, VirtaxEngine
+
+    if given.machine and said.get("same_name"):
+        # Nothing is run in somebody else's machine, not even to ask for its name.
+        print("same_name has no effect with --machine: every copy has a name of its own", file=sys.stderr)
+    login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
+    engine = VirtaxEngine(
+        Shape(memory=given.memory << 20, cpus=given.cpus),
+        at_once=given.rooms,
+        credentials=login,
+        same_name=said.get("same_name", False),
+        keep_clock=given.keep_clock,
+    )
+    await engine.reach()
+    try:
+        if given.keep_clock and not given.own_network:
+            from .engine.apart import require_patch
+
+            await require_patch(engine.client)
+        if said.get("machines"):
+            if given.own_network:
+                from .engine.apart import ApartEngine as Group
+            else:
+                from .engine.group import GroupEngine as Group
+
+            engine = Group(engine, said["machines"], at_once=given.rooms)
+        return engine
+    except BaseException:
+        await swept(engine)
+        raise
+
+
+@asynccontextmanager
+async def captured(engine: Any, yours: Machines) -> AsyncIterator[Moment | None]:
+    """Only the point is ours. A running group has already resumed before we yield."""
+    moment = await engine.moment_of(yours) if yours else None
+    try:
+        yield moment
+    finally:
+        if moment:
+            await to_the_end(engine.drop(moment))
+
+
+async def main() -> int:
+    ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ask.add_argument("file", type=Path)
+    ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"), help="in place of the file's image")
+    machine_options(ask)
     ask.add_argument(
         "--compare",
         action="store_true",
@@ -452,11 +522,6 @@ async def main() -> int:
     ask.add_argument("--cpus", type=int, default=1, help="processors, for a machine made from the file")
     ask.add_argument("--rooms", type=int, default=8, help="copies at the same time")
     ask.add_argument("--audits", type=int, default=6)
-    ask.add_argument(
-        "--keep-clock",
-        action="store_true",
-        help="copies keep the clock of their point; needs a Virtax with the patch in virtax-patch/",
-    )
     ask.add_argument("--strict", action="store_true", help="no answer (exit code 2) if anything stayed open")
     ask.add_argument("--max-positions", type=int, default=200)
     ask.add_argument("--table", type=Path, help="write the whole solved table here, for turning_point.play")
@@ -473,20 +538,16 @@ async def main() -> int:
         return 2
 
     try:
-        yours = _yours(given.machine, said.get("machines"))
+        yours = running(given, said)
         if said.get("machines") and given.docker:
             raise ValueError("a file with several machines does not work with --docker yet")
-        if given.own_network and not said.get("machines"):
-            raise ValueError("--own-network is for a file with several machines")
-        if yours and said.get("machines") and not given.own_network:
-            raise ValueError("running machines of a group can only be copied with --own-network")
     except ValueError as error:
         print(error, file=sys.stderr)
         return 2
     if given.docker:
         return await in_docker(said, given.memory)
     try:
-        from .engine.virtax import Shape, VirtaxEngine
+        engine = await connected(given, said)
     except ModuleNotFoundError as error:
         print(
             f"{error}. Install Virtax's client first: uv sync --extra virtax\n"
@@ -495,40 +556,16 @@ async def main() -> int:
         )
         return 3
 
-    if given.machine and said.get("same_name"):
-        # Nothing is run in somebody else's machine, not even to ask for its name.
-        print("same_name has no effect with --machine: every copy has a name of its own", file=sys.stderr)
-    login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
-    try:
-        engine = VirtaxEngine(
-            Shape(memory=given.memory << 20, cpus=given.cpus),
-            at_once=given.rooms,
-            credentials=login,
-            same_name=said.get("same_name", False),
-            keep_clock=given.keep_clock,
-        )
-        await engine.reach()
-        if said.get("machines"):
-            if given.own_network:
-                from .engine.apart import ApartEngine as Group
-            else:
-                from .engine.group import GroupEngine as Group
-
-            engine = Group(engine, said["machines"], at_once=given.rooms)
     except EngineError as error:
         print(f"{error}\nTo find mistakes in the file without Virtax, add --docker", file=sys.stderr)
         return 2
     try:
         _end_politely()
-        moment = await engine.moment_of(yours) if yours else None
-        if moment and given.compare:
-            await same_state(engine, yours, moment, incident(said, moment))
-        try:
+        async with captured(engine, yours) as moment:
+            if moment and given.compare:
+                await same_state(engine, yours, moment, incident(said, moment))
             solver = Solver(engine, incident(said, moment), max_positions=given.max_positions)
             table = await solver.solve(audits=given.audits)
-        finally:
-            if moment:
-                await engine.drop(moment)
     except EngineError as error:
         print(f"no answer: {error}", file=sys.stderr)
         return 2
