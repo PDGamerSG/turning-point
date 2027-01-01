@@ -12,7 +12,7 @@ import pytest
 from turning_point import check
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine, FakeRoom, State
-from turning_point.learn import CUT, Learned, compare, learn, main
+from turning_point.learn import CUT, Learned, _incident, compare, learn, main
 from turning_point.solve import Incident, Position, Solver, Table, work_backwards
 
 FILE = """
@@ -251,6 +251,7 @@ async def test_thin_queue_recovers_full_verdicts_and_shortest_repair(kind: str) 
         "shortest_differ": 0,
         "lost_agree": 0,
         "lost_differ": 0,
+        "same_future": 0,
     }
 
 
@@ -338,3 +339,22 @@ def test_a_state_the_author_calls_beyond_repair_is_compared_by_that_claim_alone(
     assert compare(table(True), full)["lost_agree"] == 1
     answer = compare(table(False), full)
     assert (answer["lost_agree"], answer["lost_differ"]) == (0, 1)
+
+
+def test_a_change_without_consequence_is_counted_apart():
+    full = Table("toy", ["a", "b"], [Position(0, {"dust": 0}, 0, False), Position(1, {"dust": 1}, 1, False)])
+    full.positions.append(Position(2, {}, 1, True, after={"a": 2, "b": 2}, after_cut=2))
+    for one in full.positions[:2]:
+        one.after, one.after_cut = {"a": 1, "b": 2}, one.id
+    learned = Table("toy", ["a", "b"], [Position(0, {}, 0, False, after={"a": 0, "b": 1}, after_cut=0)])
+    learned.positions.append(Position(1, {}, 1, True, after={"a": 1, "b": 1}, after_cut=1))
+    work_backwards(full.positions)
+    work_backwards(learned.positions)
+    answer = compare(learned, full)
+    assert answer["same_future"] == 1 and not answer["verdicts_differ"] and not answer["shortest_differ"]
+
+
+def test_seeing_nothing_hides_the_probe_too():
+    said = {"name": "toy", "image": "toy", "moves": ["a"], "state": "look", "passes": "p", "probe": "x"}
+    assert _incident(said, "state").probe is not None
+    assert _incident(said, "nothing").probe is None
