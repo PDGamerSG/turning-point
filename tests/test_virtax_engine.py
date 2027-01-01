@@ -169,3 +169,35 @@ async def test_only_the_whole_copy_that_asks_keeps_the_clock(monkeypatch):
     await always.open(moment, keep_clock=False)
     asked = ["virtax-keep-clock" in call.kwargs["labels"] for call in create.await_args_list[-2:]]
     assert asked == [True, False]
+
+
+@pytest.mark.parametrize(
+    ("phase", "toward", "asked"), [("running", "paused", 3), ("stopped", None, 1), ("paused", "running", 1)]
+)
+async def test_a_resume_is_asked_again_only_while_the_pause_arrives(monkeypatch, phase, toward, asked):
+    from types import SimpleNamespace as Some
+
+    from turning_point.engine import EngineError
+    from turning_point.engine import virtax as engine
+
+    async def no_sleep(seconds):
+        return None
+
+    monkeypatch.setattr(engine.asyncio, "sleep", no_sleep)
+    monkeypatch.setattr(engine, "arrived", lambda what, arrival: arrival)
+    calls = []
+
+    async def resume(machine, wait):
+        calls.append(machine)
+        if len(calls) < 3:
+            raise virtax.Conflict(virtax.WrongPhase(phase=phase, toward=toward), "in the phase it is in")
+        return "running"
+
+    client = Some(machine=Some(resume=resume))
+    room = engine.VirtaxRoom(engine.VirtaxEngine(client=client), "m1", engine.Shape())
+    if asked == 3:
+        await room.go()
+    else:
+        with pytest.raises(EngineError, match=f"the machine is {phase}"):
+            await room.go()
+    assert len(calls) == asked
