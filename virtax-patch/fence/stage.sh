@@ -179,12 +179,20 @@ if [ "$what" = upgrade ]; then
     sleep 3; control=$new
     for n in 1 2 3; do down $n; up $n; port $n; echo "ctl-$n runs the other build"; sleep 4; done
     kill $(cat loads); wait $(cat loads) 2>/dev/null; cut -d' ' -f2 times >>acked
-    gap=$(sort -n times | awk 'NR > 1 && $1 - before > most { most = $1 - before } { before = $1 } END { print most + 0 }')
+    # The end of the load counts as one more change. So a cluster that stops for good has a long gap too.
+    gap=$({ cat times; now; echo; } | sort -n | awk 'NR > 1 && $1 - before > most { most = $1 - before } { before = $1 } END { print most + 0 }')
     same=$(agree 30000); most=0
     for n in 1 2 3; do names $n >have-$n || echo "ctl-$n could not be asked"
         lacks=$(sort -u acked | comm -23 - have-$n | wc -l); [ "$lacks" -gt "$most" ] && most=$lacks; done
+    # Each node answers a list from its own copy, also when nobody leads. So each has to take one more change.
+    through=0; slowest=0
+    for n in 1 2 3; do
+        took=$(confirmed $n 10000 "k$n"); echo "one more change through ctl-$n: $took ms"
+        [ "$took" = never ] && continue
+        through=$((through + 1)); [ "$took" -gt "$slowest" ] && slowest=$took
+    done
     for n in 1 2 3; do sed 's/\x1b\[[0-9;]*m//g' $n.log | grep -E 'fence' | cut -c1-200 | sed "s/^/ctl-$n: /"; done
-    echo "RESULT what=upgrade confirmed=$(wc -l <acked) longest_gap_ms=$gap lost=$most agree_ms=$same unsure=$(cat *.log | grep -c 'Unsure')"
+    echo "RESULT what=upgrade confirmed=$(wc -l <times) longest_gap_ms=$gap lost=$most agree_ms=$same through=$through after_ms=$slowest unsure=$(cat *.log | grep -c 'Unsure')"
     exit
 fi
 if [ "$what" = copy ]; then

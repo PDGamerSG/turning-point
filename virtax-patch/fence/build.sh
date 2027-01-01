@@ -60,6 +60,8 @@ if [[ $what == test ]]; then
     fi
     echo "KNOWN, AND NAMED ON THE PAGE: $known fails"
     if cargo test --locked --no-fail-fast -p virtax-cluster -- --skip $known 2>&1 | tee "$log"; then exit; fi
+    # A test program that dies names no failed test. Nothing below would see it.
+    if grep -E '\(signal: [0-9]' "$log"; then exit 1; fi
     # Some tests wait for a limited time, and a busy runner can be too slow. Each that failed is named, and run once
     # more alone. If more than five failed, or one fails again, all has failed.
     sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | sort -u >"$out/failed"

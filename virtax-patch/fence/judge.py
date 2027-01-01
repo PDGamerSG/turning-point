@@ -1,8 +1,11 @@
 """Count runs of stage.sh and say whether each prediction held.
 
 python3 judge.py FOLDER BUILD...: each file there is the output of one run, named BUILD-STAGING-NUMBER.txt.
-It prints a table in Markdown. It ends with 1 when a run with the fence failed or is missing, or when a
-build that was asked for has no runs. Another way of the released build is only named.
+It prints a table in Markdown. It ends with 1 when
+- a run with the fence failed, also one that does not count: that one tested too little, and still may lose nothing,
+- a build has too few runs that count,
+- the released build lost a change with every disk kept.
+When the released build lost nothing where we said it would, that is only named.
 """
 
 import re
@@ -12,6 +15,7 @@ from pathlib import Path
 
 NEEDED = {"lost": 10, "again": 10, "new": 10, "kept": 10, "old": 5, "floor": 5}
 NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4, "mixed": 8, "copy": 3, "once": 5}
+NEEDED_RELEASED = {"lost": 10, "partly": 10, "kept": 10, "new": 10, "old": 5}
 
 
 def number(value):
@@ -46,7 +50,9 @@ def held(staging, run):
         return within(run, "first_ms", 30000) and within(run, "agree_ms", 30000)
     kept = number(run.get("lost")) == 0 and within(run, "agree_ms", 30000)
     if staging == "upgrade":
-        return kept and within(run, "longest_gap_ms", 10000) and run.get("unsure") == "3"
+        enough = (number(run.get("confirmed")) or 0) >= 100
+        on = within(run, "longest_gap_ms", 10000) and run.get("through") == "3"
+        return kept and enough and on and run.get("unsure") == "3"
     if staging == "once":
         return kept and within(run, "after_ms", 10000) and run.get("silent") == "0"
     if staging == "late":
@@ -76,7 +82,7 @@ def main(folder, wanted):
     print("| Build | Staging | Runs that count | Change missing | As promised | Agree after | Votes after |")
     print("|---|---|---|---|---|---|---|")
     bad = [f"{build}: no runs" for build in wanted if build not in {build for build, _ in runs}]
-    surprises = []
+    surprises, left_out = [], []
     for (build, staging), all_runs in sorted(runs.items()):
         good = [(name, run) for name, run in all_runs if counts(staging, run)]
         only = [run for _, run in good]
@@ -91,16 +97,24 @@ def main(folder, wanted):
         count = f"{len(only)} of {len(all_runs)}"
         print(f"| {build} | `{staging}` | {count} | {lost} | {promise} | {agree} | {after} |")
         for name, run in all_runs:
-            if (name, run) not in good:
-                print(f"{name} does not count: {run}", file=sys.stderr)
-            elif build == "fence" and not held(staging, run):
+            counted = (name, run) in good
+            # In `copy` a change is missing when the run tested something, and none when it did not.
+            excused = staging == "copy" and not counted and "broken" not in run
+            if build == "fence" and not held(staging, run) and not excused:
                 bad.append(f"{name}: {run}")
-        if build == "released" and staging in ("lost", "old", "partly") and missing < 0.9 * len(only):
+            elif not counted:
+                left_out.append(f"{name}: {run}")
+        if build == "released" and staging in ("lost", "old", "partly") and missing < len(only):
             surprises.append(f"the released build lost in {missing} of {len(only)} runs of `{staging}`")
-    for staging, needed in NEEDED.items():
-        count = sum(counts(staging, run) for _, run in runs.get(("fence", staging), []))
-        if "fence" in wanted and count < needed:
-            bad.append(f"fence {staging}: {count} runs count, and {needed} are needed")
+        if build == "released" and staging == "kept" and missing:
+            bad.append(f"the released build lost in {missing} of {len(only)} runs with every disk kept")
+    for build, least in (("fence", NEEDED), ("released", NEEDED_RELEASED)):
+        for staging, needed in least.items() if build in wanted else ():
+            count = sum(counts(staging, run) for _, run in runs.get((build, staging), []))
+            if count < needed:
+                bad.append(f"{build} {staging}: {count} runs count, and {needed} are needed")
+    for line in left_out:
+        print(f"\nDoes not count: {line}")
     for line in surprises:
         print(f"\nA prediction failed: {line}.")
     for line in bad:
