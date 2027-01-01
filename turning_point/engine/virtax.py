@@ -181,8 +181,23 @@ class VirtaxRoom:
     async def hold(self) -> None:
         arrived("pause", await limited("pause", self.engine.client.machine.pause(self.id, wait=True)))
 
-    async def go(self) -> None:
-        arrived("resume", await limited("resume", self.engine.client.machine.resume(self.id, wait=True)))
+    async def go(self, tries: int = 7) -> None:
+        for attempt in range(tries):
+            try:
+                resume = self.engine.client.machine.resume(self.id, wait=True)
+                arrived("resume", await limited("resume", resume))
+                return
+            except EngineError as error:
+                why = getattr(error.__cause__, "failure", None)
+                if not isinstance(why, virtax.WrongPhase):
+                    raise
+                # Seen once in some hundreds of copies, right after a pause that was answered. Virtax says to
+                # ask again when a machine is between two phases. Any other phase is a finding, and is told.
+                told = f"resume: the machine is {why.phase}, on its way to {why.toward or 'nothing else'}"
+                if why.toward != "paused" or attempt == tries - 1:
+                    raise EngineError(told) from error
+                log.warning("%s; asked again", told)
+                await asyncio.sleep(0.1 * 2**attempt)
 
     async def close(self) -> None:
         if self.closed:

@@ -182,4 +182,4 @@ jobs:
           case "$code:${{ matrix.name }}" in 0:* | 1:*solved*) ;; *) exit 1 ;; esac
       - name: Show Virtax's logs on failure
         if: failure()
-        run: sudo journalctl --no-pager -n 150 -u virtax-worker -u virtax-control
+        run: sudo journalctl --no-pager -n 3000 -u virtax-worker -u virtax-control
