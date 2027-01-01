@@ -38,16 +38,18 @@ jobs:
           findmnt -T /tmp
           ulimit -a
           dpkg-query -W e2fsprogs
+          sysctl vm.overcommit_memory vm.max_map_count
           (
             while true; do
               date -u
               df -hT /tmp .
               df -i /tmp
               free -m
-              cat /sys/fs/cgroup/memory.events
-              sleep 30
+              grep -E 'CommitLimit|Committed_AS|PageTables' /proc/meminfo
+              ps -eo pid,comm,nlwp,rss,vsz --sort=-vsz | head -5
+              sleep 15
             done
           ) &
           monitor=$!
-          trap 'kill "$monitor"' EXIT
+          trap 'kill "$monitor" 2>/dev/null || :' EXIT
           ./virtax-patch/build.sh test ${{ matrix.package }}
