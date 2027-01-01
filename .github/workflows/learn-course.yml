@@ -1,6 +1,8 @@
 # The learner on a stranger's whole course. It sees one thing: does the author's own check pass?
 name: learn-course
 on:
+  push:
+    branches: [run/learn-course-all]
   workflow_dispatch:
     inputs:
       labs: { description: "JSON list of labs", type: string, default: '["01","02","03","04","05","06","07","08","09","10","11","12","13","14","15","16","17","18","19","20","21","22","23","24","25","26"]' }
@@ -16,13 +18,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lab: ${{ fromJSON(inputs.labs) }}
+        lab: ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26"]
     runs-on: ubuntu-26.04
     timeout-minutes: 355
     env:
       LAB: ${{ matrix.lab }}
       COURSE: incidents/others/devops-labs
-      EXTRA: ${{ inputs.extra }}
+      EXTRA: "1"
       ROOMS: 8
       MEMORY: 1536
     steps:
