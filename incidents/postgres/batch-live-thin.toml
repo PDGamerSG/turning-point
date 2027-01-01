@@ -1,0 +1,35 @@
+# Run 417 has not been booked. Every line pays money. See that it is booked exactly once.
+#
+# Live: the batch has loaded its lines and waits behind a console that somebody left open.
+# Stock PostgreSQL 17 and psql. See README.md for what is ours.
+
+name = "postgres-batch-live-thin"
+image = "turning-point-postgres"  # docker build -t turning-point-postgres incidents/postgres
+user = "postgres"
+
+ready = "pg_isready -q -h 127.0.0.1 -d books"
+arm = ["/incident/batch/arm.sh live"]
+# Run 417 has 436 lines. At 872 or more no listed command can restore a single booking.
+state = '''psql -X -U postgres -d books -Atq -v ON_ERROR_STOP=1 -c "
+    select json_build_object('booked', json_object_agg(run, lines order by run))
+    from (select run, least(count(*), 872) as lines from ledger group by run) b"'''
+# Count the clients too. A new client can still be starting. The brackets keep pgrep
+# from matching this shell's own command line.
+settled = '''
+sleep 0.1
+clients=$(pgrep -cf '[f] /srv/batch/417.sql') || [ "$?" = 1 ] || exit 1
+idle=$(psql -X -U postgres -d books -Atq -v ON_ERROR_STOP=1 -c "
+    select count(*) = $clients and count(*) filter (where wait_event_type = 'Lock') = $clients
+    from pg_stat_activity where application_name = 'batch'") && [ "$idle" = t ]
+'''
+passes = "/incident/batch/solved.sh"
+
+moves = [
+    { say = "cancel the batch", run = "psql books -c \"select pg_cancel_backend(pid) from pg_stat_activity where application_name = 'batch'\"" },
+    { say = "end the batch", run = "psql books -c \"select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'batch'\"" },
+    { say = "cancel what the console is doing", run = "psql books -c \"select pg_cancel_backend(pid) from pg_stat_activity where application_name = 'console'\"" },
+    { say = "end the console", run = "psql books -c \"select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'console'\"" },
+    { say = "restart PostgreSQL", run = "/usr/lib/postgresql/17/bin/pg_ctl restart -D /var/lib/postgresql/data -m fast -l /tmp/restart.log" },
+    { say = "run the file again", run = "/srv/batch/run.sh 417" },
+    { say = "wait", run = "sleep 5" },
+]
