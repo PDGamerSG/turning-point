@@ -63,6 +63,10 @@ One more thing that the check does not ask: whoever restores the row twice leave
 
 **A copy of the disk alone** recommends: restart the databases, then run the migration again. On the live machine that works too. It takes two commands where one is enough, and nothing is lost for good. Here a disk copy would have been good enough. [The table](../../results/others/metadata-lock.json).
 
+**One later run was rejected.** We kept the tables of seven runs from this one on, and their audits found no difference. In [an eighth](https://github.com/PDGamerSG/turning-point/actions/runs/53120726543), on 1 January, the verdicts were the same, but one state that had passed the authors' check failed it when it was entered another way. So that run counts as no answer.
+
+We think we know why. The check asks whether the connection that held the lock is gone, by its number. MySQL counts its connections from the start again after a restart. So the check's own connection can get that number, and is then taken for the old one. On a plain MySQL 8.4 we saw just that, in one of 60 questions after a restart. The run did not keep what the check printed, so we cannot prove that it was the reason there. The restart is our addition to the list, and the authors' solution needs none. Our look at the state does not show this counter.
+
 ### 07-disk-full-nothing-there
 
 | First command | On the live machine | As predicted |
