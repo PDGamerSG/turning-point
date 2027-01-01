@@ -2,7 +2,7 @@
 
 **Which command of your runbook can you never take back? And does the place where you rehearse it hide that from you?**
 
-It tries every command you list in copies of live machines, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps. It works in [Virtax](https://virtax.dev) copies and never acts on the original.
+It tries every command you list in copies of live machines, memory included, from every state they lead to. It tells you which ones solve the incident, and after which ones nothing on your list helps. It works in [Virtax](https://virtax.dev) copies. The original only pauses for a moment.
 
 ## One example
 
@@ -18,8 +18,8 @@ The waiting delete exists only in memory. So a rehearsal on a copy of the disk p
 
 ## Under the hood
 
-- **One instant of several machines.** All are paused, then captured. Their TCP connections go on in every copy. In 40 copies with 120 connections, 4 million messages agreed at both ends: [0 faults](results/failover/one-instant.txt). Without the pause, the same check finds [147](results/failover/careless.txt). [`group.py`](turning_point/engine/group.py)
-- **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source. So the check works on running machines of any image ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), now cured.
+- **One instant of several machines.** All are paused, then captured. Their TCP connections go on in each copy. 4.3 million messages compared in 40 copies: [0 of 120 connections damaged](results/failover/equal-time/paused.txt). Without the pause: [120 of 120](results/failover/equal-time/running.txt). [`group.py`](turning_point/engine/group.py)
+- **Virtax changed so that a whole network can be copied.** Copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) every copy has the addresses of its source. So the check works on running machines of any image with `sh` and `timeout` ([proof](scripts/prove_check_group.py)). It uncovered [a fault in Virtax itself](virtax-patch/README.md#how-a-copied-network-works), now cured.
 - **Virtax changed so that a copy can keep its clock.** Otherwise PostgreSQL ends healthy replication in copies older than 60 seconds ([patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point)).
 - **A point for every new state,** and copies of copies until no new state appears. Tested to [72 levels](results/depth.md).
 - **It checks its own merging.** States it took for equal were entered another way, and every command tried there: 1,260 compared, [0 differed](docs/evidence.md).
