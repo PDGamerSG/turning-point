@@ -92,6 +92,7 @@ sleep 2
 kill -STOP "$(cat $O.pid)"; sleep 0.4
 kill -9 "$(cat 1.pid)" "$(cat 2.pid)" "$(cat 3.pid)"; kill $load; wait 2>/dev/null
 noted=$(wc -l <acked); echo "confirmed before the power cut: $noted"
+before=$(wc -l <$V.log)
 [ "$what" = kept ] || rm -rf "keep-$V"
 up $V; up $O
 if [ "$what" = again ]; then
@@ -121,5 +122,8 @@ if [ "$same" != never ]; then
     after=$(confirmed $V 30000 k)
     echo "a change through ctl-$V confirmed after $after ms"
 fi
-grep -hE 'fence' $V.log | sed 's/^/log: /' | head -20
-echo "RESULT what=$what confirmed=$noted lost=$most silent=$silent leader_before_last=$early agree_ms=$same after_ms=$after"
+# What the emptied node said of its fence since the cut. The released build has none and says nothing.
+tail -n +$((before + 1)) $V.log | sed 's/\x1b\[[0-9;]*m//g' | grep fence >said
+sed 's/^/log: /' said | cut -c1-400 | head -20
+behind=$(grep -c 'starts behind its fence' said)
+echo "RESULT what=$what confirmed=$noted lost=$most silent=$silent fenced_starts=$behind leader_before_last=$early agree_ms=$same after_ms=$after"
