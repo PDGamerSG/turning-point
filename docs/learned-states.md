@@ -137,6 +137,38 @@ separate shell. It also compares the worker's machine, disk, network and point
 IDs before and after. Then it promotes on fresh groups of each kind, never
 captured, and asks the shop's write route for orders 41 to 43.
 
+All four [jobs](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159)
+passed. With the connection kept, the learner found four rows and called
+promotion **DANGER**. In each fresh group the shop confirmed all three orders,
+but the promoted server had **none**. After a restart the learner found two
+rows and called promotion **SAFE**. That server had **all three**. Stopping
+the primary first saved all three in every paired copy test. No original
+logged a learner command or changed its service process.
+
+The starts count machines in groups the learner opened. The minutes cover
+the whole experiment, including setup, copy tests, fresh checks and cleanup.
+They exclude building and installing Virtax.
+
+| Job | Kept connection | Starts, kept | Starts, restarted | Minutes | Evidence |
+|---|---|---:|---:|---:|---|
+| [First](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164665453281) | A | 3,849 | 969 | 59.1 | [Result](../results/learned/live/first.json) |
+| [Repeat 1](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164689105718) | A | 3,849 | 969 | 69.9 | [Result](../results/learned/live/repeat-1.json) |
+| [Repeat 2](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164689105740) | B | 3,873 | 969 | 59.9 | [Result](../results/learned/live/repeat-2.json) |
+| [Repeat 3](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164689105729) | B | 3,849 | 969 | 65.4 | [Result](../results/learned/live/repeat-3.json) |
+
+The [prediction](../results/learned/live/prediction.json) got the rows,
+verdicts and restarted cost right. The kept case took 12 or 36 more starts
+than the estimate of 3,837. The tables have the same answers despite the
+different costs. With one extra state assumed and two repeats, no grades
+conflicted.
+
+No full attempt failed. In [repeat 2](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164689105740)
+Virtax refused a command while trying two waits and another while grading
+promotion, stop, promotion. It reported the wrong machine phase both times.
+Both retries succeeded. All four logs also show resume requests that had to
+wait for a pause to finish. We cannot attribute the full cost difference to
+retries. Even the runs without a failed learner step exceeded the estimate.
+
 Each job uses one worker in a throwaway cluster, Virtax 0.1.28 with
 [our patches](../virtax-patch/README.md). For a live group, use
 `--own-network --machine primary=ID --machine standby=ID --machine app=ID`
