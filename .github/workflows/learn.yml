@@ -1,5 +1,7 @@
 name: learn
 on:
+  push:
+    branches: [run/learn-group]
   workflow_dispatch:
     inputs:
       files:
@@ -35,6 +37,7 @@ jobs:
         run: |
           [[ "$EXTRA" =~ ^[0-9]+$ ]] || { echo "::error::extra must be a nonnegative integer"; exit 1; }
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then FILES=incidents/postgres-queue/dead-thin.toml; fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then FILES=incidents/failover/incident-thin.toml; fi
           # The failover recording only supports a comparison from the start.
           files=$(
             for file in incidents/postgres-queue/{live,dead}-thin.toml incidents/postgres/batch-live-thin.toml \
