@@ -53,3 +53,32 @@ first leader. The released build needs two.
 
 If a point fails, it stays in the results as failed. The test is not changed to
 make it pass.
+
+## Added after the first attack
+
+Written on 1 January 2027, before any run of the second version. The first
+version passed trial runs of points 1, 3 and 4, nine each, and point 5. Then
+somebody who did not write it attacked it. They found no lost change. They found
+three ways in which it waited for ever where it did not have to, and that our
+staging never tested one part of it. So the change is now a second version, and
+only runs of that one count.
+
+What is different in the change:
+
+- A new node says that it is ready before any node takes part. So a node that is
+  only late is not taken for one that lost its disk.
+- A node behind its fence votes for a candidate that holds all it may have
+  forgotten.
+
+We were wrong to say that only the founding gets worse. If the disk of one node
+is lost and a second node is down, the cluster waits until the second one is
+back. The released build goes on, and may lose a change.
+
+One more staging, which is not one of the five points. The leader is held still,
+and the two others elect a newer one. Then the newer one is held still, the
+third node loses its disk, and the old leader wakes up.
+
+| Extra | Released 0.1.30 | With the change |
+|---|---|---|
+| The old leader confirms a change with the help of the emptied node | 5 of 5 | 0 of 5 |
+| A confirmed change is missing on a node 30 s later | 5 of 5 | 0 of 5 |
