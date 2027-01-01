@@ -103,6 +103,81 @@ the six states we predicted, but gave no answer: the full table stops at a doubl
 not said how to compare there. The [third run](../incidents/LEARNED-PREDICTION.md#what-the-runs-of-batch-live-showed-and-its-third-run)
 is a repeat with that settled, and no test of a prediction.
 
+## Two live clusters that look the same
+
+Both shops show zero receipts and three waiting orders. A firewall rule on the
+primary rejects new connections and leaves open ones alone. We restart one
+shop after the rule takes effect. The other keeps its connection. When a new
+connection works again, the checkout sends waiting orders on its old connection
+if it still has one. This shop, the fault and the runbook are ours.
+
+The [owner](../scripts/prove_learn_group.py) draws the assignment and prints a
+SHA-256 hash of the assignment and a random salt. It tries promotion alone and
+stopping the primary before promotion, twice each, in separate copies. A miss
+or a disagreement stops the trial. A separate process gets the six machine IDs
+and the same runbook for both groups. It gets no assignment, setup commands,
+counts, copy results or full table. It has its own client and output directory.
+Both processes have access to the same worker. This separation relies on the
+code they run. It cannot keep a hostile program from inspecting the machines.
+
+The learner can promote the standby, stop or restart the old primary,
+restart the shop, or wait. The learner also tests power cuts. It
+waits for the services to settle and gets only a pass or fail in a disposable
+copy. The state command would fail if called. The grade tries another order
+and checks the receipts on the server that takes orders now. **It can pass
+with two writers.** It never checks that the old primary has stopped accepting
+writes. SAFE here applies only to this grade and the listed commands, subject
+to the [assumptions above](#what-passed-the-tests).
+
+The owner opens the seal once both certified answers are on disk. It checks
+that each service still has the same process ID and start time and that all
+machines are running. A wrapper logs commands sent through the engine in each
+guest. The owner tests the wrapper in copies and reads the originals through a
+separate shell. It also compares the worker's machine, disk, network and point
+IDs before and after. Then it promotes on fresh groups of each kind, never
+captured, and asks the shop's write route for orders 41 to 43.
+
+All four [jobs](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159)
+passed. With the connection kept, the learner found four rows and called
+promotion **DANGER**. In each fresh group the shop confirmed all three orders,
+but the promoted server had **none**. After a restart the learner found two
+rows and called promotion **SAFE**. That server had **all three**. Stopping
+the primary first saved all three in every paired copy test. No original
+logged a learner command or changed its service process.
+
+The starts count machines in groups the learner opened. The minutes cover
+the whole experiment, including setup, copy tests, fresh checks and cleanup.
+They exclude building and installing Virtax.
+
+| Job | Kept connection | Starts, kept | Starts, restarted | Minutes | Evidence |
+|---|---|---:|---:|---:|---|
+| [First](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164665453281) | A | 3,849 | 969 | 59.1 | [Result](../results/learned/live/first.json) |
+| [Repeat 1](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164689105718) | A | 3,849 | 969 | 69.9 | [Result](../results/learned/live/repeat-1.json) |
+| [Repeat 2](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164689105740) | B | 3,873 | 969 | 59.9 | [Result](../results/learned/live/repeat-2.json) |
+| [Repeat 3](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164689105729) | B | 3,849 | 969 | 65.4 | [Result](../results/learned/live/repeat-3.json) |
+
+The [prediction](../results/learned/live/prediction.json) got the rows,
+verdicts and restarted cost right. The kept case took 12 or 36 more starts
+than the estimate of 3,837. The tables have the same answers despite the
+different costs. With one extra state assumed and two repeats, no grades
+conflicted.
+
+No full attempt failed. In [repeat 2](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159/job/164689105740)
+Virtax refused a command while trying two waits and another while grading
+promotion, stop, promotion. It reported the wrong machine phase both times.
+Both retries succeeded. All four logs also show resume requests that had to
+wait for a pause to finish. We cannot attribute the full cost difference to
+retries. Even the runs without a failed learner step exceeded the estimate.
+
+Each job uses one worker in a throwaway cluster, Virtax 0.1.28 with
+[our patches](../virtax-patch/README.md). For a live group, use
+`--own-network --machine primary=ID --machine standby=ID --machine app=ID`
+with `python -m turning_point.learn FILE --see nothing`. For a single
+machine use `--machine ID`. Live learning preserves the clock. A group
+pauses together for capture and resumes before learning. A separate guard
+can resume it if the learner is killed. A hard kill can leave labelled
+points or copies behind. The guard cannot recover a failed host.
+
 ## Earlier work
 
 Learning from snapshots is not new. We add a verdict on repair commands for a live

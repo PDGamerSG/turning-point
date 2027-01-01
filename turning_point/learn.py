@@ -694,8 +694,8 @@ def _report(result: Learned, names: dict[str, str]) -> int:
     return int(any(verdict == "DANGER" for _, verdict, _ in rows))
 
 
-def _incident(said: dict[str, Any], see: str) -> Incident:
-    broken = check.incident(said)
+def _incident(said: dict[str, Any], see: str, moment: Moment | None = None) -> Incident:
+    broken = check.incident(said, moment, hide_state=see == "nothing")
     if see == "state":
         return broken
 
@@ -708,7 +708,7 @@ def _incident(said: dict[str, Any], see: str) -> Incident:
     return replace(broken, state=nothing, probe=None)
 
 
-async def main() -> int:
+async def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("file", type=Path)
     parser.add_argument("--extra", type=int, default=1)
@@ -723,42 +723,34 @@ async def main() -> int:
     parser.add_argument("--max-states", type=int, default=40)
     parser.add_argument("--repeats", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
-    args = parser.parse_args()
+    check.machine_options(parser)
+    args = parser.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     try:
         said = check.read(args.file.read_text())
         if args.image:
             said["image"] = args.image
-        if not said.get("image"):
-            raise ValueError("give an image in the incident file, ROOM_IMAGE or --image")
-        incident = _incident(said, args.see)
+        yours = check.running(args, said)
+        if not yours and not said.get("image"):
+            raise ValueError("give an image in the incident file, ROOM_IMAGE, --image or --machine")
+        if yours:
+            # Old points must not age between trials of the same sequence.
+            args.keep_clock = True
         full = Table.from_dict(json.loads(args.compare.read_text())) if args.compare else None
-        from .engine.virtax import Shape, VirtaxEngine
-
-        login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
-        engine = VirtaxEngine(
-            Shape(memory=args.memory << 20, cpus=args.cpus),
-            at_once=args.rooms,
-            credentials=login,
-            same_name=said.get("same_name", False),
-        )
-        await engine.reach()
+        engine = await check.connected(args, said)
         try:
             check._end_politely()
-            if said.get("machines"):
-                from .engine.group import GroupEngine
-
-                engine = GroupEngine(engine, said["machines"], at_once=args.rooms)
-            result = await learn(
-                engine,
-                incident,
-                extra=args.extra,
-                repeats=args.repeats,
-                rooms=args.rooms,
-                max_states=args.max_states,
-                max_machines=args.max_machines,
-                seed=args.seed,
-            )
+            async with check.captured(engine, yours) as moment:
+                result = await learn(
+                    engine,
+                    _incident(said, args.see, moment),
+                    extra=args.extra,
+                    repeats=args.repeats,
+                    rooms=args.rooms,
+                    max_states=args.max_states,
+                    max_machines=args.max_machines,
+                    seed=args.seed,
+                )
         finally:
             left = await check.swept(engine)
         cert = result.certificate

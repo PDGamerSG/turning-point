@@ -155,3 +155,19 @@ The [first run](https://github.com/PDGamerSG/turning-point/actions/runs/53160626
 came out as predicted: four states, 3,633 machines, all five verdicts and the shortest repair. This second
 run only asks whether that holds with the repaired version. We expect the same four states and verdicts
 with fewer machines.
+
+## Two live clusters that look the same
+
+Before any live trial, here is the [prediction](../results/learned/live/prediction.json).
+Give the learner only the grade and a signal that the shop has settled. Use one
+extra state and two repeats. The draw decides which cluster is which.
+
+| Checkout after the firewall change | Promote now | Orders found | Rows | Approximate machine starts |
+|---|---|---:|---:|---:|
+| Kept its connection | DANGER | 0 of 3 | 4 | 3,837 |
+| Restarted | SAFE | 3 of 3 | 2 | 969 |
+
+The costs are estimates from replay, for learning alone. Before learning, try
+each path twice in copies. Stopping the primary first should save orders 41 to
+43 in both clusters. Stop on a miss or a disagreement. Open the draw only after
+both answers are saved. Check promotion again on fresh, uncopied machines.
