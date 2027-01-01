@@ -19,3 +19,14 @@ def test_nothing_from_outside_is_pasted_into_a_script():
 def test_every_workflow_limits_its_token():
     for path in (GITHUB / "workflows").glob("*.yml"):
         assert "\npermissions:\n  contents: read\n" in path.read_text(), path.name
+
+
+def test_the_group_comparison_can_run_manually_without_starting_on_a_draft():
+    workflow = (GITHUB / "workflows/group.yml").read_text()
+    assert "workflow_dispatch:" in workflow
+    assert "ready_for_review" in workflow
+    comparison = workflow.split("  one-instant:\n")[1]
+    assert "if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft" in comparison
+    assert 'how: ["", "--careless"]' in comparison
+    assert "scripts/prove_group.py --captures 20" in comparison
+    assert "actions/upload-artifact@" in comparison
