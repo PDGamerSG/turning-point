@@ -243,3 +243,17 @@ We expect, beside all of the above:
 | `partly`: V loses its disk, the released build starts there and is killed while it holds a part of the log, then all start with the change, 10 runs | changes missing in some | nothing missing in 10 of 10, all agree within 30 s |
 | `upgrade`: a full cluster on the released build gets the changed one node by node, under load, 5 runs | not run | nothing missing, and no gap between two confirmed changes above 10 s |
 | An older copy of the folder is put back | not caught | not caught |
+
+## Added after trial runs of the sixth version
+
+Written on 1 January 2027 at 19:28 IST, before any run of the seventh version. In a trial run
+of `partly` the fifth version lost 20 confirmed changes and the sixth lost none. One
+prediction failed: the way out of the first case. All three nodes still waited at the
+end. The late node had written its mark while it waited, and kept to it after the
+released build had filled its log.
+
+The seventh version changes one rule for that: a node that was asking, and holds
+entries of a leader at its next start, is treated as one with a log and no mark. It
+asks the others and follows until it holds the same. Some messages in the log also say
+now what is true for such a node. All predictions above stay, and only runs of the
+seventh version count.
