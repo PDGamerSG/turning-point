@@ -254,13 +254,13 @@ async def same_state(engine: Any, machine: str, moment: Moment, broken: Incident
         raise EngineError(f"a copy does not look like your machine; these differ: {', '.join(odd)}")
 
 
-def verdicts(table: Table) -> list[tuple[str, str, str]]:
-    """(command, SAFE | WIN KEPT | NO EFFECT | DANGER | UNKNOWN, why) for every command from the start."""
-    start, out = table.positions[0], []
+def verdicts(table: Table, at: int = 0) -> list[tuple[str, str, str]]:
+    """(command, SAFE | WIN KEPT | NO EFFECT | DANGER | UNKNOWN, why) for every command from position `at`."""
+    start, out = table.positions[at], []
     for move in table.moves:
         to = start.after.get(move)
         if start.refused:
-            out.append((move, "UNKNOWN", "the audit disagreed at position 0"))
+            out.append((move, "UNKNOWN", f"the audit disagreed at position {at}"))
             continue
         if to is None:
             out.append((move, "UNKNOWN", start.open_because or "it could not be tried"))
@@ -273,7 +273,7 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
             out.append((move, "SAFE", "solves it"))
         elif there.refused:
             out.append((move, "UNKNOWN", f"the audit disagreed at position {to}"))
-        elif to == 0:
+        elif to == at:
             out.append((move, "NO EFFECT", "changes nothing that the state shows"))
         elif there.proven_lost:
             out.append((move, "UNKNOWN", "nothing on the list solves it, neither before nor after it"))
@@ -285,9 +285,9 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
     return out
 
 
-def shortest(table: Table) -> list[str]:
+def shortest(table: Table, at: int = 0) -> list[str]:
     """The commands of one shortest way to a solved machine."""
-    at, way = 0, []
+    way = []
     while table.positions[at].wins_in:
         move = table.best(at)[0]
         way.append(move)

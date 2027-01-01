@@ -11,17 +11,22 @@ Testing cannot establish that bound.
 
 from __future__ import annotations
 
+import argparse
 import asyncio
 import itertools
 import json
 import logging
+import os
 import random
+import sys
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Self
 
+from . import check
 from .engine import Engine, EngineError, Moment, Room
 from .engine.base import to_the_end
 from .solve import LOOKS, Incident, Position, State, Table, together, walk_forwards, work_backwards
@@ -475,4 +480,172 @@ async def learn(
         steps_saved=max(0, repeats * sum(map(len, tree.seen)) - counts["steps"]),
         seconds=round(time.monotonic() - start, 3),
     )
+    counts["condition"] = (
+        "The table covers every sequence if the machine is deterministic under the listed commands "
+        f"and the power cut and has at most {len(tree.basis) + extra} distinguishable states "
+        f"({len(tree.basis)} found plus {extra} assumed). Testing cannot prove that bound."
+    )
     return Learned(table, witnesses, dict(enumerate(tree.basis)), counts)
+
+
+def compare(table: Table, full: Table) -> dict[str, int]:
+    """Visit all pairs reached by the same sequence, even when one table merged states."""
+    if set(table.moves) != set(full.moves):
+        raise ValueError("the two tables list different commands")
+    # Break ties between equally short repairs in the same order.
+    full = replace(full, moves=table.moves)
+    counts = dict.fromkeys(("verdicts_agree", "verdicts_differ", "shortest_agree", "shortest_differ"), 0)
+    pending = deque([(0, 0)])
+    seen = set(pending)
+    while pending:
+        i, j = pending.popleft()
+        left, right = table.positions[i], full.positions[j]
+        if any(p.open_because or p.cut_short or p.passes is None for p in (left, right)):
+            raise ValueError("cannot compare an open position")
+        for a, b in zip(check.verdicts(table, i), check.verdicts(full, j), strict=True):
+            counts["verdicts_agree" if a[1] == b[1] else "verdicts_differ"] += 1
+        same = left.wins_in == right.wins_in and check.shortest(table, i) == check.shortest(full, j)
+        counts["shortest_agree" if same else "shortest_differ"] += 1
+        for move in (*table.moves, CUT):
+            a = left.after_cut if move is CUT else left.after.get(move)
+            b = right.after_cut if move is CUT else right.after.get(move)
+            if a is None or b is None:
+                raise ValueError("the comparison needs both tables to follow every command and cut")
+            if (a, b) not in seen:
+                seen.add((a, b))
+                pending.append((a, b))
+    return counts
+
+
+def _differences(result: Learned, names: dict[str, str]) -> Iterable[str]:
+    table = result.table
+    for (i, j), word in result.witnesses.items():
+        if table.positions[i].state != table.positions[j].state:
+            continue
+        left, right = (table.positions[_follow(table, word, at)] for at in (i, j))
+        ways = " and ".join(f"{at} ({_way(result.access[at], names)})" for at in (i, j))
+        start = f"{ways}: These two look the same."
+        if not word:
+            yield f"{start} Only position {i if left.passes else j} passes the check."
+            continue
+        if left.passes != right.passes:
+            why = f"only the copy from position {i if left.passes else j} passes"
+        else:
+            why = f"one shows {json.dumps(left.state)} and the other shows {json.dumps(right.state)}"
+        yield f"{start} {_way(word, names)} tells them apart: after it, {why}."
+
+
+def _report(result: Learned, names: dict[str, str]) -> int:
+    cert = result.certificate
+    print(
+        f"{result.table.name}: {cert['states']} states, {cert['sequences']} sequences, "
+        f"{cert['machines']} machines"
+    )
+    if comparison := cert.get("comparison"):
+        for key in ("verdicts", "shortest"):
+            print(f"{key}: {comparison[key + '_agree']} agree, {comparison[key + '_differ']} differ")
+    if not cert["certified"]:
+        print("No certified answer.")
+        for why in cert["why_not"]:
+            print(why)
+        return 2
+    print(cert["condition"])
+    rows = check.verdicts(result.table)
+    for move, verdict, reason in rows:
+        print(f"  {verdict:10}{names.get(move, move)}  {reason}")
+    if way := check.shortest(result.table):
+        print(f"Shortest way out: {_way(tuple(way), names)}.")
+    for line in _differences(result, names):
+        print(line)
+    return int(any(verdict == "DANGER" for _, verdict, _ in rows))
+
+
+def _incident(said: dict[str, Any], see: str) -> Incident:
+    broken = check.incident(said)
+    if see == "state":
+        return broken
+
+    async def nothing(room: Room) -> State:
+        # Keep the same wait for a quiet machine, even when the description is hidden.
+        await broken.state(room)
+        return {}
+
+    return replace(broken, state=nothing)
+
+
+async def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("file", type=Path)
+    parser.add_argument("--extra", type=int, default=1)
+    parser.add_argument("--see", choices=("nothing", "state"), default="state")
+    parser.add_argument("--rooms", type=int, default=8)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--compare", type=Path)
+    parser.add_argument("--image", default=os.environ.get("ROOM_IMAGE"))
+    parser.add_argument("--memory", type=int, default=512, help="MiB per machine")
+    parser.add_argument("--cpus", type=int, default=1)
+    parser.add_argument("--max-machines", type=int, default=20000)
+    parser.add_argument("--max-states", type=int, default=40)
+    parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--seed", type=int, default=0)
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.WARNING, format="%(message)s")
+    try:
+        said = check.read(args.file.read_text())
+        if args.image:
+            said["image"] = args.image
+        if not said.get("image"):
+            raise ValueError("give an image in the incident file, ROOM_IMAGE or --image")
+        incident = _incident(said, args.see)
+        full = Table.from_dict(json.loads(args.compare.read_text())) if args.compare else None
+        from .engine.virtax import Shape, VirtaxEngine
+
+        login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
+        engine = VirtaxEngine(
+            Shape(memory=args.memory << 20, cpus=args.cpus),
+            at_once=args.rooms,
+            credentials=login,
+            same_name=said.get("same_name", False),
+        )
+        await engine.reach()
+        try:
+            check._end_politely()
+            if said.get("machines"):
+                from .engine.group import GroupEngine
+
+                engine = GroupEngine(engine, said["machines"], at_once=args.rooms)
+            result = await learn(
+                engine,
+                incident,
+                extra=args.extra,
+                repeats=args.repeats,
+                rooms=args.rooms,
+                max_states=args.max_states,
+                max_machines=args.max_machines,
+                seed=args.seed,
+            )
+        finally:
+            left = await check.swept(engine)
+        cert = result.certificate
+        if left:
+            cert["why_not"].append(str(left))
+        if full and cert["certified"]:
+            try:
+                counts = cert["comparison"] = compare(result.table, full)
+                if counts["verdicts_differ"] or counts["shortest_differ"]:
+                    cert["why_not"].append("the table differs from the full description")
+            except ValueError as error:
+                cert["why_not"].append(str(error))
+        if cert["why_not"]:
+            cert["certified"] = False
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps(result.to_dict()) + "\n")
+        return _report(result, said["names"])
+    except (OSError, ValueError, EngineError, ModuleNotFoundError) as error:
+        print(f"No certified answer: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    check.started(main)

@@ -2,15 +2,17 @@
 
 import asyncio
 import json
+import sys
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from turning_point import check
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine, FakeRoom, State
-from turning_point.learn import CUT, Learned, learn
+from turning_point.learn import CUT, Learned, compare, learn, main
 from turning_point.solve import Incident, Solver, Table
 
 FILE = """
@@ -242,3 +244,52 @@ async def test_thin_queue_recovers_full_verdicts_and_shortest_repair(kind: str) 
     assert check.shortest(learned.table) == check.shortest(full)
     assert learned.certificate["steps_saved"] > 0
     assert learned.certificate["points_kept_at_most"] < 50
+    assert compare(learned.table, full) == {
+        "verdicts_agree": len(full.moves) * len(full.positions),
+        "verdicts_differ": 0,
+        "shortest_agree": len(full.positions),
+        "shortest_differ": 0,
+    }
+
+
+@pytest.mark.parametrize(("extra", "code"), [(0, 2), (1, 1)])
+async def test_command_line_checks_every_reachable_pair_and_refuses_differences(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], extra: int, code: int
+) -> None:
+    full, engine, _ = recorded("dead")
+    book = tmp_path / "book.toml"
+    moves = json.dumps(full.moves)
+    book.write_text(FILE.replace('["try"]', moves))
+    out = tmp_path / "learned.json"
+    reference = tmp_path / "full.json"
+    reference.write_text(json.dumps(full.to_dict()))
+
+    async def reach() -> None:
+        pass
+
+    def client(shape: dict, **options: object) -> FakeEngine:
+        assert shape == {"memory": 256 << 20, "cpus": 2}
+        assert options["at_once"] == 4
+        return engine
+
+    monkeypatch.setattr(engine, "reach", reach, raising=False)
+    monkeypatch.setitem(
+        sys.modules, "turning_point.engine.virtax", SimpleNamespace(Shape=dict, VirtaxEngine=client)
+    )
+    monkeypatch.setattr(check, "_end_politely", lambda: None)
+    args = ["learn", str(book), "--memory", "256", "--cpus", "2", "--rooms", "4", "--see", "nothing"]
+    args += ["--extra", str(extra), "--out", str(out), "--compare", str(reference)]
+    monkeypatch.setattr(sys, "argv", args)
+    assert await main() == code
+    printed = capsys.readouterr().out
+    result = Learned.from_dict(json.loads(out.read_text()))
+    assert all(p.state == {} for p in result.table.positions)
+    assert "agree" in printed and "differ" in printed
+    if code == 1:
+        assert result.certificate["certified"] and "21 agree, 0 differ" in printed
+        assert "DANGER" in printed and "These two look the same" in printed and "commit prepared" in printed
+        assert "deterministic" in printed and "cannot prove" in printed
+    else:
+        assert not result.certificate["certified"] and "No certified answer" in printed
+        assert result.certificate["comparison"]["shortest_differ"] > 0
+        assert "NO EFFECT" not in printed
