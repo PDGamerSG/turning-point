@@ -77,8 +77,7 @@ class Position:
     open_because: str | None = None
     """Not everything was tried from here."""
     cut_short: bool = False
-    """Something is missing although we did not choose it: the table was full, or a machine kept failing.
-    If only the power cut failed the position is not open: its verdict does not rest on that."""
+    """Open although we did not choose it: the table was full, or a machine kept failing."""
     wins_in: int | None = None
     """Fewest commands to a position that passes."""
     proven_lost: bool = False
@@ -284,7 +283,7 @@ class Solver:
                 log.warning("%s: position %d, %s: %s", self.incident.name, at, move or "power cut", error)
                 if not left:
                     here.cut_short = True
-                    if move is not None:
+                    if move is not None:  # no verdict on a command rests on the power cut
                         here.open_because = f"{move}: {error}"
                 continue
             if to is None:
@@ -393,9 +392,6 @@ class Solver:
         names += ("moves_compared", "cuts_compared", "repeats_checked")
         report = dict.fromkeys((*names, "different", "failed"), 0)
         for at, to, move in chosen:
-            there = self.table.positions[to]
-            # What could not be tried the first time is not tried here either.
-            moves = [*self.table.moves, *([None] if there.after_cut is not None else [])]
             try:
                 room = await self._open(self.moments[at], move)
                 try:
@@ -404,7 +400,7 @@ class Solver:
                 finally:
                     await room.close()
                 try:
-                    jobs = [self._peek(twin, one) for one in moves]
+                    jobs = [self._peek(twin, one) for one in (*self.table.moves, None)]
                     passes, *seen = await together([self._grade(twin), *jobs])
                 finally:
                     await self.engine.drop(twin)
@@ -412,7 +408,8 @@ class Solver:
                 log.warning("%s: audit: %s", self.incident.name, error)
                 report["failed"] += 1
                 continue
-            expected = [there.after_cut if one is None else there.after.get(one) for one in moves]
+            there = self.table.positions[to]
+            expected = [*(there.after.get(one) for one in self.table.moves), there.after_cut]
             report["merges_checked"] += 1
             report["cut_merges_checked"] += move is None
             report["grades_compared"] += 1
@@ -423,7 +420,7 @@ class Solver:
                     "%s: audit: %s from %d: got %s", self.incident.name, move or "power cut", at, found
                 )
             report["cuts_compared"] += there.after_cut is not None
-            for one, got, wanted in zip(moves, seen, expected, strict=True):
+            for one, got, wanted in zip((*self.table.moves, None), seen, expected, strict=True):
                 if wanted is not None:
                     report["moves_compared"] += 1
                     report["different"] += got != wanted

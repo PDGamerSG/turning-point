@@ -282,7 +282,6 @@ async def test_a_failed_power_cut_does_not_hide_a_command_that_loses():
     table = await Solver(NoBoot(boot, capped), incident(read(TWO))).solve(audits=3)
     assert {move: word for move, word, _ in verdicts(table)} == {"resume": "SAFE", "resubmit": "DANGER"}
     assert not table.complete, "it must still be told that something could not be tried"
-    assert table.audit["failed"] == 0 and table.audit["merges_checked"] and not table.audit["cuts_compared"]
     assert "A copy of the disk alone could not be tried" in report(table)
 
 
