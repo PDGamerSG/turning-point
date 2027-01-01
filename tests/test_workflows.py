@@ -1,5 +1,10 @@
+import itertools
+import os
 import re
+import subprocess
 from pathlib import Path
+
+import pytest
 
 GITHUB = Path(__file__).parent.parent / ".github"
 FROM_OUTSIDE = re.compile(r"\$\{\{[^}]*(inputs\.|matrix\.file|github\.event\.|github\.head_ref)")
@@ -19,3 +24,71 @@ def test_nothing_from_outside_is_pasted_into_a_script():
 def test_every_workflow_limits_its_token():
     for path in (GITHUB / "workflows").glob("*.yml"):
         assert "\npermissions:\n  contents: read\n" in path.read_text(), path.name
+
+
+def script(workflow: str, step: str) -> str:
+    """The shell script of one step."""
+    text = (
+        (GITHUB / "workflows" / workflow).read_text().split(f"- name: {step}\n", 1)[1].split("run: |\n", 1)[1]
+    )
+    deep = len(text) - len(text.lstrip())
+    lines = itertools.takewhile(
+        lambda line: not line.strip() or line.startswith(" " * deep), text.splitlines()
+    )
+    return "\n".join(line[deep:] for line in lines)
+
+
+def shell(text: str, folder: Path, **programs: str) -> tuple[subprocess.CompletedProcess, str]:
+    """Run it as GitHub does, with these programs in place of the real ones."""
+    (folder / "bin").mkdir(exist_ok=True)
+    for name, body in programs.items():
+        (folder / "bin" / name).write_text(f"#!/bin/bash\n{body}\n")
+        (folder / "bin" / name).chmod(0o755)
+    page = folder / "summary.md"
+    page.write_text("")
+    env = os.environ | {
+        "PATH": f"{folder / 'bin'}:{os.environ['PATH']}",
+        "GITHUB_STEP_SUMMARY": str(page),
+        "FILE": "incidents/mine/incident.toml",
+    }
+    words = ["bash", "-e", "-o", "pipefail", "-c", text]
+    return subprocess.run(words, cwd=folder, env=env, capture_output=True, text=True), page.read_text()
+
+
+def test_a_mistake_in_your_file_is_told_on_the_page_of_the_run(tmp_path):
+    done, page = shell(
+        script("incidents.yml", "Check every command"),
+        tmp_path,
+        uv='echo "the incident file has unknown entries: redy" >&2; exit 2',
+    )
+    assert done.returncode == 2 and "unknown entries: redy" in page and "::error::" in done.stdout
+
+
+def test_an_answer_of_the_incidents_workflow_is_green_and_shown(tmp_path):
+    uv = 'while [ $# -gt 0 ]; do [ "$1" = --table ] && echo {} > "$2"; shift; done; echo "  DANGER x"; exit 1'
+    both = f'case "$*" in *turning_point.play*) exit 0 ;; esac; {uv}'
+    done, page = shell(script("incidents.yml", "Check every command"), tmp_path, uv=both)
+    assert done.returncode == 0 and "DANGER x" in page
+
+
+@pytest.mark.parametrize(
+    "says, code, good", [("  DANGER    stop", 1, True), ("Traceback", 1, False), ("", 2, False)]
+)
+def test_only_a_danger_that_was_told_counts_as_the_right_answer(tmp_path, says, code, good):
+    text = script("patch.yml", "Prove it").replace("${{ matrix.name }}", "failover solved, networks copied")
+    text = text.replace("${{ matrix.run }}", "python")
+    done, _ = shell(text, tmp_path, uv=f'echo "{says}"; exit {code}')
+    assert (done.returncode == 0) == good
+
+
+@pytest.mark.parametrize(
+    "crash, good", [("", True), ("process didn't exit successfully: `x` (signal: 6, SIGABRT)", False)]
+)
+def test_a_crash_of_virtaxs_own_tests_is_not_forgotten(tmp_path, crash, good):
+    """One slow test may be run again. A whole program that crashed names none of its tests."""
+    text = (GITHUB.parent / "virtax-patch" / "build.sh").read_text()
+    text = "tested() {" + text.split("tested() {", 1)[1].split("\n    }\n", 1)[0] + "\n}"
+    cargo = f"""case "$*" in *--exact*) echo "test result: ok. 1 passed" ;;
+    *) echo "test slow ... FAILED"; echo "{crash.replace("`", "")}"; exit 101 ;; esac"""
+    done, _ = shell(f"work={tmp_path}\n{text}\ntested --package x", tmp_path, cargo=cargo)
+    assert (done.returncode == 0) == good
