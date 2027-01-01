@@ -332,3 +332,29 @@ sends a snapshot of its state. In `snap` the two others compact their logs with 
 | Extra | Released | The ninth version |
 |---|---|---|
 | `snap`, 6 runs each | a change missing in 6 of 6 | nothing missing, all agree within 30 s, the emptied node got a snapshot |
+
+## Added after the attack on the ninth version
+
+Written on 1 January 2027 at 22:20 IST, before any run of the tenth version. Somebody who had
+not seen the change attacked the ninth version, in the model and with the real programs.
+They found no lost change. They found an order in which two of three nodes wait without
+end, and ran it: 3 of 3 runs that met it hung.
+
+In the middle of an upgrade the power goes. One node loses its disk, and the released build
+runs on its empty folder alone for some seconds. So it asks for votes, again and again, with
+a higher vote each time. Then the old leader gets the change, is elected, and has to take
+that higher vote. openraft lets no vote end the time of a leader that still has one, so the
+node never took it. The tenth version says in that one call that the leader itself gives its
+place up. It decides nothing in another way, so `fence.rs` and the model stay as they are.
+The model could not find this: it has no time.
+
+Our own new walk, of a new cluster that gets the change in its first moments, found a second
+case. Its first leader dies for good before anything was confirmed, and the two others wait
+until they are started again. We do not repair that. It goes to the limits.
+
+We expect:
+
+| Check | The ninth version | The tenth |
+|---|---|---|
+| `lease`: the order above, 6 runs | the three nodes never agree | nothing missing, all agree within 30 s, the emptied node takes a change within 10 s |
+| All other stagings, and Virtax's tests | as before | as before |
