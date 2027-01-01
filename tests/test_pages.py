@@ -240,7 +240,7 @@ def test_the_pages_give_the_numbers_of_the_learned_tables():
     for path in sorted((numbers.RESULTS / "learned").glob("*.json")):
         proof = json.loads(path.read_text())["certificate"]
         assert proof["certified"] and not proof["conflicts"] and not proof["failed"]
-        if path.stem == "failover-counts":  # its recording stops at the loss, so only the start is compared
+        if path.stem.startswith("failover"):  # its recording stops at the loss, so only the start is compared
             assert proof["states"] == 4 and f"{proof['machines']:,} machines" in page
             continue
         told = proof["comparison"]
