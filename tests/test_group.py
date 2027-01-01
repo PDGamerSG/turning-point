@@ -243,3 +243,22 @@ async def test_one_failed_grade_does_not_hide_another_machines_timeout() -> None
     broken = incident({"name": "group", "machines": NAMES, "moves": ["try"], "passes": "grade"})
     with pytest.raises(EngineError, match="no answer"):
         await broken.passes(room)
+
+
+async def test_a_group_cannot_silently_lose_its_saved_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    one = One()
+    engine = GroupEngine(one, NAMES, at_once=2)
+    room, moment = await saved(one, engine)
+    await room.close()
+    one.names["point-app"] = "shop"
+    original = Toy.run
+
+    async def fail_name(self: Toy, command: str, **kwargs: object) -> Result:
+        if command == "hostname shop":
+            return Result(124, "timed out")
+        return await original(self, command, **kwargs)
+
+    monkeypatch.setattr(Toy, "run", fail_name)
+    with pytest.raises(EngineError, match="shop"):
+        await engine.open(moment)
+    assert not one.networks

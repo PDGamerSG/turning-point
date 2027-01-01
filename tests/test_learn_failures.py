@@ -42,6 +42,9 @@ async def test_a_grading_copy_can_change_after_a_move(monkeypatch: pytest.Monkey
     result = await learn(engine, replace(incident, state=look, passes=grade))
     assert not result.certificate["certified"], "mixed the saved description with a different copy's grade"
     assert "expired" in result.certificate["why_not"][0]
+    left, right = result.certificate["traces"]
+    assert left["word"] == right["word"] == ["try"]
+    assert left["observations"][-1]["state"] != right["observations"][-1]["state"]
     assert not engine.moments and not engine.rooms
 
 
@@ -130,3 +133,42 @@ async def test_interrupt_while_owning_a_new_copy_or_point(
     with pytest.raises(asyncio.CancelledError):
         await asyncio.wait_for(task, 2)
     assert not engine.moments and not engine.rooms
+
+
+async def test_a_point_can_expire_between_its_grade_and_its_next_use(monkeypatch: pytest.MonkeyPatch) -> None:
+    engine, incident = guest()
+    original = engine.open
+    opened = 0
+
+    async def aged(point: Moment, *, keep: Keep = "whole") -> FakeRoom:
+        nonlocal opened
+        room = await original(point, keep=keep)
+        if keep == "whole":
+            opened += 1
+            room.state.memory["expired"] = opened > 2 and point.id == "moment-1"
+        return room
+
+    async def look(room: FakeRoom) -> dict[str, bool]:
+        return {"expired": room.state.memory.get("expired", False)}
+
+    async def command(room: FakeRoom, move: str, **kwargs: object) -> Result:
+        # An expired session ignores the command and reconnects. Afterwards the difference is invisible.
+        if not room.state.memory.pop("expired", False):
+            room.state.disk["done"] = True
+        return Result(0, "")
+
+    async def grade(room: FakeRoom) -> bool:
+        return room.state.disk.get("done", False)
+
+    monkeypatch.setattr(engine, "open", aged)
+    monkeypatch.setattr(FakeRoom, "run", command)
+    result = await learn(engine, replace(incident, state=look, passes=grade))
+    assert not result.certificate["certified"], "the command erased evidence that the copy had changed"
+    assert "expired" in result.certificate["why_not"][0]
+    assert not engine.moments and not engine.rooms
+
+
+async def test_an_unfinished_table_does_not_claim_coverage() -> None:
+    result = await learn(*guest(), max_machines=1)
+    assert not result.certificate["certified"]
+    assert "every sequence" not in result.certificate["condition"]
