@@ -51,7 +51,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 from .engine import Engine, EngineError, Moment, Room
-from .engine.base import to_the_end
+from .engine.base import NO_ANSWER, to_the_end
 from .solve import Grade, Incident, Solver, State, Table
 
 NEEDED = {"name": str, "moves": list, "state": str, "passes": str}
@@ -69,13 +69,6 @@ OPTIONAL = {
     "same_name": bool,
     "machines": dict,
 }
-NO_ANSWER = {
-    124: "it ran out of time",
-    126: "it, or something in it, cannot be executed",
-    127: "it, or something in it, was not found",
-    137: "it was killed",
-}
-"""Exit codes of `passes` that say nothing about the machine. 0 is solved, any other code is not solved."""
 
 
 def read(text: str) -> dict[str, Any]:

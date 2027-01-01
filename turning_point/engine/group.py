@@ -19,7 +19,7 @@ from typing import Any
 
 import virtax
 
-from .base import EngineError, Keep, Moment, Result
+from .base import NO_ANSWER, EngineError, Keep, Moment, Result
 from .virtax import Shape, VirtaxEngine, VirtaxRoom, limited
 
 log = logging.getLogger(__name__)
@@ -96,7 +96,11 @@ class GroupRoom:
             return await self.rooms[name].run(rest, user=user, timeout=timeout)
         done = await together(one.run(rest, user=user, timeout=timeout) for one in self.rooms.values())
         told = [f"[{name}] {one.output}" for name, one in zip(self.rooms, done, strict=True) if one.output]
-        return Result(next((one.code for one in done if one.code), 0), "\n".join(told))
+        # A failed check on one member cannot answer for a missing check on another.
+        code = next((one.code for one in done if one.code in NO_ANSWER), None)
+        if code is None:
+            code = next((one.code for one in done if one.code), 0)
+        return Result(code, "\n".join(told))
 
     async def flush(self) -> None:
         await together(one.flush() for one in self.rooms.values())
