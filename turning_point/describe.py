@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, Protocol
 
-from .check import incident
+from .check import incident, last_line
 from .engine import EngineError, Result
 from .solve import Incident, State
 
@@ -49,10 +49,6 @@ def differing(one: State, other: State) -> str:
 
     keys = sorted(key for key in one.keys() | other.keys() if one.get(key) != other.get(key))
     return "; ".join(f"{key}: {short(one.get(key))}, then {short(other.get(key))}" for key in keys)
-
-
-def last_line(text: str) -> str:
-    return text.strip().splitlines()[-1][-160:] if text.strip() else ""
 
 
 async def trial(
