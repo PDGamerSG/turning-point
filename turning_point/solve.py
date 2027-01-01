@@ -302,7 +302,9 @@ class Solver:
             except EngineError as error:
                 log.warning("%s: position %d, %s: %s", self.incident.name, at, move or "power cut", error)
                 if not left:
-                    here.open_because, here.cut_short = f"{move or 'power cut'}: {error}", True
+                    here.cut_short = True
+                    if move is not None:  # no verdict on a command rests on the power cut
+                        here.open_because = f"{move}: {error}"
                 continue
             if to is None:
                 here.open_because, here.cut_short = "the table is full", True

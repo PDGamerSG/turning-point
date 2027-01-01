@@ -8,7 +8,7 @@ Stock PostgreSQL 17 and `psql`. Forty of 436 orders cannot be changed. Last nigh
 | `dead.toml` | nobody: that command has been ended | nowhere |
 
     docker build -t turning-point-postgres-queue incidents/postgres-queue
-    python -m turning_point.check incidents/postgres-queue/live.toml
+    uv run python -m turning_point.check incidents/postgres-queue/live.toml
 
 - **Dead:** `commit prepared` solves it.
 - **Live:** `commit prepared` gives the locks back, the forgotten command goes on, and all 436 orders are gone. End it first (cancel, terminate or a restart of the server), then commit.

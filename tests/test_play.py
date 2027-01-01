@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from pathlib import Path
 
 import pytest
 from test_solve import boot, incident, nothing, shell
@@ -295,3 +296,14 @@ def test_a_repaired_lost_position_spoils_the_table():
 
 def test_cells_cannot_break_a_table():
     assert play.cell("a | b\nc") == "a \\| b c"
+
+
+def test_a_solved_position_says_stop_and_not_what_would_change_nothing():
+    """docs/evidence.md shows this line. The tool once listed every idle command in its place."""
+    table = play.load(Path(__file__).parent.parent / "results" / "tables" / "export_job-1.json")
+    assert play.advised(table, 2) == "solved, stop here. Right"
+    page = (Path(__file__).parent.parent / "docs" / "evidence.md").read_text()
+    shown = page.split("```text\nexport_job-1:", 1)[1].split("```", 1)[0].split("\n\n")[1:]
+    for block in shown:
+        at = int(block.split()[0])
+        assert block.rstrip() == "\n".join(play.position(table, at)).rstrip()

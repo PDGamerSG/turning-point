@@ -10,7 +10,7 @@ Rebuilt from a user's report, with restic 0.15.2 and rest-server 0.12.0, unchang
 | `dead.toml` | a backup that was killed | nowhere. The lock on the disk looks the same |
 
     docker build -t turning-point-restic incidents/restic
-    python -m turning_point.check incidents/restic/live.toml
+    uv run python -m turning_point.check incidents/restic/live.toml
 
 - **Dead:** remove the lock, clean up, solved.
 - **Live:** `prune` finds packs that no index names and deletes them. They belong to the running backup, which has not written its index yet. The backup notices nothing. It ends with "snapshot saved" and exit code 0, and that snapshot cannot be restored.

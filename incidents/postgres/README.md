@@ -10,7 +10,7 @@ Four incidents in one image. PostgreSQL 17 and `psql` are the official ones; no 
 | `batch-prepared.toml` | the same batch, ended with `PREPARE TRANSACTION`, waits for a decision | on the disk |
 
     docker build -t turning-point-postgres incidents/postgres
-    python -m turning_point.check incidents/postgres/incident.toml
+    uv run python -m turning_point.check incidents/postgres/incident.toml
 
 ## Which session do you end? (`incident.toml`)
 

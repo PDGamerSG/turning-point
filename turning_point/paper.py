@@ -17,6 +17,7 @@ A position that was left open is searched too, and the way is printed. No machin
 
 from __future__ import annotations
 
+import argparse
 import copy
 import json
 import sys
@@ -558,6 +559,9 @@ def tables(paths: Iterable[str]) -> Iterator[tuple[Path, dict[str, Any]]]:
         for file in sorted(path.rglob("*.json")) if path.is_dir() else [path]:
             try:
                 data = json.loads(file.read_text())
+            except OSError as error:
+                print(error, file=sys.stderr)
+                raise SystemExit(2) from None
             except ValueError:
                 data = None
             if isinstance(data, dict) and {"name", "moves", "positions"} <= data.keys():
@@ -584,4 +588,6 @@ def main(paths: Sequence[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ask.add_argument("tables", nargs="+", help="solved tables of our own incidents, or folders of them")
+    sys.exit(main(ask.parse_args().tables))

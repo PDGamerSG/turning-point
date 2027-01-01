@@ -8,7 +8,7 @@
 | `dead.toml` | the worker was killed just before it called. A new one runs, but the job is still locked by the old one | nowhere |
 
     docker build -t turning-point-graphile-worker incidents/graphile-worker
-    python -m turning_point.check incidents/graphile-worker/live.toml
+    uv run python -m turning_point.check incidents/graphile-worker/live.toml
 
 On the disk both are the same: one job, locked, first attempt, and no payment. When a worker dies, its jobs stay locked for 4 hours. For this case Graphile Worker [documents](https://worker.graphile.org/docs/admin-functions) `force_unlock_workers`, and warns that it must not be used on a worker that is alive.
 

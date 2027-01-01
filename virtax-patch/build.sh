@@ -52,9 +52,11 @@ if [[ ${1:-} == test ]]; then
     export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
     # Some of these tests wait for something for a limited time, and a busy runner can be too slow for one of them.
     # So the few that fail are run once more, each alone, and named. If one fails again, all has failed.
+    # A program that crashed names no test that failed, so then there is no second try.
     tested() {
         local log=$work/tests.log again=$work/again.log one
         if cargo test --locked --no-fail-fast "$@" 2>&1 | tee "$log"; then return; fi
+        if grep -q "process didn't exit successfully.*(signal:" "$log"; then return 1; fi
         sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | sort -u > "$work/failed"
         [[ -s $work/failed && $(wc -l < "$work/failed") -le 5 ]] || return 1
         while read -r one; do

@@ -2,7 +2,7 @@
 
 **Without a server, about five minutes.** Fork this repository, open Actions, allow workflows, choose **try** and press **Run workflow**. It needs no keys. Two free GitHub runners each install Virtax and build the room. One solves an incident whose work is still alive, the other one whose work is dead. Each then arms a fresh machine, checks that it is at the start position, and runs in separate copies the command that files-only copies recommend and the one the table recommends. The result is a table on the run's summary page ([an example](https://github.com/PDGamerSG/turning-point/actions/runs/52838545579)).
 
-**The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](../incidents) except restic, which has no trusted map yet, is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds), and its verdicts are on the run's summary page.
+**The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](../incidents) except restic, which has no trusted map yet, and those in `others/` is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds, Celery 15 and the failover eight), and its verdicts are on the run's summary page.
 
 **The incidents that others wrote.** Choose **others** and press **Run workflow**. Each machine holds Docker and the authors' whole lab. The box **whole** runs the big one with all its commands, which had no answer so far. [What they are](../incidents/others/README.md).
 

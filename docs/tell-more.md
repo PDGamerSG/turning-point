@@ -34,7 +34,7 @@ The words are in [`agent.py`](../turning_point/agent.py) (`RULES`).
 | taught by copies of the disk | the lesson, first wording (`files-told`) | **104** | 120 | **44** |
 | taught by whole copies | nothing | **152** | 120 | **5** |
 
-**In none of five wordings did telling do what the training did.** Against the best of the four new ones, `files-told`, only `whole` passed 53 problems and only `files-told` 5, exact McNemar, p < 0.001. All of our expectations held.
+**In none of five tries did telling do what the training did.** Against the best of the four new ones, `files-told`, only `whole` passed 53 problems and only `files-told` 5, exact McNemar, p < 0.001. All of our expectations held.
 
 - **The student of the disk copies did not follow the sentence.** "If it is still alive, never start it a second time" stood in its instructions, and it started live work a second time as often as before, 44 against 43 of 60.
 - **The worked examples made the untrained student act, not judge.** It gave a first move in 84 of 120 problems in place of 46, and then did live work again more often, 28 against 12. It gained in `export_job`, the kind of the examples (17 against 9 of 24), and nowhere clearly.

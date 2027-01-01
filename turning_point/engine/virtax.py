@@ -16,7 +16,7 @@ from typing import Any
 
 import virtax
 
-from .base import OUTPUT_LIMIT, TIMED_OUT, EngineError, Keep, Moment, Result, shorten
+from .base import OUTPUT_LIMIT, TIMED_OUT, EngineError, Keep, Moment, Result, ended, shorten
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +94,11 @@ class Shape:
     args: Sequence[str] | None = None
     workdir: str | None = None
     user: str | None = None
+    stop_signal: str | None = None
+    when_it_ends: str | None = None
+    env_from: Sequence[str] | None = None
+    files: Sequence[Any] | None = None
+    services: Sequence[Any] | None = None
     nets: tuple[str, ...] = ()
     """Names of its net devices. A copy gets them too, but on a network of its own that lets nothing out."""
     blocks: tuple[tuple[str, str | None], ...] = ()
@@ -132,7 +137,7 @@ class VirtaxRoom:
         # The limit is kept inside the machine, so a command that ran too long and a call that broke
         # can be told apart.
         guarded = f"exec timeout -k 1 {timeout:g} sh -c {shlex.quote(command)}"
-        result = await limited("run", self._run(guarded, user, timeout + 10), timeout + 20)
+        result = await limited("run", self._run(guarded, user, timeout + 10, timeout), timeout + 20)
         if result is not None:
             return result
         # Something killed even the guard. If the machine still answers, the command did it to itself.
@@ -141,8 +146,9 @@ class VirtaxRoom:
             raise EngineError("run: the machine stopped answering")
         return Result(KILLED, "Killed")
 
-    async def _run(self, command: str, user: str, timeout: float) -> Result | None:
-        out, end = Tail(), None
+    async def _run(self, command: str, user: str, timeout: float, limit: float = math.inf) -> Result | None:
+        """`limit` is that of the guard in the command. None: a signal ended it before that."""
+        out, end, began = Tail(), None, time.monotonic()
         call = await self.engine.client.inside.exec(
             self.id, ["sh", "-c", command], user=user, timeout=timedelta(seconds=math.ceil(timeout))
         )
@@ -153,11 +159,13 @@ class VirtaxRoom:
                     out.add(word.bytes)
                 elif isinstance(word, virtax.Exited | virtax.Signalled):
                     end = word
-        if isinstance(end, virtax.Exited):
+        if isinstance(end, virtax.Exited | virtax.Signalled):
+            code = end.code if isinstance(end, virtax.Exited) else KILLED
+            code = ended(code, time.monotonic() - began, limit)
+            if isinstance(end, virtax.Signalled) and code != TIMED_OUT:
+                return None
             text = out.text()
-            return Result(end.code, text + "\n[stopped: time limit]" if end.code == TIMED_OUT else text)
-        if isinstance(end, virtax.Signalled):
-            return None
+            return Result(code, text + "\n[stopped: time limit]" if code == TIMED_OUT else text)
         raise EngineError("run: the command's end was never told")
 
     async def save(self, label: str) -> Moment:
@@ -335,6 +343,11 @@ class VirtaxEngine:
             args=inside.args or None,
             workdir=inside.workdir,
             user=inside.user,
+            stop_signal=inside.stop_signal,
+            when_it_ends=inside.when_it_ends,
+            env_from=inside.env_from or None,
+            files=inside.files or None,
+            services=inside.services or None,
             nets=nets,
             blocks=blocks,
         )
@@ -399,6 +412,11 @@ class VirtaxEngine:
                     args=shape.args,
                     workdir=shape.workdir,
                     user=shape.user,
+                    stop_signal=shape.stop_signal,
+                    when_it_ends=shape.when_it_ends,
+                    env_from=shape.env_from,
+                    files=shape.files,
+                    services=shape.services,
                     devices=devices,
                     labels=self.labels,
                     wait=True,
