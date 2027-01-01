@@ -204,7 +204,9 @@ class GroupEngine:
             await self._join(room)
             for name, one_room in room.rooms.items():
                 if own := self.one.names.get(plan[name][1]):
-                    await one_room.run(f"hostname {shlex.quote(own)}", user="root")
+                    done = await one_room.run(f"hostname {shlex.quote(own)}", user="root")
+                    if done.code:
+                        raise EngineError(f"{name} could not be called {own!r}: {done}")
             return room
         except BaseException:
             try:
