@@ -99,7 +99,7 @@ def facts() -> dict[str, list[tuple[str, tuple]]]:
         "machines": (r"\| Machines \| ([\d,]+)\.", (sum(table.machines for table in OURS),)),
         "merges": (r"(\d+) merged positions", (audit["merges_checked"],)),
         "moves": (r"([\d,]+) commands and (\d+) power cuts compared", (commands, audit["cuts_compared"])),
-        "moves, in short": (r"it repeated ([\d,]+) of its steps", (both,)),
+        "moves, in short": (r"tried there: ([\d,]+) compared", (both,)),
         "moves, hard questions": (r"0 of ([\d,]+) in the fourteen", (both,)),
         "lost positions tried": (
             r"([\d,]+) commands run from all (\d+) lost",
