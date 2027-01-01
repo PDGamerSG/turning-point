@@ -769,7 +769,9 @@ impl World {
                 world.lost &= !(1 << id);
                 let node = world.node(id);
                 node.disk.mark = Some(Mark::Open);
-                node.run.as_mut().expect("it runs").mark = Mark::Open;
+                let run = node.run.as_mut().expect("it runs");
+                run.mark = Mark::Open;
+                run.answers.clear();
                 return Ok((world, 1));
             }
         }
@@ -988,7 +990,8 @@ impl World {
         node.disk.mark = Some(mark);
         let run = node.run.as_mut().expect("it runs");
         run.mark = mark;
-        run.answers.retain(|_, stood| stood.mark == Mark::Open);
+        // What it heard goes with its work behind the fence. Until then it keeps what nodes that take part said.
+        run.answers.retain(|_, stood| mark != Mark::Open && stood.mark == Mark::Open);
         if cut == Some(writes) {
             self.dies(id);
             return Ok((self, writes));
