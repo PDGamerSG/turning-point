@@ -2,6 +2,8 @@
 name: others
 on:
   workflow_dispatch:
+    inputs:
+      whole: { description: "the final challenge with all ten commands instead; takes about six hours", type: boolean, default: false }
   pull_request:
     paths: ["incidents/others/**", ".github/workflows/others.yml"]
 concurrency:
@@ -18,11 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The final challenge with all its commands takes hours, so it runs only by hand.
-        incident: >-
-          ${{ fromJSON(github.event_name == 'workflow_dispatch'
-          && '["dbre-academy/final-incident"]'
-          || '["dbre-academy/final-incident-four", "dbre-academy/metadata-lock", "devops-labs/disk-full"]') }}
+        incident: ${{ fromJSON(inputs.whole && '["dbre-academy/final-incident"]' || '["dbre-academy/final-incident-four", "dbre-academy/metadata-lock", "devops-labs/disk-full"]') }}
     runs-on: ubuntu-26.04
     timeout-minutes: 350
     env:

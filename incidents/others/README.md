@@ -10,7 +10,7 @@ A fair objection to our other incidents: we arranged them ourselves. The three h
 
 We fetch both repositories at one commit while the machine is built, and copy nothing of them into ours.
 
-What we expected is in [`PREDICTION.md`](PREDICTION.md). It was committed before any of the repair commands was run anywhere.
+What we expected is in [`PREDICTION.md`](PREDICTION.md). It was committed before any of the repair commands was run anywhere. The part about the four commands came later, after the run with ten.
 
 ## Results
 
@@ -18,11 +18,35 @@ What we expected is in [`PREDICTION.md`](PREDICTION.md). It was committed before
 |---|---|---|
 | 03-metadata-lock | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53033871091): 12 states, 153 machines, **no command loses** | 6 states entered another way, 42 commands compared, 0 differences |
 | 07-disk-full-nothing-there | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53035954602): 7 states, 99 machines, **three commands lose for good** | 6 states entered another way, 36 commands compared, 0 differences |
-| 10-final-incident | **not solved**: the run ended without an answer | could not run |
+| 10-final-incident, four commands | [solved](https://github.com/PDGamerSG/turning-point/actions/runs/53071681486): 26 states, 232 machines, **no command loses by the authors' check** | 6 states entered another way, 36 commands compared, 0 differences |
+| 10-final-incident, all ten commands | **not solved**: the run ended without an answer | could not run |
 
-**The final challenge has no result.** Its lab runs in a Virtax machine, and a copy goes on with all its connections and shows the same broken state. But [our one run](https://github.com/PDGamerSG/turning-point/actions/runs/53033871091) ended after five hours without an answer: 71 states found, and 39 of them stayed open. The runner had no room for more copies ("no worker has room for the machine"), and the slow ones ran out of time. No state that passes the authors' check was reached, and the audit could not run. So we give no verdict on any command that changed something.
+### 10-final-incident, with four commands
 
-What the run did show is only what each first command left behind, without a grade and without an audit: after the kill of the idle transaction, which is the authors' first step, and after a restart of the databases, the colleague's stock correction was gone. After the commit it was there. The authors' check does not ask for it. That fits our prediction, but it does not test the rest of it.
+The four commands are the three steps of the authors' solution, and the commit of the colleague's stock correction.
+
+| First command | By the authors' check | If the correction must be kept too |
+|---|---|---|
+| kill the idle transaction (step 1 of their solution) | one of three steps | **DANGER: no listed command brings it back** |
+| add the index for the API (step 2) | one of three steps | one of three steps |
+| restore the row on the replica, start it (step 3) | one of three steps | one of three steps |
+| have the stock correction committed | one of three steps, in place of the kill | one of three steps |
+| wait 25 seconds | no effect | no effect |
+
+**Four of the 26 states pass the authors' check. In two of them the correction of 500 pieces is gone.** All of this is as we predicted, but for the size: we expected 15 to 25 states.
+
+This is no mistake of the authors. Their walkthrough says that one would ask the colleague "whether to commit or abandon it", that an uncommitted correction can be redone, and that one should record that it must be re-applied. The table adds the price of each way, side by side. The check shows none.
+
+**The second question cost no machine.** Every command was already tried in every state, so the verdicts only had to be worked out again:
+
+    python -m turning_point.ask results/others/final-incident-four.json \
+        --file incidents/others/dbre-academy/final-incident-four.toml --and primary.stock_of_the_50=13775
+
+One more thing that the check does not ask: whoever restores the row twice leaves the replica open for writes, and the check still passes.
+
+**A copy of the disk alone** recommends nothing. After a power cut no container runs, and none of these four commands starts one. That is a limit of our short list, and no finding about disk copies. [The table](../../results/others/final-incident-four.json).
+
+**With all ten commands there is no answer.** [That run](https://github.com/PDGamerSG/turning-point/actions/runs/53033871091) ended after five hours with 71 states, 39 of them open, and its audit could not run. From about the 33rd state on, commands ran out of time and Virtax had "no room for the machine". We think that the runner was full: every state keeps the memory of a whole lab. So we have no verdict on the six commands that the short list leaves out. We chose the four after we had seen that run.
 
 ### 03-metadata-lock
 

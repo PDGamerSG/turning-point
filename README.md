@@ -60,7 +60,7 @@ In software that is not ours, arranged by us or test users. **The test users wer
 | [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; it looks healthy, and 36 orders are gone | a restart loses them, two other commands save all |
 | [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
 
-**Two incidents were written by strangers**: [their fault and check, unchanged](incidents/others/README.md). restic is [rebuilt from a user's report](incidents/restic/README.md).
+**Three incidents were written by strangers**: [their fault and check, unchanged](incidents/others/README.md). restic is [rebuilt from a user's report](incidents/restic/README.md).
 
 25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
@@ -72,7 +72,7 @@ It checks itself: it repeated 1,260 of its steps on another path, all ended alik
 
 ## Limits
 
-- We or our test users arranged all incidents but three. We cannot say how often real ones are of the losing kind.
+- We or our test users arranged all incidents but four. We cannot say how often real ones are of the losing kind.
 - "Nothing helps any more" holds for the listed commands, and for what the incident's own state command shows. If that leaves something out, a verdict can be wrong.
 - These are operators' mistakes, not faults of the software. The first example needs prepared transactions, off by default.
 - **Whole copies misled us too:** a copy has [a new name and another clock](docs/what-a-copy-changes.md). restic decides by both.
