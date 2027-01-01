@@ -29,6 +29,11 @@ FIRST, LAST = 0x00F0_0000, 0x00FF_FFFF
 """The numbers of networks that are connected to nothing: virtax-patch/README.md."""
 
 RULES = 16
+PATCHED = "38c737a89622ca00"
+"""The build that a cluster of 0.1.28 with the patches names. Virtax counts it from its sources
+(cluster/build_id.rs), so another patch or another release has another one. The number of the rules does not
+tell: since 0.1.29 Virtax has rules 16 of its own."""
+
 NOWHERE = ["65535:0"]
 """Virtax wants a route target for every network with a scope. Of these it tells nobody."""
 
@@ -129,11 +134,17 @@ class ApartEngine(GroupEngine):
         """
         if self.patched:
             return
-        rules = (await limited("version", self.one.client.cluster.version())).rules
-        if rules != RULES:
+        version = await limited("version", self.one.client.cluster.version())
+        if version.build != PATCHED or version.differing:
+            others = f", and other builds on {', '.join(version.differing)}" if version.differing else ""
             raise EngineError(
-                f"this cluster applies rules {rules}, and copied networks are rules {RULES} of the patch in "
-                "virtax-patch/. Either the patch is missing or the cluster has not raised its rules yet"
+                f"this cluster runs build {version.build}{others}. That is not the patched Virtax 0.1.28 of "
+                f"virtax-patch/ (build {PATCHED}), and only that one knows copied networks"
+            )
+        if version.rules != RULES:
+            raise EngineError(
+                f"this cluster applies rules {version.rules}, and copied networks are rules {RULES} of "
+                "the patch in virtax-patch/. The cluster has not raised its rules yet"
             )
         self.patched = True
 

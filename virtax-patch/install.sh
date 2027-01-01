@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Use only on the empty single-node cluster from scripts/install-virtax.sh, and throw that cluster away afterwards.
-# There is no way back: the patched programs raise the cluster to rules that no released Virtax knows.
+# There is no way back: the patched programs raise the cluster to rules 16, which 0.1.28 does not know.
+# And never give it 0.1.29 or later: their rules 16 are other rules.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin=/usr/local/bin

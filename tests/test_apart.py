@@ -14,7 +14,7 @@ from test_group import NAMES, One
 
 from turning_point.check import _yours
 from turning_point.engine import EngineError, Moment
-from turning_point.engine.apart import FIRST, LAST, ApartEngine, block, caught_up
+from turning_point.engine.apart import FIRST, LAST, PATCHED, ApartEngine, block, caught_up
 from turning_point.engine.guard import held
 from turning_point.engine.virtax import Shape
 
@@ -29,6 +29,7 @@ class Client(One):
         self.called_off = self.meddler = None
         self.client.machine = Some(get=self._machine, pause=self._pause, resume=self._resume)
         self.client.cluster, self.rules = Some(version=self._version), 16
+        self.build, self.differing = PATCHED, ()
 
     async def _network(self, labels, range=None, extern=None):
         self.asked.append((range, extern))
@@ -38,7 +39,7 @@ class Client(One):
         return await super()._network(labels)
 
     async def _version(self):
-        return Some(rules=self.rules)
+        return Some(rules=self.rules, build=self.build, differing=self.differing)
 
     async def _machine(self, id):
         phase = self.phases.get(id, "running")
@@ -189,6 +190,19 @@ async def test_nothing_is_paused_or_copied_where_the_numbers_are_a_real_fabric_s
     with pytest.raises(EngineError, match="rules 15"):
         await engine.moment_of(YOURS)
     with pytest.raises(EngineError, match="rules 15"):
+        await engine.open(moment(primary=[("n", "10.64.0.2")], app=[("n", "10.64.0.3")]))
+    assert not one.done and not one.asked
+
+
+@pytest.mark.parametrize("build, differing", [("d1c2a2fb533ba4f0", ()), (PATCHED, ("worker-2",))])
+async def test_rules_16_of_virtax_itself_are_not_taken_for_the_patch(no_wait, build, differing):
+    """Since 0.1.29 Virtax has rules 16 of its own. The first build here is that of the released 0.1.29."""
+    one = Client()
+    one.build, one.differing = build, differing
+    engine = ApartEngine(one, NAMES, at_once=2)
+    with pytest.raises(EngineError, match="not the patched"):
+        await engine.moment_of(YOURS)
+    with pytest.raises(EngineError, match="not the patched"):
         await engine.open(moment(primary=[("n", "10.64.0.2")], app=[("n", "10.64.0.3")]))
     assert not one.done and not one.asked
 
