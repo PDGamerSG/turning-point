@@ -39,6 +39,8 @@ async def test_a_false_or_empty_beyond_repair_is_not_a_loss():
     file = FILE.replace('"look twice"', '"undo"')
     table = await Solver(FakeEngine(boot, with_undo), incident(read(file))).solve(audits=3)
     assert table.audit["repaired"] >= 1
+    assert dict((m, word) for m, word, _ in verdicts(table))["resubmit"] == "UNKNOWN"
+    assert "undo" in report(table)
 
 
 async def test_a_command_that_works_on_its_third_try_is_noticed():
@@ -51,7 +53,7 @@ async def test_a_command_that_works_on_its_third_try_is_noticed():
 
     file = FILE.replace('"resume", "resubmit", ', "")
     table = await Solver(FakeEngine(boot, stubborn), incident(read(file))).solve(audits=6)
-    assert table.positions[0].proven_lost
+    assert not table.positions[0].proven_lost
     assert table.audit["different"] >= 1
 
 
