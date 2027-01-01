@@ -21,7 +21,7 @@ is gone.
 
 | A confirmed change is missing, on a Mac | Released 0.1.30, started against the advice of its manual | With the patch |
 |---|---|---|
-| One disk lost in a power cut | in 13 of 13 runs | in 0 of 11 |
+| One disk lost in a power cut | in 13 of 13 runs | in 0 of 10 |
 | The same, and the emptied node gets a snapshot, not the log | in 6 of 6 | in 0 of 6 |
 | The released build refills the empty directory, and dies with a part | in 13 of 13 | in 0 of 12 |
 | An old leader wakes up and meets the emptied node | in 8 of 8 | in 0 of 5 |
@@ -55,7 +55,7 @@ with the patch. It has kept its own vote, and a node that holds more refuses it.
 
 - [`PREDICTION.md`](PREDICTION.md): what we expected, committed before the runs, and
   what we got wrong.
-- [`stage.sh`](stage.sh): the power cut and thirteen other stagings, in a container.
+- [`stage.sh`](stage.sh): the power cut and fourteen other stagings, in a container.
 - [`model/`](model): a walk through every order of events within small limits. It runs
   the patch's own decision code and openraft's own engine, not copies of them.
 - [`fence.yml`](../../.github/workflows/fence.yml): both builds on the same stagings,
@@ -84,6 +84,14 @@ hand. [`GATE-2.md`](GATE-2.md) has the walks, their limits and what they do not 
   for ever, also when no disk was lost. The way out is in `stage.sh late`: run the
   released build on the nodes that kept their disks until they hold the same, then
   start all three with the patch.
+- Two such nodes wait also when one of them was catching up already, and then the leader
+  it follows loses its disk.
+- When a new cluster gets the patch in its first moments, and its first leader then dies
+  for good, the two others can wait until both are started again. Nothing was confirmed
+  by then.
+- A call for a vote can come so late that its sender has lost its disk, has caught up and
+  leads again. Then that leader confirms nothing until it is started again. We saw this
+  in the model only. Such a call would have to outlive the program that sent it.
 - A new cluster needs all three nodes for its first leader. The released build needs
   two. So one of Virtax's own tests fails with the patch:
   `a_control_node_that_takes_no_connection_holds_no_proposal_up` starts a new cluster
@@ -92,13 +100,16 @@ hand. [`GATE-2.md`](GATE-2.md) has the walks, their limits and what they do not 
   from both others, and they have to stay up until it has caught up. In a
   cluster that has begun, an emptied node that alone has the patch waits until the two
   others have it. We waited 4 s between two nodes, and did not test a faster upgrade.
+- When the emptied node needs about ten seconds or more to store a snapshot, because its
+  disk is slow, it can stop taking changes until it is started again. The released build
+  does the same. It happened in 1 of our 6 runs with a snapshot, and no change was lost.
 - The loss is a rare coincidence. Our staging brings it about on purpose.
 - `kill -9` is not a real power cut. What the system had not yet written to the disk
   is not lost in it.
 - The model has small limits, and it knows no snapshots and no time. Our longest staging
   confirmed about 1,800 changes.
-- Two reviewers each found lost changes in earlier versions. We repaired those. That does
-  not prove that no other is left.
+- Reviewers found lost changes in the fourth and the eighth version, and a wait without end
+  in the ninth. We repaired those. That does not prove that nothing else is left.
 
 ## Licence
 
