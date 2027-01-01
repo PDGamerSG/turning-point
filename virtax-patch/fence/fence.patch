@@ -154,7 +154,7 @@ index 42f7b2f..8b04d00 100644
      }
 diff --git a/cluster/src/raft/fence.rs b/cluster/src/raft/fence.rs
 new file mode 100644
-index 0000000..8f02533
+index 0000000..6b8b77a
 --- /dev/null
 +++ b/cluster/src/raft/fence.rs
 @@ -0,0 +1,229 @@
@@ -251,15 +251,15 @@ index 0000000..8f02533
 +    /// The mark of a node whose log's store keeps `kept`, and holds an entry
 +    /// that a leader wrote when it is `led`. Without either, the node is new or
 +    /// has lost its keep, also when a build without the fence wrote a vote
-+    /// since. A node that is ready takes no such entry. Where there is one, a
-+    /// build without the fence ran on this keep since, and the node, which had
-+    /// forgotten nothing, has taken part. One that asks may have forgotten
-+    /// something all the same.
++    /// since. A node that asks or is ready takes no such entry. Where there is
++    /// one, a build without the fence ran on this keep since. The node that was
++    /// ready had forgotten nothing, and has taken part. The one that asked may
++    /// hold a part only, as one without a mark.
 +    pub(crate) fn at_start(kept: Option<Self>, led: bool) -> Self {
 +        match kept {
 +            Some(Self::Ready) if led => Self::Open,
++            None | Some(Self::Asking) if led => Self::Unsure,
 +            Some(mark) => mark,
-+            None if led => Self::Unsure,
 +            None => Self::Asking,
 +        }
 +    }
@@ -389,7 +389,7 @@ index 0000000..8f02533
 +mod tests;
 diff --git a/cluster/src/raft/fence/tests.rs b/cluster/src/raft/fence/tests.rs
 new file mode 100644
-index 0000000..6cf345f
+index 0000000..2df2149
 --- /dev/null
 +++ b/cluster/src/raft/fence/tests.rs
 @@ -0,0 +1,346 @@
@@ -458,9 +458,9 @@ index 0000000..6cf345f
 +fn a_ready_mark_from_before_a_build_without_the_fence_ran_counts_no_more() {
 +    assert_eq!(Mark::at_start(Some(Mark::Ready), true), Mark::Open);
 +    // These may still lack what they have forgotten.
-+    for kept in [Mark::Asking, following(at(3, 1, 9))] {
-+        assert_eq!(Mark::at_start(Some(kept), true), kept);
-+    }
++    assert_eq!(Mark::at_start(Some(Mark::Asking), true), Mark::Unsure);
++    let follows = following(at(3, 1, 9));
++    assert_eq!(Mark::at_start(Some(follows), true), follows);
 +}
 +
 +#[test]
@@ -741,11 +741,11 @@ index 0000000..6cf345f
 +}
 diff --git a/cluster/src/raft/fencing.rs b/cluster/src/raft/fencing.rs
 new file mode 100644
-index 0000000..b1d2af5
+index 0000000..16da4f4
 --- /dev/null
 +++ b/cluster/src/raft/fencing.rs
 @@ -0,0 +1,418 @@
-+//! Asks what the fence of a control node that lost its keep is decided on,
++//! Asks what the fence of a control node that may have lost its keep needs,
 +//! and does what it decides. See `fence`.
 +
 +use std::collections::BTreeMap;
@@ -834,7 +834,7 @@ index 0000000..b1d2af5
 +        match self.mark().hears() {
 +            true => Ok(()),
 +            false => Err(Status::unavailable(
-+                "this control node started with an empty keep, and takes no changes until the other control nodes have said how far they are",
++                "this control node may have forgotten something, and takes no changes until the other control nodes have said how far they are",
 +            )),
 +        }
 +    }
@@ -845,7 +845,7 @@ index 0000000..b1d2af5
 +        match self.mark().votes_for(last) {
 +            true => Ok(()),
 +            false => Err(Status::unavailable(
-+                "this control node started with an empty keep, and does not vote for a node that may lack what it held",
++                "this control node may have forgotten something, and does not vote for a node that may lack it",
 +            )),
 +        }
 +    }
@@ -1109,7 +1109,7 @@ index 0000000..b1d2af5
 +    *said = Some(tokio::time::Instant::now());
 +    tracing::warn!(
 +        waits_for = what(),
-+        "this control node started with an empty keep: it is behind a fence and does not stand for election"
++        "this control node may have forgotten something: it is behind its fence and does not stand for election"
 +    );
 +}
 +

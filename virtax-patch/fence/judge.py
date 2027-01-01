@@ -11,6 +11,7 @@ from collections import defaultdict
 from pathlib import Path
 
 NEEDED = {"lost": 10, "again": 10, "new": 10, "kept": 10, "old": 5, "floor": 5}
+NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4}
 
 
 def number(value):
@@ -26,16 +27,22 @@ def counts(staging, run):
     """Whether the run tested what it is for."""
     if "broken" in run:
         return False
-    return staging not in ("lost", "again", "kept") or (number(run.get("while_held")) or 0) >= 2
+    if staging == "partly" and not 0 < (number(run.get("part")) or 0) < (number(run.get("whole")) or 0):
+        return False
+    return staging not in ("lost", "again", "kept", "partly") or (number(run.get("while_held")) or 0) >= 2
 
 
 def held(staging, run):
     """Whether all that the fence promises for this staging held in the run."""
-    if staging == "new":
+    if staging in ("new", "unready"):
         return within(run, "first_ms", 30000) and within(run, "agree_ms", 30000)
     kept = number(run.get("lost")) == 0 and within(run, "agree_ms", 30000)
-    if staging in ("lost", "again"):
-        starts = {"lost": "1", "again": "3"}[staging]
+    if staging == "upgrade":
+        return kept and within(run, "longest_gap_ms", 10000) and run.get("unsure") == "3"
+    if staging == "late":
+        return kept and within(run, "after_ms", 30000)
+    if staging in ("lost", "again", "partly"):
+        starts = {"lost": "1", "again": "3", "partly": "1"}[staging]
         voted = within(run, "after_ms", 10000)
         alone = run.get("leader_before_last") == "none"
         return kept and voted and alone and run.get("silent") == "0" and run.get("fenced_starts") == starts
@@ -66,8 +73,11 @@ def main(folder, wanted):
         missing = sum((number(run.get("lost")) or 0) > 0 for run in only)
         promised = sum(held(staging, run) for run in only)
         promise = f"{promised} of {len(only)}" if build == "fence" else "-"
-        lost = f"{missing} of {len(only)}" if staging != "new" else "-"
-        agree, after = span(only, "first_ms" if staging == "new" else "agree_ms"), span(only, "after_ms")
+        lost = f"{missing} of {len(only)}" if staging not in ("new", "unready") else "-"
+        agree, after = (
+            span(only, "first_ms" if staging in ("new", "unready") else "agree_ms"),
+            span(only, "after_ms"),
+        )
         count = f"{len(only)} of {len(all_runs)}"
         print(f"| {build} | `{staging}` | {count} | {lost} | {promise} | {agree} | {after} |")
         for name, run in all_runs:
@@ -75,7 +85,7 @@ def main(folder, wanted):
                 print(f"{name} does not count: {run}", file=sys.stderr)
             elif build == "fence" and not held(staging, run):
                 bad.append(f"{name}: {run}")
-        if build == "released" and staging in ("lost", "old") and missing < 0.9 * len(only):
+        if build == "released" and staging in ("lost", "old", "partly") and missing < 0.9 * len(only):
             surprises.append(f"the released build lost in {missing} of {len(only)} runs of `{staging}`")
     for staging, needed in NEEDED.items():
         count = sum(counts(staging, run) for _, run in runs.get(("fence", staging), []))

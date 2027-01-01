@@ -98,6 +98,8 @@ enum Mistake {
     AsksOnce,
     /// A log with entries of a leader and no mark counts as a full one.
     TrustsItsLog,
+    /// The same, for one that was asking before the released build ran there.
+    AskingTrustsItsLog,
     /// A kept vote and no mark counts as a full node, whatever its log holds.
     TrustsItsVote,
     /// A first entry of its own, from the released build, stays.
@@ -191,8 +193,8 @@ enum Event {
     Start(u64),
     Crash(u64),
     Lose(u64),
-    /// Its disk is lost. The released build then ran there, and kept the vote of `of` and the first `held` of its
-    /// entries.
+    /// Its disk is lost, or it asked and was stopped. The released build then ran there, and kept the vote of `of` and
+    /// the first `held` of its entries.
     Part { id: u64, of: u64, held: usize },
     /// The released build stops here. The build with the fence starts next.
     Upgrade(u64),
@@ -393,10 +395,11 @@ impl World {
             Mistake::NoFence => Mark::Open,
             Mistake::MarkNotKept if !empty => Mark::Open,
             Mistake::TrustsItsLog if kept.is_none() && fence::led(node.disk.last()) => Mark::Open,
+            Mistake::AskingTrustsItsLog if kept == Some(Mark::Asking) && fence::led(node.disk.last()) => Mark::Open,
             Mistake::TrustsItsVote if kept.is_none() && node.disk.vote.is_some() => Mark::Open,
             _ => Mark::at_start(kept, fence::led(node.disk.last())),
         };
-        if kept.is_none() && !mark.stands() {
+        if kept != Some(mark) && (kept.is_some() || !mark.stands()) {
             node.disk.mark = Some(mark);
         }
         let other = match mistake {
@@ -658,12 +661,14 @@ impl World {
                 return Ok((world, 0));
             }
             Event::Part { id, of, held } => {
-                world.losses += 1;
+                let mark = world.node(id).disk.mark.filter(|mark| *mark == Mark::Asking);
+                world.losses += u8::from(mark.is_none());
                 let other = &world.nodes[of as usize - 1].disk;
                 let (vote, log) = (other.vote, other.log[..held].to_vec());
                 world.node(id).disk = Disk {
                     vote,
                     log,
+                    mark,
                     ..Disk::default()
                 };
                 return Ok((world, 0));
@@ -976,6 +981,9 @@ impl World {
                 let holds = node.disk.vote.is_some() || !node.disk.log.is_empty() || node.disk.mark.is_some();
                 if self.losses < limits.losses && holds {
                     events.push(Event::Lose(id));
+                }
+                let asked = node.disk.mark == Some(Mark::Asking) && !fence::led(node.disk.last());
+                if asked || self.losses < limits.losses && holds {
                     for of in (1..=3).filter(|of| limits.part && *of != id) {
                         // It can only have followed a leader, or one that followed it.
                         let other = &self.nodes[of as usize - 1].disk;
@@ -1568,6 +1576,7 @@ fn one_walk() {
         "NoFirstEntry" => Mistake::NoFirstEntry,
         "AsksOnce" => Mistake::AsksOnce,
         "TrustsItsLog" => Mistake::TrustsItsLog,
+        "AskingTrustsItsLog" => Mistake::AskingTrustsItsLog,
         "TrustsItsVote" => Mistake::TrustsItsVote,
         "KeepsItsFirst" => Mistake::KeepsItsFirst,
         "MarkBeforeFloor" => Mistake::MarkBeforeFloor,

@@ -6,11 +6,16 @@
 #   stage.sh old      an old leader, cut off while a newer one leads, meets the emptied node (added after the attack)
 #   stage.sh floor    as old, but the emptied node hears of the newer leader first, and then meets the old one alone
 #   stage.sh again    as lost, and the emptied node is killed twice while it waits (point 4)
+#   stage.sh partly   as lost, but the released build runs on the emptied folder first, and dies with a part of the log
+#   stage.sh upgrade  a cluster on the released build gets the other one node by node, under load
+#   stage.sh unready  the first node of a new cluster to take part dies at once, and comes back empty
+#   stage.sh late     one node never caught up, another loses its disk: both wait, until the released build helps
 # It needs virtax-control and vx in the folders CONTROL and CLIENT name.
 # It prints facts, one on a line, and last "RESULT name=value ...".
 set -u
 what=$1
 control=${CONTROL:-/w/bin}/virtax-control
+new=$control released=${CLIENT:-/w}/bin/virtax-control
 export PATH=$PATH:${CLIENT:-/w}
 W=$(mktemp -d); cd "$W" || exit 2
 
@@ -44,6 +49,7 @@ now() { awk '{printf "%d", $1 * 1000}' /proc/uptime; }
 since() { echo $(($(now) - $1)); }
 up() { VIRTAX_LOG=info setsid "$control" --config $1.toml >>$1.log 2>&1 </dev/null & echo $! >$1.pid; }
 down() { kill -9 "$(cat $1.pid)"; while kill -0 "$(cat $1.pid)" 2>/dev/null; do sleep 0.02; done; } 2>/dev/null
+all() { for n in 1 2 3; do "$1" $n; done; }
 ask() { VIRTAX_API=127.0.0.1$1 timeout "${T:-5}" vx "${@:2}" 2>&1; }
 port() { until (exec 3<>/dev/tcp/127.0.0.1$1/"${API_PORT:-7400}") 2>/dev/null; do sleep 0.05; done; }
 leader() { ask "$1" cluster leader | grep -oE 'ctl-[123]' | head -1; }
@@ -75,6 +81,34 @@ key() {
 }
 
 : >acked
+if [ "$what" = unready ]; then
+    all up
+    for _ in $(seq 4000); do X=$(grep -l 'is lifted' *.log | head -1); [ -n "$X" ] && break; done; X=${X%.log}
+    [ -n "$X" ] || { echo "RESULT what=unready broken=no-fence"; exit 1; }
+    down "$X"; sleep 15
+    two=no; for n in 1 2 3; do [ $n != "$X" ] && [ -n "$(leader $n)" ] && two=yes; done
+    echo "ctl-$X took part first and died; a leader among the two others 15 s later: $two"
+    rm -rf "keep-$X"; : >"$X.log"; up "$X"; back=$(now); key
+    echo "RESULT what=unready two_alone=$two first_ms=$([ "$(confirmed 1 30000 m)" = never ] && echo never || since "$back") agree_ms=$(agree 30000)"
+    exit
+fi
+if [ "$what" = late ]; then
+    control=$released; up 3; port 3; sleep 2; down 3; up 1; up 2; port 1; port 2; key
+    for i in $(seq 40); do ask 1 network create --name "n$i" >/dev/null && echo "n$i" >>acked; done
+    L=$(leader 1); L=${L#ctl-}; [ -n "$L" ] || { echo "RESULT what=late broken=no-leader-named"; exit 1; }
+    V=$((3 - L)); down 1; down 2; rm -rf "keep-$V"
+    control=$new; all up; all port; first=$(confirmed $L 15000 m)
+    echo "ctl-3 never caught up, ctl-$V is emptied; a change within 15 s: $first"
+    all down; control=$released; up $L; up 3; port $L; port 3; helped=$(confirmed $L 20000 k)
+    for _ in $(seq 100); do names $L >h1 && names 3 >h3 && cmp -s h1 h3 && break; sleep 0.2; done
+    down $L; down 3; rm -rf "keep-$V"; control=$new; all up; all port; back=$(now)
+    same=$(agree 30000); most=0
+    for n in 1 2 3; do names $n >have-$n || echo "ctl-$n could not be asked"
+        lacks=$(sort -u acked | comm -23 - have-$n | wc -l); [ "$lacks" -gt "$most" ] && most=$lacks; done
+    echo "RESULT what=late confirmed=$(wc -l <acked) waited=$([ "$first" = never ] && echo yes || echo no) released_ms=$helped lost=$most agree_ms=$same after_ms=$(confirmed $V 30000 m) all_ms=$(since "$back")"
+    exit
+fi
+[ "$what" = upgrade ] && control=$released
 for n in 1 2 3; do up $n; port $n; echo "node $n answers on its port"; done
 began=$(now)
 key
@@ -119,14 +153,38 @@ if [ "$what" = old ] || [ "$what" = floor ]; then
     echo "RESULT what=$what newer_leader_ms=$newer followed=$follows led_by=${by:-unknown} lost=$most old_leader_ms=$alone agree_ms=$same"
     exit
 fi
+if [ "$what" = upgrade ]; then
+    for n in 1 2 3; do
+        ( i=0; while :; do i=$((i + 1)); T=2 ask $n network create --name "n$n$i" >/dev/null && echo "$(now) n$n$i" >>times; done ) & echo $! >>loads
+    done
+    sleep 3; control=$new
+    for n in 1 2 3; do down $n; up $n; port $n; echo "ctl-$n runs the other build"; sleep 4; done
+    kill $(cat loads); wait $(cat loads) 2>/dev/null; cut -d' ' -f2 times >>acked
+    gap=$(sort -n times | awk 'NR > 1 && $1 - before > most { most = $1 - before } { before = $1 } END { print most + 0 }')
+    same=$(agree 30000); most=0
+    for n in 1 2 3; do names $n >have-$n || echo "ctl-$n could not be asked"
+        lacks=$(sort -u acked | comm -23 - have-$n | wc -l); [ "$lacks" -gt "$most" ] && most=$lacks; done
+    for n in 1 2 3; do sed 's/\x1b\[[0-9;]*m//g' $n.log | grep -E 'fence' | cut -c1-200 | sed "s/^/ctl-$n: /"; done
+    echo "RESULT what=upgrade confirmed=$(wc -l <acked) longest_gap_ms=$gap lost=$most agree_ms=$same unsure=$(cat *.log | grep -c 'Unsure')"
+    exit
+fi
 ( i=0; while :; do i=$((i + 1)); ask $L network create --name "n$i" >/dev/null && echo "n$i" >>acked; done ) & load=$!
 sleep 2
+# The leader sends 64 entries at a time. A part is only a part when there are more.
+[ "$what" = partly ] && for _ in $(seq 200); do [ "$(wc -l <acked)" -ge 200 ] && break; sleep 0.1; done
 kill -STOP "$(cat $O.pid)"; held=$(wc -l <acked); sleep 0.4
 held=$(($(wc -l <acked) - held))
 kill -9 "$(cat 1.pid)" "$(cat 2.pid)" "$(cat 3.pid)"; kill $load; wait 2>/dev/null
 noted=$(wc -l <acked); echo "confirmed before the power cut: $noted"
-before=$(wc -l <$V.log)
 [ "$what" = kept ] || rm -rf "keep-$V"
+if [ "$what" = partly ]; then
+    # The released build fills the emptied folder from L, and dies with a part. L's log is whole.
+    control=$released; up $L; port $L; control=$new
+    LD_PRELOAD=/dies.so DIES_AT=${DIES_AT:-7} VIRTAX_LOG=info setsid "$released" --config $V.toml >>$V.log 2>&1 </dev/null & echo $! >$V.pid
+    died=no; for _ in $(seq 100); do kill -0 "$(cat $V.pid)" 2>/dev/null || { died=yes; break; }; sleep 0.1; done
+    echo "the released build died on ctl-$V: $died"; down $V; down $L
+fi
+before=$(wc -l <$V.log)
 up $V; up $O
 if [ "$what" = again ]; then
     port $V; sleep 2; down $V; up $V; port $V; sleep 4
@@ -160,4 +218,9 @@ fi
 tail -n +$((before + 1)) $V.log | sed 's/\x1b\[[0-9;]*m//g' | grep fence >said
 sed 's/^/log: /' said | cut -c1-400 | head -20
 behind=$(grep -c 'starts behind its fence' said)
-echo "RESULT what=$what confirmed=$noted while_held=$held lost=$most silent=$silent fenced_starts=$behind leader_before_last=$early agree_ms=$same after_ms=$after"
+if [ "$what" = partly ]; then
+    # How much of the log V held when it started again, and how much L did.
+    held_by() { sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -o 'get_initial_state: .*last_log_id: T[0-9]*-N[0-9]*\.[0-9]*' | sed -n "$2" | grep -oE 'last_log_id: T[0-9]+-N[0-9]+\.[0-9]+' | grep -oE '[0-9]+$'; }
+    part="part=$(tail -n +$((before + 1)) $V.log >after; held_by after 1p) whole=$(held_by $L.log '$p') died=$died "
+fi
+echo "RESULT what=$what ${part:-}confirmed=$noted while_held=$held lost=$most silent=$silent fenced_starts=$behind leader_before_last=$early agree_ms=$same after_ms=$after"

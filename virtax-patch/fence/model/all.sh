@@ -33,6 +33,9 @@ walk MarkNotKept '^LOST' "${formed[@]}" MODEL_CRASHES=2 MODEL_MISTAKE=MarkNotKep
 for mistake in TrustsItsLog TrustsItsVote; do
     walk $mistake '^LOST' "${upgrade[@]}" MODEL_WRITES=1 MODEL_MISTAKE=$mistake MODEL_DEEP=14 MODEL_SETTLE=0
 done
+walk AskingTrustsItsLog '^LOST' "${upgrade[@]}" MODEL_CRASHES=1 MODEL_WRITES=0 MODEL_MISTAKE=AskingTrustsItsLog \
+    MODEL_DEEP=16 MODEL_SETTLE=0
+walk MarkBeforeFloor '^LOST' "${formed[@]}" MODEL_CRASHES=2 MODEL_MISTAKE=MarkBeforeFloor MODEL_DEEP=16 MODEL_SETTLE=0
 walk KeepsItsFirst '^STUCK' "${new[@]}" MODEL_OWN=1 MODEL_MISTAKE=KeepsItsFirst MODEL_SETTLE=1
 for mistake in FoundsUnready NoFirstEntry; do
     walk $mistake '^STUCK' "${new[@]}" MODEL_MISTAKE=$mistake MODEL_SETTLE=1
