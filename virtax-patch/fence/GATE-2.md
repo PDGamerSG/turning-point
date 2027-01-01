@@ -6,30 +6,33 @@ disk. After every step the model asks two questions. Is a confirmed change still
 still come to rest, so that it takes changes again? It asks the second one for a sample of the
 states only.
 
-1 January 2027, with the ninth version of the patch. The tenth decides nothing in another
-way: `fence.rs`, which the model runs, is the same file in both.
+1 January 2027, with the tenth version of the patch. [This run](https://github.com/PDGamerSG/turning-point/actions/runs/53174461998)
+of a free runner, from commit `924e90a`, has all the numbers below.
 
 ## The walks
 
-These came to their end, on a Mac and on a free runner. The numbers are from the runner. They
-differ a little from run to run, as several threads walk at one time.
+These came to their end, on a free runner and before that on a Mac. The numbers differ a little from run to run, as several threads walk at one time.
 
 | Start | Limits | States | Confirmed change lost |
 |---|---|---|---|
-| A running cluster | 2 terms, 1 write, 1 crash, 1 lost disk | 4,674,161 | none |
+| A running cluster | 2 terms, 1 write, 1 crash, 1 lost disk | 4,673,859 | none |
 | A new cluster | 1 term, no write, 1 crash, 1 lost disk | 1,772,547 | none |
-| A new cluster, each node with a first entry of its own | 1 term, no write, 1 crash, 1 lost disk | 3,932,457 | none |
+| A new cluster, each node with a first entry of its own | 1 term, no write, 1 crash, 1 lost disk | 3,929,773 | none |
 
 These are smaller than they sound. A node can lose its disk only while it is stopped, and the
 one crash is what stops it. So in these walks no other node ever stops, and the emptied node
 is never stopped again while it waits. In the two without a write, all that is ever confirmed
 are the cluster's own first entries.
 
-This one we cut short after 50 minutes:
+These two we cut short, after 50 and after 20 minutes:
 
 | Start | Limits | States | Confirmed change lost |
 |---|---|---|---|
-| The released build, and each node gets the patch once | 2 terms, no write, 1 lost disk that may get a part of its log back | 156,176,967 | none |
+| The released build, and each node gets the patch once | 2 terms, no write, 1 lost disk that may get a part of its log back | 139,575,425 | none |
+| A new cluster of the released build, and each node gets the patch once | 1 term, 1 write, 1 lost disk | 56,503,022 | none |
+
+The second asks only whether a change is lost, not whether the cluster comes to rest. We know
+that it can stop, see below.
 
 Then long runs by chance, with up to three lost disks, one after the other, four crashes,
 three writes and starts of the released build in between: 896,952 runs, 821,868 lost disks,
