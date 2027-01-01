@@ -1,5 +1,7 @@
 # What does a restart do in all 26 Linux labs?
 
+Later the [learner](LEARNED.md) went through the same labs without any description of them.
+
 - We had no answer for 4 of 26. The next three lines count the other 22.
 - Restarting the services solved 0 of 22, did nothing in 20, kept the win in 1 and lost for good in 1.
 - Restarting the server solved 0 of 22, did nothing in 13, kept the win in 3 and lost for good in 6.
