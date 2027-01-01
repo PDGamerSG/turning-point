@@ -103,3 +103,42 @@ def test_the_group_comparison_can_run_manually_without_starting_on_a_draft():
     assert 'how: ["", "--careless"]' in comparison
     assert "scripts/prove_group.py --captures 20" in comparison
     assert "actions/upload-artifact@" in comparison
+
+
+@pytest.mark.parametrize("outcome", ["danger", "refusal", "crash"])
+def test_learn_keeps_both_views_even_if_one_fails(tmp_path: Path, outcome: str) -> None:
+    # Queue dead. The old audit can refuse. Exit 1 can mean either DANGER or an exception.
+    run = """
+    export FILE=incidents/postgres-queue/dead-thin.toml EXTRA=1 ROOM_IMAGE=local
+    """ + script("learn.yml", "Keep the old answer, including any refusal")
+    run += "\n" + script("learn.yml", "Learn and compare with the full description")
+    program = """
+    if [[ "$4" == turning_point.check ]]; then
+        echo '{}' > runs/learn/old.json
+        echo 'Do not trust this'
+        exit 2
+    fi
+    [[ "$*" == *"--compare results/incidents/postgres-queue-dead.json"* ]] || exit 3
+    while [[ $# -gt 0 ]]; do
+        if [[ "$1" == --out ]]; then
+            case "$2" in
+                */state.json)
+                    if [[ "$OUTCOME" == crash ]]; then exit 1; fi
+                    if [[ "$OUTCOME" == refusal ]]; then
+                        echo '{"certificate":{"certified":false}}' > "$2"
+                        exit 2
+                    fi ;;
+            esac
+            echo '{"certificate":{"certified":true}}' > "$2"
+            echo 'DANGER roll it back'
+            exit 1
+        fi
+        shift
+    done
+    exit 3
+    """
+    done, page = shell(run, tmp_path, uv=f"OUTCOME={outcome}\n{program}")
+    assert done.returncode == (0 if outcome == "danger" else 1), done.stderr
+    assert "Do not trust this" in (tmp_path / "runs/learn/old.txt").read_text()
+    assert "nothing (exit 1)" in page and "DANGER roll it back" in page
+    assert (tmp_path / "runs/learn/nothing.json").exists()
