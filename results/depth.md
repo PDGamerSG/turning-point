@@ -7,7 +7,7 @@ Three questions about the tree of live machines that the solver works on: what i
 | [A](https://github.com/PDGamerSG/turning-point/actions/runs/52840150269) | `1c133c9` | three cost jobs, all noise jobs, 13 blamed incidents. Shown as cancelled: we stopped its last two blame jobs, see "Whose memory decides" |
 | [B](https://github.com/PDGamerSG/turning-point/actions/runs/52853527538) | `4ab321a` | three cost jobs again, with the final script |
 | [C](https://github.com/PDGamerSG/turning-point/actions/runs/52853541794) | `4ab321a` | 6 blamed incidents |
-| [D](https://github.com/PDGamerSG/turning-point/actions/runs/52837374085) | `d2a0597` | an earlier cost run, used here for one number only |
+| [D](https://github.com/PDGamerSG/turning-point/actions/runs/52837374085) | `d2a0597` | an earlier cost run, used here for two results: the Intel 8573C row and `keep = "2GiB"`. Shown as cancelled |
 
 The numbers are in the artifacts of each run. To repeat them, use the `depth` workflow with `part` set to `cost`, `noise` or `blame`, or run the commands below on a machine prepared with `scripts/room-image.sh` and `scripts/install-virtax.sh`.
 
@@ -113,6 +113,6 @@ We wrote these incidents. The table says which memory matters in them, not how o
 
 ## Faults in Virtax
 
-We found none that we can prove, so there is no reproduction here.
+In these runs we found none that we can prove, so there is no reproduction here. Later we found one in another place: [the device for names](../virtax-patch/README.md#how-a-copied-network-works).
 
 One thing is unexplained. On the Intel Xeon 6975P-C runner, copies stopped answering, and one that we asked was in the phase `stopped` although nobody had stopped it. That looks like Virtax issue 3000, machines that stop by themselves on nested Intel on EC2, whose cause Virtax places below itself. **We have not confirmed that it is the same fault:** our log did not keep the reason. The script now asks the cluster why a copy ended, but run B got three AMD processors and lost no copy. Every job of ours now prints its processor, so that a lost copy can be traced.

@@ -21,7 +21,7 @@ A whole copy has the memory, the processes and the disk of the original. It is s
 We searched all scripts, state scripts and commands of our incidents.
 
 - **The name of the machine:** only restic. It writes the name into each lock and compares it to decide whether the owner can still be alive.
-- **Addresses:** everything talks over 127.0.0.1. Nobody reads the machine's own address.
+- **Addresses:** in the incidents on one machine everything talks over 127.0.0.1. The failover and Celery span three machines, which talk over a network that keeps its addresses in every copy. Nobody else reads a machine's own address.
 - **The clock:** Graphile Worker asks whether a job is due (`run_at <= now()`), and gives up a lock after 4 hours. Redis has rules like "after 3,600 seconds if something changed", and Mosquitto saves every 30 minutes. Most of our copies are opened within minutes of their point. Our audit opens the first point again at the end: after 2 to 5 minutes in most incidents, after about 30 in the live restic incident and in Graphile Worker. In restic that was too late (see below). In Graphile Worker the audits were clean.
 - **Random numbers:** the etcd incident writes random filling. Its content does not matter.
 

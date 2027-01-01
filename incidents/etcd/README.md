@@ -3,7 +3,7 @@
 [etcd](https://etcd.io) 3.6.18 (Apache 2.0 licence), the official programs, unchanged. It refuses every write: `mvcc: database space exceeded`. It still answers reads and deletes, which makes two wrong ways look good: delete the biggest key, or start afresh with an empty data directory.
 
     docker build -t turning-point-etcd incidents/etcd
-    python -m turning_point.check incidents/etcd/incident.toml
+    uv run python -m turning_point.check incidents/etcd/incident.toml
 
 etcd keeps every old version of a key until somebody compacts. By default nobody does, so a report that is saved over itself fills the file. The way out is [in its documentation](https://etcd.io/docs/v3.6/op-guide/maintenance/#space-quota): compact, defragment, disarm the alarm.
 

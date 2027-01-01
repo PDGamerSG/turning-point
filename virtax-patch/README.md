@@ -162,7 +162,7 @@ does it, and tries another number if one is taken.
 ### What it allows
 
 ```sh
-python -m turning_point.check incident.toml --own-network --machine db=ID --machine desk=ID
+uv run python -m turning_point.check incident.toml --own-network --machine db=ID --machine desk=ID
 ```
 
 Running machines that work together are paused together, captured, and resumed

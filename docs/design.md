@@ -35,7 +35,7 @@ What a position can be:
 |---|---|
 | won in N | N is the fewest commands of the list to a machine that passes |
 | proven lost | No sequence of the listed commands wins, and nothing on the way was left open |
-| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. In the last two cases the whole table counts as not complete. A position that cannot be shown to win and can lead to an open one is open too |
+| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. In the last two cases the whole table counts as not complete. If only the power cut failed, the position keeps its verdict, because no verdict on a command rests on that copy, but the table is still not complete. A position that cannot be shown to win and can lead to an open one is open too |
 
 Some positions are lost because of a fact that no command can undo, for example a partner who has received a file twice and never gives anything back. These facts are written down per family in `problems/state.py`. We do not expand such positions, and the reason is kept with them.
 
@@ -134,7 +134,7 @@ The exam is fixed in [exam-plan.md](exam-plan.md), and that file decides if this
 - A machine or model error is "no result", never "lost" and never "the agent failed".
 - A machine is paused while the model thinks, so the world does not move on.
 - A copy repeats random numbers that programs generate themselves (Virtax gives the kernel new ones). Attempts differ through the model's sampling.
-- Everything runs on GitHub's free Linux machines and one laptop. No paid GPU, no private key.
+- Everything runs on GitHub's free Linux machines, one laptop, and for the repeated training one PC with a graphics card. No paid GPU, no private key.
 
 ## Limits
 

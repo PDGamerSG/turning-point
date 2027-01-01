@@ -63,7 +63,7 @@ In software that is not ours, arranged by us or test users. **The test users wer
 
 **Three incidents were written by strangers**: [their fault and check, unchanged](incidents/others/README.md). restic is [rebuilt from a user's report](incidents/restic/README.md).
 
-25 published incidents have 414 positions where a command is still needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
+25 of our incidents have 414 positions where a command is needed. In 12 of them the disk copy's advice loses, or part of it does (we first said 16: [correction](docs/evidence.md#correction-of-31-december-2026)). **All 12 had something that existed only in memory.** Where nothing did, and every service ran, the advice was right in 29 of 29. This gives [a rule](docs/when-is-a-disk-copy-enough.md).
 
 **Would a look at the live machine not do?** Mostly. In five of our seven one-machine incidents a standard command shows the danger, in two it hints ([our grading](docs/would-a-look-do.md)). So look first.
 

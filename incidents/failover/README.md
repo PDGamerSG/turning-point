@@ -3,7 +3,7 @@
 Stock PostgreSQL 17 on two servers, a primary and a standby that follows it, and a shop on a third machine. A firewall rule has been rolled out that refuses every **new** connection to the primary. The shop cannot open one, so it stops selling, and three customers wait. The runbook says: promote the standby.
 
     docker build -t turning-point-failover incidents/failover
-    python -m turning_point.check incidents/failover/incident.toml
+    uv run python -m turning_point.check incidents/failover/incident.toml
 
 | The same instant, tried in | promote the standby | stop the old primary, then promote |
 |---|---|---|

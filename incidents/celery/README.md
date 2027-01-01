@@ -3,7 +3,7 @@
 Stock [Celery](https://docs.celeryq.dev) 5.7.0 on two machines, stock RabbitMQ 4.0 on a third. Support typed a refund of 9,000 euros in place of 90, withdrew it with `celery control revoke`, and sent the right one. Nothing is paid yet, because both workers are stuck: each waits for an answer of the payment provider that never comes. The runbook says: restart the workers.
 
     docker build -t turning-point-celery incidents/celery
-    python -m turning_point.check incidents/celery/incident.toml
+    uv run python -m turning_point.check incidents/celery/incident.toml
 
 A withdrawn task stays in the queue. The workers keep a list, in memory, of what they must not run, and a worker that starts asks the others for theirs. Celery's guide [says so](https://docs.celeryq.dev/en/stable/userguide/workers.html#persistent-revokes): "if all workers restart the list of revoked ids will also vanish".
 
@@ -45,7 +45,7 @@ The list is in two memories, and one is enough, if the workers can talk in time.
 
 ## What is stock and what is ours
 
-**Stock:** RabbitMQ from Debian 13, Celery from PyPI. We changed two settings: one task at a time per worker, where the default is one per processor, and `confirm_publish`.
+**Stock:** RabbitMQ from Debian 13, Celery from PyPI. RabbitMQ has a node name and a user of ours. In Celery we changed two settings: one task at a time per worker, where the default is one per processor, and `confirm_publish`.
 
 **Ours:** two short tasks ([`shop.py`](shop.py)), a stand-in for the provider ([`provider.py`](provider.py)), and the scripts. The call that hangs has no timeout, which Celery's guide [warns of](https://docs.celeryq.dev/en/stable/userguide/tasks.html).
 

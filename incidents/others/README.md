@@ -39,7 +39,7 @@ This is no mistake of the authors. Their walkthrough says that one would ask the
 
 **The second question cost no machine.** Every command was already tried in every state, so the verdicts only had to be worked out again:
 
-    python -m turning_point.ask results/others/final-incident-four.json \
+    uv run python -m turning_point.ask results/others/final-incident-four.json \
         --file incidents/others/dbre-academy/final-incident-four.toml --and primary.stock_of_the_50=13775
 
 One more thing that the check does not ask: whoever restores the row twice leaves the replica open for writes, and the check still passes.
@@ -83,7 +83,7 @@ After a power cut Docker starts, and no container does. That is the authors' set
 
     ./incidents/others/dbre-academy/prepare.sh   # needs the network, once
     docker build -t dbre-academy incidents/others/dbre-academy
-    python -m turning_point.check incidents/others/dbre-academy/metadata-lock.toml --memory 2560 --cpus 2 --rooms 3
+    uv run python -m turning_point.check incidents/others/dbre-academy/metadata-lock.toml --memory 2560 --cpus 2 --rooms 3
 
 Or run the workflow **others** on a free runner.
 
