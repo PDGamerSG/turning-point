@@ -58,6 +58,7 @@ OPTIONAL = {
     "image": str,
     "user": str,
     "ready": str,
+    "probe": str,
     "arm": list,
     "settle_seconds": (int, float),
     "quiet_seconds": (int, float),
@@ -146,6 +147,9 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
             raise EngineError("the state command must print a JSON object")
         return state
 
+    async def probe(room: Room) -> State:
+        return await part(room, given["probe"])
+
     async def ready(room: Room) -> None:
         end = time.monotonic() + max(60, patience)
         while given.get("ready"):
@@ -198,6 +202,7 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         arm=arm,
         ready=ready,
         state=settled,
+        probe=probe if given.get("probe") else None,
         beyond_repair=given_up,
         passes=passes,
         user=user,

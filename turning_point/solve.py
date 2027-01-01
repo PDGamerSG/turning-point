@@ -59,6 +59,8 @@ class Incident:
     """Another way to get the broken machine than starting `image` and arming it."""
     too_far: Callable[[State], str | None] = lambda state: None
     """Where to stop although commands could still help. Such a position is open, never lost."""
+    probe: Callable[[Room], Awaitable[State]] | None = None
+    """Extra observations that can change the room. Run only after saving what we will copy."""
 
 
 @dataclass
@@ -314,9 +316,34 @@ class Solver:
     async def _arrive(self, room: Room, *, depth: int, by_cut: bool) -> tuple[int | None, bool]:
         """Which position is this room in? A new one is saved, so that it can be copied in its turn."""
         state = await self.incident.state(room)
-        if (known := self.known.get(fingerprint(state))) is not None:
+        if not self.incident.probe and (known := self.known.get(fingerprint(state))) is not None:
             return known, False
         state = await self._still(room, state)
+        saved = await self._capture(room, state) if self.incident.probe else None
+        try:
+            at, new = await self._remember(room, state, saved, depth, by_cut)
+            if new:
+                saved = None  # kept in self.moments
+            return at, new
+        finally:
+            if saved:
+                await self.engine.drop(saved)
+
+    async def _capture(self, room: Room, state: State) -> Moment:
+        """The saved point never sees the probe. The room that runs it is about to be thrown away."""
+        point = await room.save(f"{self.incident.name}-copy")
+        try:
+            if self.incident.probe:
+                await room.go()
+                state["probe"] = await self.incident.probe(room)
+            return point
+        except BaseException:
+            await self.engine.drop(point)
+            raise
+
+    async def _remember(
+        self, room: Room, state: State, saved: Moment | None, depth: int, by_cut: bool
+    ) -> tuple[int | None, bool]:
         key = fingerprint(state)
         # Others are waited for only now, when the room stands still.
         async with self.lock:
@@ -328,7 +355,7 @@ class Solver:
             one.lost_because = self.incident.beyond_repair(state) or None
             if not one.lost_because:
                 one.open_because = self.incident.too_far(state)
-            self.moments[one.id] = await room.save(f"{self.incident.name}-{one.id}")
+            self.moments[one.id] = saved or await room.save(f"{self.incident.name}-{one.id}")
             self.known[key] = one.id
             self.table.positions.append(one)
             return one.id, True
@@ -394,7 +421,7 @@ class Solver:
                 room = await self._open(self.moments[at], move)
                 try:
                     state = await self._still(room, await self.incident.state(room))
-                    twin = await room.save(f"{self.incident.name}-twin")
+                    twin = await self._capture(room, state)
                 finally:
                     await room.close()
                 try:
@@ -439,16 +466,26 @@ class Solver:
                 for _ in range(REPEATS - 1):
                     await room.run(move, user=self.incident.user, timeout=self.incident.move_seconds)
                 state = await self.incident.state(room)
-                if self.known.get(fingerprint(state)) != 0:
-                    log.warning("%s: audit: %s times %s: now %s", self.incident.name, REPEATS, move, state)
-                    return False
-                # Last, because grading may change the room.
-                if await self.incident.passes(room) != self.table.positions[0].passes:
-                    log.warning("%s: audit: %s times %s: graded anew", self.incident.name, REPEATS, move)
-                    return False
-                return True
+                if self.incident.probe:
+                    state = await self._still(room, state)
+                    saved = await self._capture(room, state)
+                else:
+                    saved = None
+                    passes = await self.incident.passes(room)
             finally:
                 await room.close()
+            if saved:
+                try:
+                    passes = await self._grade(saved)
+                finally:
+                    await self.engine.drop(saved)
+            if self.known.get(fingerprint(state)) != 0:
+                log.warning("%s: audit: %s times %s: now %s", self.incident.name, REPEATS, move, state)
+                return False
+            if passes != self.table.positions[0].passes:
+                log.warning("%s: audit: %s times %s: graded anew", self.incident.name, REPEATS, move)
+                return False
+            return True
         except EngineError as error:
             log.warning("%s: %s, again: %s", self.incident.name, move, error)
             return None
@@ -492,6 +529,9 @@ class Solver:
             if fingerprint(state) not in self.known:
                 # Look as the solver looked: nothing is new until it stands still.
                 state = await self._still(room, state)
+            if self.incident.probe:
+                await room.go()
+                state["probe"] = await self.incident.probe(room)
             if (at := self.known.get(fingerprint(state))) is None:
                 log.warning("%s: audit: a state never seen before: %s", self.incident.name, state)
             return at
