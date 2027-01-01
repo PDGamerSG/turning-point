@@ -41,6 +41,26 @@ A script draws in secret which cluster is which, and prints a hash of the draw f
 - **One promotion in a copy already tells the two apart.** The rest of the hour and of the 4,800 copied machines shows that nothing on the list helps after the wrong one, and what helps before it.
 - The fault and the shop are ours, and the script first tries both setups in copies. `pg_stat_activity` shows the connection to somebody who looks. [How it was done](docs/learned-states.md#two-live-clusters-that-look-the-same).
 
+## What we changed in Virtax
+
+**A whole network, copied with its addresses.** Beside running originals, copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) each copy keeps addresses, names and open connections, without anything added to the machines. The test above needs it. Tried on one worker.
+
+- **How:** Virtax's packet programs already find a machine by scope and address. We added a scope that is connected to nothing: about 200 lines without tests.
+- **Proof:** 40 copies of three machines, all with the same addresses: 4.65 million comparisons of message tokens, history included, [0 faults](https://github.com/PDGamerSG/turning-point/actions/runs/53032026219). In the packages we changed [3,064 tests pass](https://github.com/PDGamerSG/turning-point/actions/runs/53143223883), all but eleven of them Virtax's own.
+- **It uncovered a fault in Virtax.** A new network can lose its first question for a name. [Virtax's makers confirmed the cause](https://github.com/boxd-sh/virtax/issues/3270) by reading the code, and are mending it the way we did.
+
+**A copy that keeps its clock.** Else it jumps by the age of the point, and PostgreSQL ends healthy replication in a copy of a 90 seconds old one. [Our second patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point) prevents it.
+
+**Several machines together.** All are paused, captured and resumed, in 0.33 s (median): [0 of 120 busy connections failed](results/failover/equal-time/paused.txt). Captured one by one while running: [120 of 120](results/failover/equal-time/running.txt).
+
+**A control node that lost its disk.** [Virtax's manual](https://docs.virtax.dev/setup/backups.md#one-control-node) says: leave it stopped. Started empty, it can vote a late node into the lead, and a confirmed change is gone. With [our patch](virtax-patch/fence/README.md) it gives no vote that could hurt until it has caught up.
+
+- **Staged power cut, [free runner](https://github.com/PDGamerSG/turning-point/actions/runs/53174461998):** a confirmed change was missing in 14 of 14 runs of the released build, and in 0 of 14 with the patch.
+- **A model** runs the patch's own decision code through every order of events within small limits: 4.7 million states in the largest finished walk, nothing lost.
+- **Not caught:** an older copy of the directory.
+
+The first two patches are for Virtax 0.1.28, this one for 0.1.30. The network patch has [no way back](virtax-patch/README.md#what-it-does-not-do): use a throwaway cluster.
+
 ## Then on faults we did not make
 
 [A stranger's 26 Linux labs](incidents/others/LEARNED.md), their faults, checks and fixes unchanged. The learner saw only whether the author's own check passes, and answered all 26. In the 22 that we can compare with a full description, the two never disagree about which repairs are left. In two labs we had predicted a refusal, because their check had varied before. It answered, and we do not count those.
@@ -72,21 +92,7 @@ flowchart LR
 - **Conditions that no test can prove:** copies behave like the original, the machine is deterministic, and it has at most one distinguishable state more than were found. In [20,000 random machines](docs/learn-referee.md), 0 of 17,872 tables inside that bound held a wrong verdict, and 2,111 of 2,128 outside it did.
 - **Learning from snapshots is not new:** [earlier work](docs/learned-states.md#earlier-work).
 
-Our [older solver](turning_point/solve.py) needs a full description. Given order counts only, it called a rollback harmless that destroys the only repair, and its own audit [agreed](results/learned/queue-dead-old-solver.txt). The learner finds the danger ([21 of 21 verdicts](results/learned/queue-dead-nothing.json), and [three more incidents](docs/learned-states.md)).
-
-## What we changed in Virtax
-
-**A whole network, copied with its addresses.** Beside running originals, copies normally need new addresses, and their connections die. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) each copy keeps addresses, names and open connections, without anything added to the machines. The test above needs it. Tried on one worker.
-
-- **How:** Virtax's packet programs already find a machine by scope and address. We added a scope that is connected to nothing: about 200 lines without tests.
-- **Proof:** 40 copies of three machines, all with the same addresses: 4.65 million comparisons of message tokens, history included, [0 faults](https://github.com/PDGamerSG/turning-point/actions/runs/53032026219). In the packages we changed [3,064 tests pass](https://github.com/PDGamerSG/turning-point/actions/runs/53143223883), all but eleven of them Virtax's own.
-- **It uncovered a fault in Virtax.** A new network can lose its first question for a name. [Virtax's makers confirmed the cause](https://github.com/boxd-sh/virtax/issues/3270) by reading the code, and are mending it the way we did.
-
-**A copy that keeps its clock.** A copy's clock jumps by the age of its point. With its default timeout, PostgreSQL then ends healthy replication in a copy of a 90 seconds old point. [Our second patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point) prevents it.
-
-**Several machines together.** All are paused, captured and resumed, in 0.33 s (median): [0 of 120 busy connections failed](results/failover/equal-time/paused.txt). Captured one by one while running: [120 of 120](results/failover/equal-time/running.txt).
-
-Both patches are for Virtax 0.1.28. The first has [no way back](virtax-patch/README.md#what-it-does-not-do): use a throwaway cluster. A third, for 0.1.30, is about [a control node that lost its disk](virtax-patch/fence/README.md).
+Our [older solver](turning_point/solve.py) needs a full description. Given order counts only, it called a rollback harmless that destroys the only repair, and its own audit [agreed](results/learned/queue-dead-old-solver.txt). The learner [finds the danger](docs/learned-states.md).
 
 ## Why not a copy of the disk?
 
@@ -98,17 +104,11 @@ Stock PostgreSQL 17, prepared transactions switched on. Last night's batch must 
 | a copy of the disk alone | **solves it** | **solves it** |
 | machines that were never copied | **0 of 436 orders are left**, [5 of 5](https://github.com/PDGamerSG/turning-point/actions/runs/52862958078) | **solves it**, 5 of 5 |
 
-The delete waits only in memory. So a disk copy recommends what sets it free. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
+The delete waits only in memory. [The run](https://github.com/PDGamerSG/turning-point/actions/runs/52860515954), [the incident](incidents/postgres-queue/README.md).
 
-25 incidents have 414 positions where a command is needed. In 12 of them the disk copy's advice loses, or part of it does (13 in [a later run](docs/limits.md)). **All 12 had something that existed only in memory** ([the rule](docs/when-is-a-disk-copy-enough.md)). Public software, test data, arranged by us or by test users (**AI agents**):
+25 incidents have 414 positions where a command is needed. In 12 of them the disk copy's advice loses, or part of it does (13 in [a later run](docs/limits.md)). **All 12 had something that existed only in memory** ([the rule](docs/when-is-a-disk-copy-enough.md)).
 
-| | A copy of the disk recommends | With the memory kept |
-|---|---|---|
-| [Celery, three machines, stuck workers](incidents/celery/README.md), not among the 25 | nothing; it has already paid | restart all: **9,000 euros are paid by mistake** |
-| [Graphile Worker, a locked job](incidents/graphile-worker/README.md) | force-unlock the worker | **the partner gets the order twice** |
-| [Mosquitto, a new password](incidents/mosquitto/README.md), by a test user | send the orders again | **every order waits twice**, and the next reload books both |
-| [Redis, every write refused](incidents/redis/README.md), by a test user | nothing; 36 orders are gone | a restart loses them, two commands save all |
-| [etcd, out of space](incidents/etcd/README.md) | compact or disarm | the same: **the disk copy is right** |
+In public software, arranged by us or by test users (**AI agents**), the disk copy advised a loss in [Graphile Worker](incidents/graphile-worker/README.md) (the partner gets the order twice) and [Mosquitto](incidents/mosquitto/README.md) (the next reload books orders twice). In [Redis](incidents/redis/README.md) and, apart from the 25, in [Celery](incidents/celery/README.md) it saw nothing to do, and a restart lost orders or money. In [etcd](incidents/etcd/README.md) it was **right**.
 
 Also: [the failover](incidents/failover/README.md) with all eight mixtures of memory and disk, [three incidents by strangers](incidents/others/README.md), and [restic](incidents/restic/README.md), rebuilt from a user's report.
 
