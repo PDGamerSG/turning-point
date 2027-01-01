@@ -296,3 +296,30 @@ build there is an optimised one. We expect the same from every staging:
   names. It passes without the change.
 
 A slow runner can confirm too few changes while O is held still. Such runs do not count.
+
+## Added after the review before gate 3
+
+Written on 1 January 2027 at 21:14 IST, before any run of the ninth version. Somebody who had
+not written the change reviewed the eighth version. They found two orders of events, with
+one lost disk, in which **it loses a confirmed change**. They ran both in our model. Both
+need a new cluster, or one whose nodes never got an entry of a leader, and a vote that is
+still on its way while the node that gave it loses its disk and starts again. Our walks did
+not look at such a start. So gate 1 is open again, and only runs of the ninth version count.
+
+The cause: a node said that it had forgotten nothing when no other node held an entry of a
+leader. But it can have forgotten a vote. The ninth version takes the highest vote among the
+answers as its own before it says so, as it already did in the other case.
+
+The review also found faults in our checks. Runs in which the change failed could be left
+out as runs that do not count. `upgrade` did not see a cluster that stops for good at the
+end. We repair both first. And the model did not find one mistake we had planted,
+`AsksOnce`, in the walk we gave it.
+
+We expect:
+
+| Check | The ninth version |
+|---|---|
+| The two orders, in the model | no lost change. With the rule of the eighth version as a planted mistake: a lost change in both |
+| All stagings of gate 1 | as predicted for the eighth version |
+| `upgrade`, with the silence at the end counted and one more change through each node | nothing missing, no gap above 10 s, all three changes taken |
+| `AsksOnce` in a walk of an upgrade with one write | a cluster that stops |
