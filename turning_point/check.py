@@ -59,6 +59,7 @@ OPTIONAL = {
     "image": str,
     "user": str,
     "ready": str,
+    "settled": str,
     "probe": str,
     "arm": list,
     "settle_seconds": (int, float),
@@ -87,6 +88,8 @@ def read(text: str) -> dict[str, Any]:
     for name, kind in (NEEDED | OPTIONAL).items():
         if name in given and not isinstance(given[name], kind):
             raise ValueError(f"{name} has the wrong type")
+    if "settled" in given and not given["settled"].strip():
+        raise ValueError("settled must be a command")
     names = {}
     for at, move in enumerate(given["moves"]):
         if isinstance(move, dict):
@@ -112,7 +115,13 @@ def _check_machines(given: Mapping[str, Any]) -> None:
         raise ValueError('machines must give each its environment, in texts: { app = { ROLE = "app" }, ... }')
     if odd := [name for name in machines if not re.fullmatch(r"[a-z][a-z0-9-]*", name)]:
         raise ValueError(f"a machine's name has small letters, digits and '-' only: {', '.join(odd)}")
-    commands = [*given["moves"], *given.get("arm", []), given["passes"], given.get("ready", "")]
+    commands = [
+        *given["moves"],
+        *given.get("arm", []),
+        given["passes"],
+        given.get("ready", ""),
+        given.get("settled", ""),
+    ]
     for command in commands:
         named = re.match(r"\s*([\w.-]+)\s*:(\s|$)", command)
         if named and not any(command.startswith(f"{name}:") for name in machines):
@@ -172,8 +181,15 @@ def incident(
             await asyncio.sleep(0.2)
 
     async def settled(room: Room) -> State:
-        """Two looks a moment apart must agree. Without that, "the state" would depend on when we looked."""
-        end, before = time.monotonic() + patience, await look(room)
+        """Wait for the incident's signal, or for two looks a moment apart to agree."""
+        end = time.monotonic() + patience
+        if command := given.get("settled"):
+            while (await room.run(command, user="root", timeout=limit)).code:
+                if time.monotonic() >= end:
+                    raise EngineError(f"`settled` never succeeded in {patience:g} s")
+                await asyncio.sleep(quiet)
+            return await look(room)
+        before = await look(room)
         while True:
             await asyncio.sleep(quiet)
             now = await look(room)
