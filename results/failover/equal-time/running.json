@@ -1,0 +1,15 @@
+{
+  "compared": 6416282,
+  "mismatched_tokens": 4947,
+  "wrong_bytes": 39405,
+  "connections_with_wrong_bytes": 80,
+  "stalls": 59,
+  "affected_connections": 120,
+  "captures": 20,
+  "copies": 40,
+  "connections": 120,
+  "paused": false,
+  "own_network": false,
+  "recovery_seconds": 30,
+  "fault_records": 139
+}

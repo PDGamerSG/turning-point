@@ -3,7 +3,7 @@
 Stock PostgreSQL 17 on two servers, a primary and a standby that follows it, and a shop on a third machine. A firewall rule has been rolled out that refuses every **new** connection to the primary. The shop cannot open one, so it stops selling, and three customers wait. The runbook says: promote the standby.
 
     docker build -t turning-point-failover incidents/failover
-    python -m turning_point.check incidents/failover/incident.toml
+    uv run python -m turning_point.check incidents/failover/incident.toml
 
 | The same instant, tried in | promote the standby | stop the old primary, then promote |
 |---|---|---|
@@ -56,6 +56,15 @@ Nothing had been silent. [restic](../restic/README.md) was misled by the same ju
     | control: captured one by one while they run | 40 | 120 | 5,618,925 | 147 |
 
     In the control, 80 times a receiver held messages that its sender, in the same copy, had never sent, and 67 times a connection stood still. The originals stood still for 0.13 seconds (median, at most 0.93), and a copy of the group was ready after 0.7 seconds. No copy reached the outside, or the machines it was copied from, while those reached each other.
+
+    That comparison was not quite fair: the paused copies had up to 30 seconds to recover, the control about one. So we ran both again on 1 January 2027, with 30 seconds each, and counted the connections:
+
+    | [Equal time](https://github.com/PDGamerSG/turning-point/actions/runs/53119286649) | Copies | Messages compared | Wrong data | Stood still | Connections damaged |
+    |---|---|---|---|---|---|
+    | [paused first](../../results/failover/equal-time/paused.txt) | 40 | 4,284,053 | 0 | 0 | **0 of 120** |
+    | [control](../../results/failover/equal-time/running.txt) | 40 | 6,416,282 | 80 | 59 | **120 of 120** |
+
+    Some connections of the control had both faults. This time the originals stood still for 0.33 seconds (median, at most 2.26).
 2. **Open connections survive the copy.** Virtax gives a copy a new address, and a TCP connection dies with its address. So the machines talk over a VXLAN network inside the guests, whose addresses never change. The device and its connections are part of the memory. In a copy only the way to the others is set anew.
 3. **Every copy of the group is alone.** It gets a Virtax network of its own with no way out. No copy can reach the original or another copy.
 4. **Each machine can keep or lose its memory.** One instant can be opened with any mixture.

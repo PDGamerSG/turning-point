@@ -1,0 +1,102 @@
+name: course
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/course.yml
+      - incidents/others/devops-labs/course.py
+      - incidents/others/devops-labs/generate.py
+      - incidents/others/devops-labs/Dockerfile
+      - incidents/others/devops-labs/prepare.sh
+      - incidents/others/devops-labs/source.env
+      - incidents/others/main.sh
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  # The PR path filter sees all commits together. Publishing the tables alone
+  # must not start another 26 trials of the same code.
+  changes:
+    runs-on: ubuntu-26.04
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          run=true
+          if [ -n "$BEFORE" ] && git diff --quiet "$BEFORE" HEAD -- .github/workflows/course.yml \
+              incidents/others/main.sh incidents/others/devops-labs; then
+            run=false
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+  solve:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
+    name: linux-${{ matrix.lab }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lab: ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12", "13",
+              "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26"]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 150
+    env:
+      LAB: ${{ matrix.lab }}
+      COURSE: incidents/others/devops-labs
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make room for the copies
+        run: |
+          mkdir -p runs/course
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift /opt/microsoft /opt/google
+          df -h /
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - name: Build the authors' server and write all the runbooks
+        run: |
+          "$COURSE/prepare.sh"
+          uv run python "$COURSE/generate.py" runs/books
+          test "$(ls runs/books/*.toml | wc -l)" = 26
+          cp "runs/books/$LAB.toml" runs/course/
+          ./scripts/room-image.sh "$COURSE"
+      - name: Check the authors' fix in a fresh copy of the image
+        # Keep the Virtax evidence even if this separate check fails.
+        continue-on-error: true
+        run: |
+          image="127.0.0.1:5000/${ROOM_IMAGE#*/}"
+          box=$(docker run -d --privileged --network none --cgroupns=private \
+            -v /var/lib/docker -v /var/lib/containerd "$image")
+          trap 'docker rm -fv "$box" >/dev/null' EXIT
+          docker exec "$box" timeout 60 sh -c 'until docker info >/dev/null 2>&1; do sleep 1; done'
+          docker exec "$box" docker load -q -i /incident/server.tar
+          docker exec "$box" timeout 300 /opt/labs/linux-lab/lab selftest "$LAB" 2>&1 | tee "runs/course/$LAB.selftest"
+      - run: ./scripts/install-virtax.sh
+        env:
+          POOL_SIZE: 72GiB
+      - name: Check all four choices and audit the merges
+        run: |
+          out="runs/course/$LAB"
+          code=0
+          timeout -k 5m 120m uv run python -m turning_point.check "$out.toml" --strict \
+            --memory 2560 --cpus 2 --rooms 3 --max-positions 24 --table "$out.json" \
+            > "$out.txt" 2>&1 || code=$?
+          cat "$out.txt"
+          { echo "### Linux $LAB"; echo ' ```'; tail -30 "$out.txt"; echo ' ```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -gt 1 ] || [ ! -s "$out.json" ]; then
+            echo "::error::Linux $LAB has no clean answer (exit $code)"
+            exit 2
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: course-${{ matrix.lab }}
+          path: runs/course

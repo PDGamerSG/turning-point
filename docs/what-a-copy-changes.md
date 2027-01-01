@@ -21,7 +21,7 @@ A whole copy has the memory, the processes and the disk of the original. It is s
 We searched all scripts, state scripts and commands of our incidents.
 
 - **The name of the machine:** only restic. It writes the name into each lock and compares it to decide whether the owner can still be alive.
-- **Addresses:** everything talks over 127.0.0.1. Nobody reads the machine's own address.
+- **Addresses:** in the incidents on one machine everything talks over 127.0.0.1. The failover and Celery span three machines, which talk over a network that keeps its addresses in every copy. Nobody else reads a machine's own address.
 - **The clock:** Graphile Worker asks whether a job is due (`run_at <= now()`), and gives up a lock after 4 hours. Redis has rules like "after 3,600 seconds if something changed", and Mosquitto saves every 30 minutes. Most of our copies are opened within minutes of their point. Our audit opens the first point again at the end: after 2 to 5 minutes in most incidents, after about 30 in the live restic incident and in Graphile Worker. In restic that was too late (see below). In Graphile Worker the audits were clean.
 - **Random numbers:** the etcd incident writes random filling. Its content does not matter.
 
@@ -42,7 +42,7 @@ So the whole copy said "no effect" about a command that solves the incident ([ru
 **The result** ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52908916324), [outputs](../results/restic)):
 
 - **Dead twin: as expected.** With the original's name the whole copies say that `unlock` solves it, as the original does. The audit found no difference. This is one run. The first, wrong answer stays above.
-- **Live twin: `unlock` without effect, as expected. The audit failed again, but not for the reason we gave.** We thought that the backup reaches its end while the commands are repeated. In all four repeats it had given up: no longer running, its lock gone, the fourth day not saved. The next section says why.
+- **Live twin: the audit failed again.** The table called `unlock` ineffective. It was made before the solver [left disputed positions open](design.md#the-audits). We thought that the backup reaches its end while the commands are repeated. In all four repeats it had given up: no longer running, its lock gone, the fourth day not saved. The next section says why.
 
 ## And a second time: the clock
 

@@ -162,7 +162,7 @@ does it, and tries another number if one is taken.
 ### What it allows
 
 ```sh
-python -m turning_point.check incident.toml --own-network --machine db=ID --machine desk=ID
+uv run python -m turning_point.check incident.toml --own-network --machine db=ID --machine desk=ID
 ```
 
 Running machines that work together are paused together, captured, and resumed
@@ -187,10 +187,16 @@ the shorter way: the scopes that Virtax has already.
 
 ### What it does not do
 
-- **There is no way back.** No released Virtax knows rules 16, so none can take
-  over such a cluster. Use a cluster that you can throw away. A later Virtax may use
-  the number 16 for something else. The patch and [`apart.py`](../turning_point/engine/apart.py)
-  are for 0.1.28 only.
+- **There is no way back, and no way on.** Use a cluster that you can throw away.
+  Virtax 0.1.28 knows rules up to 15, so it cannot take over a cluster with our
+  rules 16. **Never give such a cluster 0.1.29 or later.** Since 0.1.29 Virtax has
+  [rules 16 of its own](https://github.com/boxd-sh/virtax/releases/tag/v0.1.29), and
+  they are other rules: they say how long a machine that stops keeps its memory.
+  A node looks only at the number. By the code it would not refuse the cluster,
+  and would take our networks for those of a real fabric. We did not try it.
+- **For 0.1.28 only.** [`apart.py`](../turning_point/engine/apart.py) asks the cluster
+  for its build and refuses every other one, before it pauses or copies anything.
+  Until 1 January 2027 it asked only for rules 16, and a plain 0.1.29 has those too.
 - **It takes numbers away from fabrics.** Somebody whose fabric uses a number from
   `0xF00000` up cannot connect that network once the rules are raised. A cluster
   that has one already stays at rules 15. For Virtax itself a kind of
@@ -237,6 +243,17 @@ answer, and the cluster must have raised its rules to 16.
 `./virtax-patch/build.sh test virtax-cluster` runs Virtax's own tests of a
 package with both patches in place. The workflow does it for the three packages
 that the patches change.
+
+Until 1 January 2027 the worker's tests were sometimes red on GitHub's runners:
+20 or more of them could not make their disks. In [a run that logged the reason](https://github.com/PDGamerSG/turning-point/actions/runs/53132115367/job/164530810197)
+Linux could not allocate memory to start `e2fsck` or `tune2fs`. Our build script
+had set a stack of 64 MiB for the compiler, and the tests got it too, for each of
+their 570 threads. Now only the compiler gets it. The tests that need root run one
+at a time, because two that remove large folders within a time limit slowed each
+other down. All 1,316 tests of the worker that we run passed on the first try in
+both runs so far ([1](https://github.com/PDGamerSG/turning-point/actions/runs/53134934983/job/164539557440), [2](https://github.com/PDGamerSG/turning-point/actions/runs/53138037605/job/164549249600)). We did not change or skip a test. What we cannot say: the old
+setting passed most of the time too, and in three runs without our patches we did
+not see the failure. So a few green runs do not show that it never comes back.
 
 ### Read the proof
 

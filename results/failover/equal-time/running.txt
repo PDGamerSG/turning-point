@@ -1,0 +1,147 @@
+20 captures of three machines, 40 copies, 120 connections
+6,416,282 tokens compared at both ends
+wrong bytes: 39405, mismatched tokens: 4947
+connections with wrong bytes: 80
+stalls: 59 (recovery window: 30 s)
+affected connections: 120 of 120
+a copy was ready after 0.8 s (median)
+fault records: 139
+capture 0 copy 2, c to a: stalled for 30 s
+capture 0 copy 2, a to b: 309 mismatched tokens, 2460 wrong bytes
+capture 0 copy 2, a to b: stalled for 30 s
+capture 0 copy 2, b to c: 304 mismatched tokens, 2422 wrong bytes
+capture 0 copy 2, b to c: stalled for 30 s
+capture 0 copy 1, c to a: stalled for 30 s
+capture 0 copy 1, a to b: 308 mismatched tokens, 2451 wrong bytes
+capture 0 copy 1, a to b: stalled for 30 s
+capture 0 copy 1, b to c: 305 mismatched tokens, 2423 wrong bytes
+capture 0 copy 1, b to c: stalled for 30 s
+capture 1 copy 1, c to a: stalled for 30 s
+capture 1 copy 1, a to b: 38 mismatched tokens, 304 wrong bytes
+capture 1 copy 1, b to c: 47 mismatched tokens, 374 wrong bytes
+capture 1 copy 1, b to c: stalled for 30 s
+capture 1 copy 2, c to a: stalled for 30 s
+capture 1 copy 2, a to b: 39 mismatched tokens, 311 wrong bytes
+capture 1 copy 2, b to c: 48 mismatched tokens, 383 wrong bytes
+capture 1 copy 2, b to c: stalled for 30 s
+capture 2 copy 2, c to a: stalled for 30 s
+capture 2 copy 2, a to b: 34 mismatched tokens, 270 wrong bytes
+capture 2 copy 2, b to c: 52 mismatched tokens, 415 wrong bytes
+capture 2 copy 1, c to a: stalled for 30 s
+capture 2 copy 1, a to b: 33 mismatched tokens, 262 wrong bytes
+capture 2 copy 1, b to c: 52 mismatched tokens, 413 wrong bytes
+capture 2 copy 1, b to c: stalled for 30 s
+capture 3 copy 2, c to a: stalled for 30 s
+capture 3 copy 2, a to b: 31 mismatched tokens, 247 wrong bytes
+capture 3 copy 2, b to c: 46 mismatched tokens, 368 wrong bytes
+capture 3 copy 1, c to a: stalled for 30 s
+capture 3 copy 1, a to b: 30 mismatched tokens, 240 wrong bytes
+capture 3 copy 1, b to c: 45 mismatched tokens, 359 wrong bytes
+capture 4 copy 1, c to a: stalled for 30 s
+capture 4 copy 1, a to b: 56 mismatched tokens, 446 wrong bytes
+capture 4 copy 1, a to b: stalled for 30 s
+capture 4 copy 1, b to c: 64 mismatched tokens, 511 wrong bytes
+capture 4 copy 2, c to a: stalled for 30 s
+capture 4 copy 2, a to b: 56 mismatched tokens, 447 wrong bytes
+capture 4 copy 2, a to b: stalled for 30 s
+capture 4 copy 2, b to c: 64 mismatched tokens, 512 wrong bytes
+capture 5 copy 2, c to a: stalled for 30 s
+capture 5 copy 2, a to b: 34 mismatched tokens, 270 wrong bytes
+capture 5 copy 2, b to c: 41 mismatched tokens, 327 wrong bytes
+capture 5 copy 2, b to c: stalled for 30 s
+capture 5 copy 1, c to a: stalled for 30 s
+capture 5 copy 1, a to b: 34 mismatched tokens, 272 wrong bytes
+capture 5 copy 1, b to c: 40 mismatched tokens, 318 wrong bytes
+capture 6 copy 2, c to a: stalled for 30 s
+capture 6 copy 2, a to b: 32 mismatched tokens, 254 wrong bytes
+capture 6 copy 2, b to c: 43 mismatched tokens, 342 wrong bytes
+capture 6 copy 1, c to a: stalled for 30 s
+capture 6 copy 1, a to b: 32 mismatched tokens, 255 wrong bytes
+capture 6 copy 1, b to c: 43 mismatched tokens, 341 wrong bytes
+capture 7 copy 2, c to a: stalled for 30 s
+capture 7 copy 2, a to b: 29 mismatched tokens, 230 wrong bytes
+capture 7 copy 2, b to c: 42 mismatched tokens, 335 wrong bytes
+capture 7 copy 1, c to a: stalled for 30 s
+capture 7 copy 1, a to b: 29 mismatched tokens, 231 wrong bytes
+capture 7 copy 1, b to c: 42 mismatched tokens, 335 wrong bytes
+capture 8 copy 1, c to a: stalled for 30 s
+capture 8 copy 1, a to b: 208 mismatched tokens, 1652 wrong bytes
+capture 8 copy 1, a to b: stalled for 30 s
+capture 8 copy 1, b to c: 36 mismatched tokens, 288 wrong bytes
+capture 8 copy 2, c to a: stalled for 30 s
+capture 8 copy 2, a to b: 208 mismatched tokens, 1658 wrong bytes
+capture 8 copy 2, a to b: stalled for 30 s
+capture 8 copy 2, b to c: 35 mismatched tokens, 278 wrong bytes
+capture 9 copy 1, c to a: stalled for 30 s
+capture 9 copy 1, a to b: 41 mismatched tokens, 327 wrong bytes
+capture 9 copy 1, b to c: 40 mismatched tokens, 316 wrong bytes
+capture 9 copy 2, c to a: stalled for 30 s
+capture 9 copy 2, a to b: 41 mismatched tokens, 324 wrong bytes
+capture 9 copy 2, a to b: stalled for 30 s
+capture 9 copy 2, b to c: 39 mismatched tokens, 312 wrong bytes
+capture 10 copy 1, c to a: stalled for 30 s
+capture 10 copy 1, a to b: 52 mismatched tokens, 413 wrong bytes
+capture 10 copy 1, b to c: 51 mismatched tokens, 408 wrong bytes
+capture 10 copy 1, b to c: stalled for 30 s
+capture 10 copy 2, c to a: stalled for 30 s
+capture 10 copy 2, a to b: 53 mismatched tokens, 423 wrong bytes
+capture 10 copy 2, a to b: stalled for 30 s
+capture 10 copy 2, b to c: 51 mismatched tokens, 408 wrong bytes
+capture 11 copy 1, c to a: stalled for 30 s
+capture 11 copy 1, a to b: 38 mismatched tokens, 302 wrong bytes
+capture 11 copy 1, b to c: 35 mismatched tokens, 280 wrong bytes
+capture 11 copy 2, c to a: stalled for 30 s
+capture 11 copy 2, a to b: 37 mismatched tokens, 295 wrong bytes
+capture 11 copy 2, b to c: 35 mismatched tokens, 278 wrong bytes
+capture 12 copy 2, c to a: stalled for 30 s
+capture 12 copy 2, a to b: 31 mismatched tokens, 248 wrong bytes
+capture 12 copy 2, b to c: 38 mismatched tokens, 302 wrong bytes
+capture 12 copy 1, c to a: stalled for 30 s
+capture 12 copy 1, a to b: 31 mismatched tokens, 248 wrong bytes
+capture 12 copy 1, b to c: 38 mismatched tokens, 303 wrong bytes
+capture 13 copy 1, c to a: stalled for 30 s
+capture 13 copy 1, a to b: 31 mismatched tokens, 248 wrong bytes
+capture 13 copy 1, b to c: 31 mismatched tokens, 247 wrong bytes
+capture 13 copy 2, c to a: stalled for 30 s
+capture 13 copy 2, a to b: 32 mismatched tokens, 255 wrong bytes
+capture 13 copy 2, b to c: 30 mismatched tokens, 240 wrong bytes
+capture 14 copy 2, c to a: stalled for 30 s
+capture 14 copy 2, a to b: 212 mismatched tokens, 1688 wrong bytes
+capture 14 copy 2, a to b: stalled for 30 s
+capture 14 copy 2, b to c: 30 mismatched tokens, 240 wrong bytes
+capture 14 copy 1, c to a: stalled for 30 s
+capture 14 copy 1, a to b: 219 mismatched tokens, 1743 wrong bytes
+capture 14 copy 1, a to b: stalled for 30 s
+capture 14 copy 1, b to c: 31 mismatched tokens, 246 wrong bytes
+capture 15 copy 1, c to a: stalled for 30 s
+capture 15 copy 1, a to b: 36 mismatched tokens, 287 wrong bytes
+capture 15 copy 1, b to c: 40 mismatched tokens, 320 wrong bytes
+capture 15 copy 2, c to a: stalled for 30 s
+capture 15 copy 2, a to b: 37 mismatched tokens, 296 wrong bytes
+capture 15 copy 2, b to c: 41 mismatched tokens, 328 wrong bytes
+capture 16 copy 2, c to a: stalled for 30 s
+capture 16 copy 2, a to b: 51 mismatched tokens, 407 wrong bytes
+capture 16 copy 2, a to b: stalled for 30 s
+capture 16 copy 2, b to c: 57 mismatched tokens, 454 wrong bytes
+capture 16 copy 1, c to a: stalled for 30 s
+capture 16 copy 1, a to b: 51 mismatched tokens, 407 wrong bytes
+capture 16 copy 1, a to b: stalled for 30 s
+capture 16 copy 1, b to c: 58 mismatched tokens, 464 wrong bytes
+capture 17 copy 2, c to a: stalled for 30 s
+capture 17 copy 2, a to b: 35 mismatched tokens, 280 wrong bytes
+capture 17 copy 2, b to c: 36 mismatched tokens, 286 wrong bytes
+capture 17 copy 1, c to a: stalled for 30 s
+capture 17 copy 1, a to b: 35 mismatched tokens, 277 wrong bytes
+capture 17 copy 1, b to c: 36 mismatched tokens, 288 wrong bytes
+capture 18 copy 1, c to a: stalled for 30 s
+capture 18 copy 1, a to b: 32 mismatched tokens, 254 wrong bytes
+capture 18 copy 1, b to c: 38 mismatched tokens, 302 wrong bytes
+capture 18 copy 2, c to a: stalled for 30 s
+capture 18 copy 2, a to b: 33 mismatched tokens, 260 wrong bytes
+capture 18 copy 2, b to c: 38 mismatched tokens, 304 wrong bytes
+capture 19 copy 2, c to a: stalled for 30 s
+capture 19 copy 2, a to b: 32 mismatched tokens, 256 wrong bytes
+capture 19 copy 2, b to c: 36 mismatched tokens, 287 wrong bytes
+capture 19 copy 1, c to a: stalled for 30 s
+capture 19 copy 1, a to b: 33 mismatched tokens, 263 wrong bytes
+capture 19 copy 1, b to c: 36 mismatched tokens, 287 wrong bytes

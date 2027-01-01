@@ -180,7 +180,11 @@ jobs:
           uv run --no-sync ${{ matrix.run }} > log.txt 2>&1 || code=$?
           cat log.txt
           { echo '```'; head -60 log.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          case "$code:${{ matrix.name }}" in 0:* | 1:*solved*) ;; *) exit 1 ;; esac
+          case "$code:${{ matrix.name }}" in
+            0:*) ;;
+            1:*solved*) grep -q '^  DANGER' log.txt ;;
+            *) exit 1 ;;
+          esac
       - name: Show Virtax's logs on failure
         if: failure()
         run: sudo journalctl --no-pager -n 3000 -u virtax-worker -u virtax-control

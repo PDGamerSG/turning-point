@@ -201,3 +201,79 @@ async def test_a_resume_is_asked_again_only_while_the_pause_arrives(monkeypatch,
         with pytest.raises(EngineError, match=f"the machine is {phase}"):
             await room.go()
     assert len(calls) == asked
+
+
+async def test_a_copy_of_the_disk_alone_starts_with_all_that_the_original_was_given(monkeypatch):
+    from types import SimpleNamespace as Some
+
+    from turning_point.engine import virtax as engine
+
+    given = {
+        "env": {"A": "b"},
+        "command": ("app",),
+        "args": ("serve",),
+        "workdir": "/srv",
+        "user": "app",
+        "stop_signal": "INT",
+        "when_it_ends": "restart",
+        "env_from": ("store",),
+        "files": ("a key",),
+        "services": ("a guest service",),
+    }
+    point = Some(
+        id="p1",
+        inside=Some(**given),
+        disks=[Some(name="boot", disk="d")],
+        shape=Some(memory=1, cpus=1, devices=[]),
+    )
+    made = {}
+
+    async def capture(*_):
+        return point, {}
+
+    async def copied(disk):
+        return disk
+
+    async def create(start, **words):
+        made.update(words)
+
+    one = engine.VirtaxEngine(client=Some(machine=Some(create=create)))
+    monkeypatch.setattr(one, "capture", capture)
+    monkeypatch.setattr(one, "copied", copied)
+    monkeypatch.setattr(engine, "arrived", lambda *_: "m1")
+    await one.open(await one.moment_of("yours"), keep="files")
+    assert {name: made.get(name) for name in given} == given
+
+
+@pytest.mark.parametrize("seconds, expected", [(0.0, (124, "half")), (9.0, (137, "Killed"))])
+async def test_a_command_ended_by_the_timeout_of_alpine_ran_out_of_time(seconds, expected):
+    """BusyBox's `timeout` ends the command itself, so Virtax tells of a signal and not of code 124."""
+    from types import SimpleNamespace as Some
+
+    from turning_point.engine import virtax as engine
+
+    words = [[virtax.Output(bytes=b"half"), virtax.Signalled(signal="TERM")], [virtax.Exited(code=0)]]
+
+    class Call:
+        async def __aenter__(self):
+            self.words = iter(words.pop(0))
+            return self
+
+        async def __aexit__(self, *_): ...
+        async def end(self): ...
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            try:
+                return next(self.words)
+            except StopIteration:
+                raise StopAsyncIteration from None
+
+    async def exec(*_, **__):
+        return Call()
+
+    one = engine.VirtaxEngine(client=Some(inside=Some(exec=exec)))
+    done = await engine.VirtaxRoom(one, "m1", engine.Shape()).run("slow", timeout=seconds)
+    assert done.code == expected[0] and done.output.startswith(expected[1])

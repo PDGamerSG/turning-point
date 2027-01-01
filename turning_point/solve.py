@@ -59,6 +59,8 @@ class Incident:
     """Another way to get the broken machine than starting `image` and arming it."""
     too_far: Callable[[State], str | None] = lambda state: None
     """Where to stop although commands could still help. Such a position is open, never lost."""
+    probe: Callable[[Room], Awaitable[State]] | None = None
+    """Extra observations that can change the room. Run only after saving what we will copy."""
 
 
 @dataclass
@@ -75,13 +77,19 @@ class Position:
     needs_cut: bool = False
     """Only reached through a power cut."""
     open_because: str | None = None
-    """Not everything was tried from here."""
+    """Some outcomes are unknown or the audit found a disagreement."""
     cut_short: bool = False
-    """Open although we did not choose it: the table was full, or a machine kept failing."""
+    """Open because of a full table, a machine failure or an audit disagreement."""
     wins_in: int | None = None
     """Fewest commands to a position that passes."""
     proven_lost: bool = False
     """No sequence of the commands wins. Every way ends in a position that is beyond repair."""
+    refused: bool = False
+    """Keep the observed moves for replay, but they cannot prove anything after a failed comparison."""
+
+    @property
+    def trusted_moves(self) -> dict[str, int]:
+        return {} if self.refused else self.after
 
 
 @dataclass
@@ -102,9 +110,18 @@ class Table:
             for one in self.positions
         )
 
+    def audit_notes(self) -> list[str]:
+        notes = [f"Audit at position {p.id}: {p.open_because}" for p in self.positions if p.refused]
+        if not notes and self.audit.get("different"):
+            return [
+                "This table was made before the solver left disputed positions open. "
+                "Its answers can still rely on them."
+            ]
+        return notes
+
     def good(self, at: int) -> dict[str, int]:
         """Commands that keep a win possible, with the number of commands then still needed."""
-        after = self.positions[at].after
+        after = self.positions[at].trusted_moves
         rest = {move: self.positions[to].wins_in for move, to in after.items()}
         return {move: count for move, count in rest.items() if count is not None}
 
@@ -114,8 +131,8 @@ class Table:
 
     def believed(self, at: int) -> list[str] | None:
         """The best commands according to files-only copies of this position. None: they see no way to win."""
-        cut = self.positions[at].after_cut
-        return None if cut is None else self.best(cut) or None
+        here = self.positions[at]
+        return None if here.refused or here.after_cut is None else self.best(here.after_cut) or None
 
     def worth(self, at: int) -> Worth | None:
         """What the best commands according to files-only copies do here. Everything that counts asks this.
@@ -125,7 +142,7 @@ class Table:
         copy was made or no win is known here.
         """
         here = self.positions[at]
-        if here.after_cut is None or here.wins_in is None:
+        if here.refused or here.after_cut is None or here.wins_in is None:
             return None
         cut = self.positions[here.after_cut]
         if cut.passes:
@@ -173,7 +190,7 @@ def work_backwards(positions: Sequence[Position]) -> None:
     before: dict[int, set[int]] = {}
     for one in positions:
         one.wins_in = 0 if one.passes else None
-        for to in one.after.values():
+        for to in one.trusted_moves.values():
             before.setdefault(to, set()).add(one.id)
     line = deque(one.id for one in positions if one.passes)
     while line:
@@ -225,6 +242,7 @@ class Solver:
         self.moments: dict[int, Moment] = {}
         self.twins: list[tuple[int, int, str | None]] = []
         """(from, to, move): another way into a position that was already known. `None` is the power cut."""
+        self.arrivals = {0: "the start"}
         self.lock = asyncio.Lock()
 
     async def solve(self, *, audits: int = 0, seed: int = 0) -> Table:
@@ -239,6 +257,8 @@ class Solver:
             await self._audit(audits, random.Random(seed))
             if audits:
                 await self._check_lost()
+                if self.table.audit["different"] or self.table.audit["repaired"]:
+                    work_backwards(self.table.positions)
             return self.table
         finally:
             await asyncio.gather(*(self.engine.drop(one) for one in self.moments.values()))
@@ -282,7 +302,9 @@ class Solver:
             except EngineError as error:
                 log.warning("%s: position %d, %s: %s", self.incident.name, at, move or "power cut", error)
                 if not left:
-                    here.open_because, here.cut_short = f"{move or 'power cut'}: {error}", True
+                    here.cut_short = True
+                    if move is not None:  # no verdict on a command rests on the power cut
+                        here.open_because = f"{move}: {error}"
                 continue
             if to is None:
                 here.open_because, here.cut_short = "the table is full", True
@@ -291,7 +313,9 @@ class Solver:
                 here.after_cut = to
             else:
                 here.after[move] = to
-            if not new:
+            if new:
+                self.arrivals[to] = f"{move or 'power cut'} from position {at}"
+            else:
                 self.table.merged += 1
                 self.twins.append((at, to, move))
             return to if new else None
@@ -314,9 +338,34 @@ class Solver:
     async def _arrive(self, room: Room, *, depth: int, by_cut: bool) -> tuple[int | None, bool]:
         """Which position is this room in? A new one is saved, so that it can be copied in its turn."""
         state = await self.incident.state(room)
-        if (known := self.known.get(fingerprint(state))) is not None:
+        if not self.incident.probe and (known := self.known.get(fingerprint(state))) is not None:
             return known, False
         state = await self._still(room, state)
+        saved = await self._capture(room, state) if self.incident.probe else None
+        try:
+            at, new = await self._remember(room, state, saved, depth, by_cut)
+            if new:
+                saved = None  # kept in self.moments
+            return at, new
+        finally:
+            if saved:
+                await self.engine.drop(saved)
+
+    async def _capture(self, room: Room, state: State) -> Moment:
+        """The saved point never sees the probe. The room that runs it is about to be thrown away."""
+        point = await room.save(f"{self.incident.name}-copy")
+        try:
+            if self.incident.probe:
+                await room.go()
+                state["probe"] = await self.incident.probe(room)
+            return point
+        except BaseException:
+            await self.engine.drop(point)
+            raise
+
+    async def _remember(
+        self, room: Room, state: State, saved: Moment | None, depth: int, by_cut: bool
+    ) -> tuple[int | None, bool]:
         key = fingerprint(state)
         # Others are waited for only now, when the room stands still.
         async with self.lock:
@@ -328,7 +377,7 @@ class Solver:
             one.lost_because = self.incident.beyond_repair(state) or None
             if not one.lost_because:
                 one.open_because = self.incident.too_far(state)
-            self.moments[one.id] = await room.save(f"{self.incident.name}-{one.id}")
+            self.moments[one.id] = saved or await room.save(f"{self.incident.name}-{one.id}")
             self.known[key] = one.id
             self.table.positions.append(one)
             return one.id, True
@@ -367,6 +416,12 @@ class Solver:
                     here = self.table.positions[at]
                     here.open_because, here.cut_short = f"grading: {error}", True
 
+    def _refuse(self, here: Position, why: str) -> None:
+        log.warning("%s: audit at position %d: %s", self.incident.name, here.id, why)
+        if not here.refused:
+            here.open_because = f"{here.open_because}. {why}" if here.open_because else why
+            here.refused = here.cut_short = True
+
     async def _audit(self, times: int, dice: random.Random) -> None:
         """Were we right to merge? Enter a position the other way, grade it, make every move, and compare.
 
@@ -386,19 +441,44 @@ class Solver:
         dice.shuffle(cuts)
         cuts.sort(key=lambda one: one[0] != 0)  # what files-only copies say at the start is always checked
         chosen = cuts[:by_cut] + dice.sample(commands, min(times - by_cut, len(commands)))
+        # Use any remaining checks for grades at positions we stopped at.
+        stopped = [one for one in self.twins if one[1] not in followed]
+        chosen += dice.sample(stopped, min(times - len(chosen), len(stopped)))
         names = ("merges_checked", "cut_merges_checked", "grades_compared")
         names += ("moves_compared", "cuts_compared", "repeats_checked")
         report = dict.fromkeys((*names, "different", "failed"), 0)
+        disputed = set()
+
+        def place(at: int | None) -> str:
+            return f"position {at}" if at is not None else "a state outside the table"
+
+        def compare(there: Position, way: str, arrived: int | None, passes: bool) -> None:
+            if arrived == there.id and there.passes in (None, passes):
+                return
+            report["different"] += 1
+            grade = {True: "passes", False: "fails", None: "was not graded"}
+            self._refuse(
+                there,
+                f"First ({self.arrivals[there.id]}), {place(there.id)} {grade[there.passes]}. "
+                f"On replay ({way}), {place(arrived)} {grade[passes]}.",
+            )
+            if passes != there.passes:
+                disputed.add(there.id)
+
         for at, to, move in chosen:
+            there = self.table.positions[to]
+            moves: list[str | None] = list(there.after)
+            if there.after_cut is not None:
+                moves.append(None)
             try:
                 room = await self._open(self.moments[at], move)
                 try:
                     state = await self._still(room, await self.incident.state(room))
-                    twin = await room.save(f"{self.incident.name}-twin")
+                    twin = await self._capture(room, state)
                 finally:
                     await room.close()
                 try:
-                    jobs = [self._peek(twin, one) for one in (*self.table.moves, None)]
+                    jobs = [self._peek(twin, one) for one in moves]
                     passes, *seen = await together([self._grade(twin), *jobs])
                 finally:
                     await self.engine.drop(twin)
@@ -406,49 +486,56 @@ class Solver:
                 log.warning("%s: audit: %s", self.incident.name, error)
                 report["failed"] += 1
                 continue
-            there = self.table.positions[to]
-            expected = [*(there.after.get(one) for one in self.table.moves), there.after_cut]
             report["merges_checked"] += 1
             report["cut_merges_checked"] += move is None
             report["grades_compared"] += 1
-            if (arrived := self.known.get(fingerprint(state))) != to or passes != there.passes:
-                report["different"] += 1
-                found = f"position {arrived}, passes: {passes}, not {to}, passes: {there.passes}"
-                log.warning(
-                    "%s: audit: %s from %d: got %s", self.incident.name, move or "power cut", at, found
-                )
+            way = f"{move or 'power cut'} from position {at}"
+            compare(there, way, self.known.get(fingerprint(state)), passes)
             report["cuts_compared"] += there.after_cut is not None
-            for one, got, wanted in zip((*self.table.moves, None), seen, expected, strict=True):
-                if wanted is not None:
-                    report["moves_compared"] += 1
-                    report["different"] += got != wanted
-                    if got != wanted:
-                        way = f"{move or 'power cut'} from {at} to {to}, then {one or 'power cut'}"
-                        log.warning("%s: audit: %s: got %s, not %s", self.incident.name, way, got, wanted)
+            for one, got in zip(moves, seen, strict=True):
+                wanted = there.after_cut if one is None else there.after[one]
+                report["moves_compared"] += 1
+                if got != wanted:
+                    report["different"] += 1
+                    command = one or "power cut"
+                    self._refuse(
+                        there,
+                        f"First ({self.arrivals[to]}), {command} led to {place(wanted)}. "
+                        f"On replay ({way}), {command} led to {place(got)}.",
+                    )
         idle = [move for move, to in self.table.positions[0].after.items() if to == 0] if times else []
-        for same in await together(self._again(move) for move in idle):
-            report["failed" if same is None else "repeats_checked"] += 1
-            report["different"] += same is False
+        repeated = await together(self._again(move) for move in idle)
+        for move, result in zip(idle, repeated, strict=True):
+            report["failed" if result is None else "repeats_checked"] += 1
+            if result is not None:
+                compare(self.table.positions[0], f"{move} {REPEATS} times", *result)
+        # Compare every replay with the original grade, even after the first disagreement.
+        for at in disputed:
+            self.table.positions[at].passes = None
         self.table.audit = report
 
-    async def _again(self, move: str) -> bool | None:
-        """Does a command that changed nothing do nothing `REPEATS` times either, and is it graded alike?"""
+    async def _again(self, move: str) -> tuple[int | None, bool] | None:
+        """Where does a seemingly idle command lead after REPEATS tries, and does it pass?"""
         try:
             room = await self._open(self.moments[0], move)
             try:
                 for _ in range(REPEATS - 1):
                     await room.run(move, user=self.incident.user, timeout=self.incident.move_seconds)
                 state = await self.incident.state(room)
-                if self.known.get(fingerprint(state)) != 0:
-                    log.warning("%s: audit: %s times %s: now %s", self.incident.name, REPEATS, move, state)
-                    return False
-                # Last, because grading may change the room.
-                if await self.incident.passes(room) != self.table.positions[0].passes:
-                    log.warning("%s: audit: %s times %s: graded anew", self.incident.name, REPEATS, move)
-                    return False
-                return True
+                if self.incident.probe:
+                    state = await self._still(room, state)
+                    saved = await self._capture(room, state)
+                else:
+                    saved = None
+                    passes = await self.incident.passes(room)
             finally:
                 await room.close()
+            if saved:
+                try:
+                    passes = await self._grade(saved)
+                finally:
+                    await self.engine.drop(saved)
+            return self.known.get(fingerprint(state)), passes
         except EngineError as error:
             log.warning("%s: %s, again: %s", self.incident.name, move, error)
             return None
@@ -467,7 +554,11 @@ class Solver:
                 try:
                     room = await self._open(self.moments[at], move)
                     try:
-                        return bool(self.incident.beyond_repair(await self.incident.state(room)))
+                        state = await self.incident.state(room)
+                        if self.incident.probe:
+                            await room.go()
+                            state["probe"] = await self.incident.probe(room)
+                        return bool(self.incident.beyond_repair(state))
                     finally:
                         await room.close()
                 except EngineError as error:
@@ -478,11 +569,19 @@ class Solver:
             return None
 
         jobs = [(one.id, move) for one in lost for move in self.table.moves]
-        for answer in await together(still_lost(*job) for job in jobs):
+        answers = await together(still_lost(*job) for job in jobs)
+        for (at, move), answer in zip(jobs, answers, strict=True):
             report["moves_from_lost"] += answer is not None
             report["repaired"] += answer is False
             self.table.audit["failed"] += answer is None
-        report["repaired"] += sum(bool(one.passes) for one in lost)
+            if answer is False:
+                self._refuse(self.table.positions[at], f"After {move}, the rule for a loss no longer held.")
+        for one in lost:
+            if one.passes:
+                report["repaired"] += 1
+                self._refuse(one, "The rule says this position is lost, but it passes.")
+            if one.refused:
+                one.lost_because = None
         self.table.audit |= report
 
     async def _peek(self, moment: Moment, move: str | None) -> int | None:
@@ -492,6 +591,9 @@ class Solver:
             if fingerprint(state) not in self.known:
                 # Look as the solver looked: nothing is new until it stands still.
                 state = await self._still(room, state)
+            if self.incident.probe:
+                await room.go()
+                state["probe"] = await self.incident.probe(room)
             if (at := self.known.get(fingerprint(state))) is None:
                 log.warning("%s: audit: a state never seen before: %s", self.incident.name, state)
             return at

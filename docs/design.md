@@ -35,7 +35,7 @@ What a position can be:
 |---|---|
 | won in N | N is the fewest commands of the list to a machine that passes |
 | proven lost | No sequence of the listed commands wins, and nothing on the way was left open |
-| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. In the last two cases the whole table counts as not complete. A position that cannot be shown to win and can lead to an open one is open too |
+| open | We did not follow it: a limit we set, a full table, or a machine that kept failing. In the last two cases the whole table counts as not complete. If only the power cut failed, the position keeps its verdict, because no verdict on a command rests on that copy, but the table is still not complete. A position that cannot be shown to win and can lead to an open one is open too |
 
 Some positions are lost because of a fact that no command can undo, for example a partner who has received a file twice and never gives anything back. These facts are written down per family in `problems/state.py`. We do not expand such positions, and the reason is kept with them.
 
@@ -49,11 +49,15 @@ The reader waits until two reads in a row agree and no service is busy. A machin
 
 ### The audits
 
-If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, and compare three things: the state on arrival, the grade, and where every move leads, the power cut included. A command that seems to do nothing at the start is given three times in one copy, and that copy is graded too. The published tables were audited before the grade was compared.
+If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, and compare three things: the state on arrival, the grade, and where every move leads, the power cut included. A command that seems to do nothing at the start is given three times in one copy, and that copy is graded too. The first fourteen tables were audited before the grade was compared.
+
+If the two copies disagree, the table says how each got there and what differed. We leave that position open. We keep its moves for replay and work backwards again without using them. If both copies pass as they are, the position is still won in zero commands. If their grades differ, we set the grade aside too. A command that depended on the position now gets `UNKNOWN` unless another way proves the answer. A difference at the start leaves every first command in doubt.
+
+Older tables kept their answers even when the audit found a difference. They recorded only the count. When we print one of those tables, we say so.
 
 The rules for "beyond repair" are ours too. So we also run every command from every such position, and grade the position itself. Each result must still be beyond repair by the same rule. This tests the rule one command deep, from every such position we found. That longer sequences cannot repair it either rests on the reason itself: the partner never gives back what it has received.
 
-All counts are saved in the table. `solve_job`, `play` and `check` fail if there is a difference or a repair. The audit of merges is a sample: it can find a mistake, not rule one out.
+All counts are saved in the table. `solve_job`, `play` and `check` fail if there is a difference or a repair. We check only a sample of merges. A wrong merge can still go unnoticed.
 
 ### The power cut
 
@@ -134,7 +138,7 @@ The exam is fixed in [exam-plan.md](exam-plan.md), and that file decides if this
 - A machine or model error is "no result", never "lost" and never "the agent failed".
 - A machine is paused while the model thinks, so the world does not move on.
 - A copy repeats random numbers that programs generate themselves (Virtax gives the kernel new ones). Attempts differ through the model's sampling.
-- Everything runs on GitHub's free Linux machines and one laptop. No paid GPU, no private key.
+- Everything runs on GitHub's free Linux machines, one laptop, and for the repeated training one PC with a graphics card. No paid GPU, no private key.
 
 ## Limits
 

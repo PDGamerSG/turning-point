@@ -1,6 +1,6 @@
 # Real incidents that resemble ours
 
-We invented the incidents in this repository, except one: [restic](../incidents/restic/README.md) is rebuilt from the first report in the table. This page asks how far they are from what has happened to others. All reports below are public. We opened every link on 31 December 2026.
+We or our test users invented the incidents in this repository, except four. [Three](../incidents/others/README.md) were written by others. [restic](../incidents/restic/README.md) is rebuilt from the first report in the table. This page asks how far they are from what has happened to others. All reports below are public. We opened every link on 31 December 2026.
 
 **In short: the mechanisms are documented, the other incidents are ours.** We found no report with the mechanism of `sign_off`, only one with the same outcome. Few reports show exactly our central mistake, an operator who repeats work that is still alive in memory.
 

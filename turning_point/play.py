@@ -17,6 +17,7 @@ import json
 import logging
 import os
 import re
+import sys
 import time
 from collections import Counter, deque
 from collections.abc import Iterable, Mapping, Sequence
@@ -191,7 +192,7 @@ def advised(table: Table, at: int) -> str | None:
         return "solved, stop here. TOO EARLY: this machine does not pass yet"
     if not given.commands and given.worth == "unknown":
         return "NOT KNOWN: that copy was not followed to the end"
-    if not given.commands:
+    if not given.commands or (given.worth == "right" and table.positions[at].passes):
         return "solved, stop here. Right"
     ends = {
         "right": "This keeps the win",
@@ -223,7 +224,7 @@ def position(table: Table, at: int) -> list[str]:
         rows.append(("best", "nothing more to do"))
     elif best := table.best(at):
         rows.append(("best", leads(table, at, best)))
-    losing = [move for move in table.moves if move in here.after and _lost(table, here.after[move])]
+    losing = [move for move in table.moves if move in here.trusted_moves and _lost(table, here.after[move])]
     if losing and here.wins_in is not None:
         rows.append(("loses", leads(table, at, losing)))
     if says := advised(table, at):
@@ -252,8 +253,13 @@ def headline(table: Table) -> str:
 
 
 def trusted(table: Table) -> bool:
-    """Did the machines agree with each other, and did every lost position stay lost?"""
-    return not (table.audit.get("different") or table.audit.get("repaired"))
+    """Did the machines agree with each other, and did every lost position stay lost?
+
+    An audit in which nothing could be run has not shown that.
+    """
+    audit = table.audit
+    worked = any(audit.get(name) for name in ("merges_checked", "repeats_checked", "moves_from_lost"))
+    return not (audit.get("different") or audit.get("repaired") or (audit.get("failed") and not worked))
 
 
 def effort(table: Table) -> str:
@@ -269,6 +275,8 @@ def effort(table: Table) -> str:
             f"; {audit['moves_from_lost']} commands from {audit['lost_checked']} lost positions, "
             f"{audit['repaired']} repaired one"
         )
+    if failed := audit.get("failed"):
+        checked += f"; {failed} steps could not be run"
     return f"{table.machines} machines, {table.merged} merges. Audit: {checked}"
 
 
@@ -289,6 +297,7 @@ def chart(table: Table) -> str:
     top = [
         headline(table),
         effort(table),
+        *table.audit_notes(),
         "",
         f"Every position was tried with these {len(table.moves)} commands, each in a whole copy of its own:",
         *(f"  {move}" for move in table.moves),
@@ -460,6 +469,10 @@ def rows(head: Sequence[str], body: Iterable[Sequence[str]]) -> str:
     return "\n".join(f"| {' | '.join(map(cell, line))} |" for line in lines)
 
 
+def _audit_warning(table: Table) -> str:
+    return "".join(f"{note}\n\n" for note in table.audit_notes())
+
+
 def solved_page(table: Table) -> str:
     kinds, seen = counted(table), findings([table])
     counts = [
@@ -479,7 +492,7 @@ def solved_page(table: Table) -> str:
         ("... files-only copies find no way", seen.files_silent),
     ]
     body = rows(["", table.name], [(name, str(count)) for name, count in counts])
-    top = f"## {table.name}\n\n{body}\n\n<details><summary>The map</summary>"
+    top = f"## {table.name}\n\n{_audit_warning(table)}{body}\n\n<details><summary>The map</summary>"
     return f"{top}\n\n```text\n{chart(table)}\n```\n\n</details>\n"
 
 
@@ -503,6 +516,7 @@ def opened_page(table: Table, at: int, seen: Sequence[Seen]) -> str:
     head = ["Command", "Recommended by", "What changed", "Table", "Grader on this copy", "Agree"]
     return (
         f"### {table.name}, position {at}, opened again\n\n"
+        f"{_audit_warning(table)}"
         f"A fresh machine, armed and brought here by: {written(way(table, at))}. "
         f"Its fingerprint is the expected one. Each command ran in its own whole copy.\n\n"
         f"{rows(head, body)}\n"
@@ -591,7 +605,10 @@ async def main() -> int:
     logging.basicConfig(level=logging.WARNING, format="%(message)s")
     if given.then and given.at is None:
         ask.error("--then needs --at")
-    table = load(given.table) if given.table else None
+    try:
+        table = load(given.table) if given.table else None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        ask.error(f"{given.table} is not a solved table: {error!r}")
     family, seed = given.family, given.seed
     needs_machine = table is None or given.at is not None
     if table and needs_machine:
@@ -605,9 +622,16 @@ async def main() -> int:
         broken = incident(problems.make(family, seed), given.image) if needs_machine else None
     except NotImplementedError as error:
         ask.error(str(error))
-    engine = engine_for(given) if needs_machine else None
+    engine = None
     try:
+        if needs_machine:
+            made = engine_for(given)
+            await made.reach()
+            engine = made  # from now on there is something to remove
         return await play(given, engine, broken, table)
+    except ModuleNotFoundError as error:
+        print(f"{error}. Install Virtax's client first: uv sync --extra virtax", file=sys.stderr)
+        return 3
     except (EngineError, Strayed, ValueError) as error:
         print(f"no result: {error}")
         return 1

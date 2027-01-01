@@ -46,3 +46,10 @@ def test_what_a_power_cut_would_lose_is_marked_by_the_published_rule():
     source = (ROOT / "site/src/map.ts").read_text()
     assert numbers.REDIS_FILE["snapshot_rule"] in source
     assert "still_working" in source
+
+
+def test_the_site_and_readme_give_the_same_exceptions():
+    claim = "arranged all incidents but four"
+    assert claim in (ROOT / "README.md").read_text()
+    assert claim in TEXT
+    assert "arranged every incident" not in TEXT

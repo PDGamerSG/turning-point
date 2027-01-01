@@ -4,39 +4,42 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import time
 import uuid
 from typing import NoReturn
 
-from .base import TIMED_OUT, EngineError, Keep, Moment, Result, shorten
+from .base import TIMED_OUT, EngineError, Keep, Moment, Result, ended, shorten
 
 LABEL = "turning-point-run"
 NO_MEMORY = "Docker keeps no memory, so a room cannot be saved or copied. Use the Virtax engine."
 MEMORY_FOLDERS = ("/run", "/tmp")  # as in a microVM, these are empty after a fresh boot
 
 
-async def docker(*words: str, timeout: float = 60) -> tuple[int, str]:
-    """One docker command, with stdout and stderr joined."""
+async def docker(*words: str, timeout: float = 60, apart: bool = False) -> tuple[int, str]:
+    """One docker command, with stdout and stderr joined. With `apart` stderr is told only if it failed."""
     process = await asyncio.create_subprocess_exec(
         "docker",
         *words,
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
+        stderr=asyncio.subprocess.PIPE if apart else asyncio.subprocess.STDOUT,
     )
     try:
         async with asyncio.timeout(timeout):
-            out, _ = await process.communicate()
+            out, errors = await process.communicate()
     finally:
         if process.returncode is None:
             with contextlib.suppress(ProcessLookupError):
                 process.kill()
             await process.wait()
-    return process.returncode or 0, out.decode(errors="replace")
+    code = process.returncode or 0
+    return code, (out + errors if code and errors else out).decode(errors="replace")
 
 
 async def must(*words: str, timeout: float = 60) -> str:
     try:
-        code, text = await docker(*words, timeout=timeout)
+        # Docker also writes to stderr when all is well, for example while it fetches an image.
+        code, text = await docker(*words, timeout=timeout, apart=True)
     except TimeoutError as error:
         raise EngineError(f"docker {words[0]}: no answer in {timeout:.0f} s") from error
     except FileNotFoundError as error:
@@ -53,13 +56,14 @@ class DockerRoom:
     async def run(self, command: str, *, user: str = "ops", timeout: float = 20) -> Result:
         # `timeout` runs inside: killing the docker client would leave the command running.
         inside = ["timeout", "-k", "1", f"{timeout:g}", "sh", "-c", command]
+        began = time.monotonic()
         try:
             code, text = await docker("exec", "--user", user, self.id, *inside, timeout=timeout + 10)
         except TimeoutError:
             return Result(TIMED_OUT, "")
         if code and not await self.alive():
             raise EngineError(f"run: the container is gone: {text.strip()}")
-        return Result(code, shorten(text))
+        return Result(ended(code, time.monotonic() - began, timeout), shorten(text))
 
     async def alive(self) -> bool:
         code, text = await docker("inspect", "--format", "{{.State.Running}}", self.id)

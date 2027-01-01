@@ -40,4 +40,4 @@ A look is cheaper and should come first. If you know where to look and understan
 
 **Where the tool earns its cost: a rehearsal that is going to happen anyway.** A team that tries risky commands in a copy before it runs them already pays for the copy. If the copy lacks the memory, the rehearsal can pass and be wrong, and it then takes away the reason to look.
 
-**What it takes to describe a machine.** Our two outside testers needed 9 and 11 minutes by their own logs ([Mosquitto](../incidents/mosquitto/STRANGER-LOG.md), [Redis](../incidents/redis/STRANGER-LOG.md)): 9 files with 125 lines, and 7 files with 96 lines. They were AI agents. No person has done it yet; our guide says about an hour, and that is a guess.
+**What it takes to describe a machine.** Our two outside testers needed 9 and 11 minutes by their own logs ([Mosquitto](../incidents/mosquitto/STRANGER-LOG.md), [Redis](../incidents/redis/STRANGER-LOG.md)): 10 files with 133 lines, and 7 files with 96 lines. They were AI agents. No person has done it yet; our guide says about an hour, and that is a guess.

@@ -18,6 +18,7 @@ from .check import incident
 from .engine import EngineError, Result
 from .solve import Incident, State
 
+MOVE_LIMIT = 8  # Including the first try.
 MISSING = {126: "cannot be executed", 127: "was not found"}
 
 
@@ -50,10 +51,15 @@ def differing(one: State, other: State) -> str:
     return "; ".join(f"{key}: {short(one.get(key))}, then {short(other.get(key))}" for key in keys)
 
 
+def last_line(text: str) -> str:
+    return text.strip().splitlines()[-1][-160:] if text.strip() else ""
+
+
 async def trial(
     start: Callable[[], Awaitable[CutRoom]], given: Mapping[str, Any], say: Callable[[str], None] = print
 ) -> Trial:
-    broken, names, out = incident(given), given.get("names", {}), Trial()
+    heard: list[str] = []
+    broken, names, out = incident(given, heard=heard), given.get("names", {}), Trial()
 
     def saw(text: str) -> None:
         out.lines.append(text)
@@ -74,11 +80,17 @@ async def trial(
             raise
 
     try:
+        # On a machine of its own, because the check may change it.
         healthy = await fresh(arm=False)
         try:
             saw("The machine starts and becomes ready.")
-            before = await _step("`state` on the healthy machine", broken.state(healthy))
             well = await broken.passes(healthy)
+        finally:
+            await healthy.close()
+
+        healthy = await fresh(arm=False)
+        try:
+            before = await _step("`state` on the healthy machine", broken.state(healthy))
             await _step("`arm`", broken.arm(healthy))
             first = await _step("`state` on the broken machine", broken.state(healthy))
             if first == before:
@@ -125,6 +137,7 @@ async def trial(
         if not solving:
             out.doubts.append(
                 "No single command solves it. Fine if it takes several. If not, look at `passes`."
+                + (f" The last it printed: {last}" if (last := last_line("\n".join(heard))) else "")
             )
         if after != first:
             saw("Each command after a power cut, as on a copy of the disk alone:")
@@ -162,24 +175,28 @@ async def _moves(
                 idle.append(move)
             told = "changes nothing" if state == first else differing(first, state)
             told = f"solves it ({told})" if passed else told
-            code = f" (exit code {done.code})" if done.code else ""
+            why = f", {last}" if (last := last_line(done.output)) else ""
+            code = f" (exit code {done.code}{why})" if done.code else ""
             saw(f"  {name}{code}: {told}")
             if passed and state == first:
                 out.faults.append(f"{name} solves it, but `state` shows no difference.")
-            if state != first and await _endless(room, broken, move, state):
-                doubt = f"{name}: every repeat gives a new state, so the solver would never be done. "
-                doubt += "Cap the count"
-                doubt += ' in `state`: print "2 or more" where a third time makes nothing worse.'
-                out.faults += [doubt] if doubt not in out.faults else []
+            if state != first and await _keeps_changing(room, broken, move, first, state):
+                doubt = (
+                    f"{name}: {MOVE_LIMIT} tries in a row gave {MOVE_LIMIT} new states. "
+                    "If this continues, the solver may reach its position limit. "
+                    "Cap a count in `state` only if larger values make no difference."
+                )
+                if doubt not in out.doubts:
+                    out.doubts.append(doubt)
         finally:
             await room.close()
     return solving, idle
 
 
-async def _endless(room: CutRoom, broken: Incident, move: str, state: State) -> bool:
-    """Given again and again, does the command lead to a new state each time?"""
-    seen = [state]
-    for _ in range(3):
+async def _keeps_changing(room: CutRoom, broken: Incident, move: str, first: State, state: State) -> bool:
+    """A changing prefix is a warning, since even a long migration may eventually stop."""
+    seen = [first, state]
+    for _ in range(MOVE_LIMIT - 1):
         if broken.beyond_repair(seen[-1]):
             return False
         await room.run(move, user=broken.user, timeout=broken.move_seconds)
@@ -187,7 +204,7 @@ async def _endless(room: CutRoom, broken: Incident, move: str, state: State) -> 
         if again in seen:
             return False
         seen.append(again)
-    return True
+    return not broken.beyond_repair(seen[-1])
 
 
 async def _step[T](what: str, doing: Awaitable[T]) -> T:

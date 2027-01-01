@@ -2,7 +2,7 @@
 
 **Without a server, about five minutes.** Fork this repository, open Actions, allow workflows, choose **try** and press **Run workflow**. It needs no keys. Two free GitHub runners each install Virtax and build the room. One solves an incident whose work is still alive, the other one whose work is dead. Each then arms a fresh machine, checks that it is at the start position, and runs in separate copies the command that files-only copies recommend and the one the table recommends. The result is a table on the run's summary page ([an example](https://github.com/PDGamerSG/turning-point/actions/runs/52838545579)).
 
-**The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](../incidents) except restic, which has no trusted map yet, is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds), and its verdicts are on the run's summary page.
+**The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](../incidents) except restic, which has no trusted map yet, and those in `others/` is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds, Celery 15 and the failover eight), and its verdicts are on the run's summary page.
 
 **The incidents that others wrote.** Choose **others** and press **Run workflow**. Each machine holds Docker and the authors' whole lab. The box **whole** runs the big one with all its commands, which had no answer so far. [What they are](../incidents/others/README.md).
 
@@ -61,7 +61,7 @@ uv run python -m turning_point.check incident.toml --machine ID    # a running m
 
 For each command it prints `SAFE`, `WIN KEPT`, `NO EFFECT`, `DANGER` (a win was possible before it and is not after it) or `UNKNOWN`, with the reason, and then the shortest way out. The answer is as good as your `state` command: if that leaves something out, different machines count as one. The audits can show this, but only on samples.
 
-What it does to your machine: it captures a point, which holds the machine still for a moment. It never pauses, stops, changes or removes it, and it runs no command in it. The one exception is `--compare`, which you have to ask for: it runs your `state` command there, at least twice, until two looks agree, and refuses to answer if a first copy says something else.
+**What it does to your machine.** Runbook commands run only in copies. Each machine needs an OCI image with a shell (`sh`) and `timeout`. Virtax holds a single machine still for the instant of capture. For a group, the check pauses all originals until every capture is ready. This can take longer on busy machines. If you see `STILL PAUSED`, run `vx machine resume ID` for each ID listed. Only `--compare` runs your `state` command on the originals. It reads at least twice, until two readings agree, and refuses to answer if a first copy differs.
 
 Every copy of your machine gets its network devices on a private network of its own, with no way out. A command that pays or mails somebody reaches nobody. For the same reason a command that needs an outside service fails in the copies.
 

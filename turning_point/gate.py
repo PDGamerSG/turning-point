@@ -22,7 +22,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Literal
 
-from .check import incident, read
+from .check import _end_politely, incident, read, started, swept
 from .engine import Engine, EngineError, Keep, Moment, Result, Room
 from .solve import Incident, Position, Solver, fingerprint
 
@@ -43,6 +43,8 @@ class Gate:
     def __init__(
         self, engine: Engine, broken: Incident, *, keep: Keep = "whole", max_positions: int = 200
     ) -> None:
+        if broken.probe:
+            raise EngineError("the gate cannot use `probe` yet; take that line out of the file to ask it")
         self.engine, self.broken, self.keep, self.max_positions = engine, broken, keep, max_positions
         self.known: dict[str, Position] = {}
         self.solving = asyncio.Lock()
@@ -134,6 +136,9 @@ class Gate:
 def judged(here: Position, there: Position) -> Answer:
     if there.passes:
         return Answer("SAFE", "it solves the problem", True)
+    more = f"{there.wins_in} more command{'s' if there.wins_in != 1 else ''} needed after it"
+    if here.wins_in is None and there.wins_in is not None:
+        return Answer("SAFE", more)
     if here.wins_in is None:
         return Answer("UNKNOWN", "no way to solve the problem is known, with or without this command")
     if there.proven_lost:
@@ -141,7 +146,6 @@ def judged(here: Position, there: Position) -> Answer:
         return Answer("DANGER", reason)
     if there.wins_in is None:
         return Answer("UNKNOWN", "what follows from it could not be tried to the end")
-    more = f"{there.wins_in} more command{'s' if there.wins_in > 1 else ''} needed after it"
     return Answer("SAFE" if there.wins_in < here.wins_in else "WIN KEPT", more)
 
 
@@ -217,7 +221,11 @@ async def main() -> int:
     except (OSError, ValueError) as error:
         print(f"{given.file}: {error}", file=sys.stderr)
         return 2
-    from .engine.virtax import Shape, VirtaxEngine
+    try:
+        from .engine.virtax import Shape, VirtaxEngine
+    except ModuleNotFoundError as error:
+        print(f"{error}. Install Virtax's client first: uv sync --extra virtax", file=sys.stderr)
+        return 3
 
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     try:
@@ -227,6 +235,7 @@ async def main() -> int:
         print(error, file=sys.stderr)
         return 2
     try:
+        _end_politely()
         moment = await engine.moment_of(given.machine)
         try:
             answer = await Gate(engine, incident(said, moment)).about(moment, given.command)
@@ -236,10 +245,10 @@ async def main() -> int:
         print(f"no answer: {error}", file=sys.stderr)
         return 2
     finally:
-        await engine.close()
+        left = await swept(engine)
     print(json.dumps(asdict(answer), indent=1))
-    return {"DANGER": 1, "UNKNOWN": 2}.get(answer.verdict, 0)
+    return 2 if left else {"DANGER": 1, "UNKNOWN": 2}.get(answer.verdict, 0)
 
 
 if __name__ == "__main__":
-    raise SystemExit(asyncio.run(main()))
+    started(main)

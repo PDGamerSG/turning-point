@@ -11,6 +11,7 @@ Keep = Literal["whole", "files"]
 """What a copy keeps: everything (memory, processes, disk), or only the disk, booted again."""
 
 TIMED_OUT = 124
+ENDED_BY_SIGNAL = (137, 143)
 OUTPUT_LIMIT = 4000
 
 
@@ -91,3 +92,11 @@ async def to_the_end[T](work: Coroutine[Any, Any, T]) -> T:
     if cancelled and not task.exception():
         raise cancelled
     return task.result()
+
+
+def ended(code: int, seconds: float, limit: float) -> int:
+    """The exit code under `timeout`, whichever one the image has.
+
+    GNU's answers 124. BusyBox's, as in Alpine, ends the command itself, so the code is that of the signal.
+    """
+    return TIMED_OUT if code in ENDED_BY_SIGNAL and seconds >= limit else code

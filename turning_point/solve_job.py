@@ -25,6 +25,7 @@ from .engine import EngineError
 from .engine.virtax import Shape, VirtaxEngine
 from .jobs import CONTEXT, Notes, share, span
 from .model import Model, serve
+from .play import trusted
 from .solve import Solver, Table, findings
 from .tasks import incident, task
 from .teach import follow
@@ -98,12 +99,13 @@ async def main() -> int:
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"]) if "ROOM_TOKEN" in os.environ else None
     engine = VirtaxEngine(Shape(memory=384 << 20), at_once=given.rooms, credentials=login)
     given.out.mkdir(parents=True, exist_ok=True)
-    end, tables = time.monotonic() + 60 * given.minutes, []
+    end, tables, missing = time.monotonic() + 60 * given.minutes, [], 0
     try:
         async with student(given.model, given.parallel) as model:
             for seed, family in share([(s, f) for s in given.seeds for f in given.families], given.shard):
                 if time.monotonic() > end:
                     print("out of time")
+                    missing += 1
                     break
                 problem = problems.make(family, seed)
                 one, began = incident(problem, given.image), time.monotonic()
@@ -112,6 +114,7 @@ async def main() -> int:
                     table = await solver.solve(audits=given.audits, seed=seed)
                 except EngineError as error:
                     print("no result:", one.name, error, flush=True)
+                    missing += 1
                     continue
                 tables.append(table)
                 (given.out / f"{one.name}.json").write_text(json.dumps(table.to_dict()))
@@ -121,14 +124,7 @@ async def main() -> int:
     finally:
         await engine.close()
     print(json.dumps(asdict(findings(tables))))
-    return (
-        0
-        if tables
-        and all(
-            one.complete and not (one.audit.get("different") or one.audit.get("repaired")) for one in tables
-        )
-        else 1
-    )
+    return 0 if tables and not missing and all(one.complete and trusted(one) for one in tables) else 1
 
 
 if __name__ == "__main__":

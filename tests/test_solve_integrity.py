@@ -87,7 +87,7 @@ async def well(room):
 async def test_a_repair_that_the_state_does_not_show_is_noticed():
     broken = incident(moves=["repair"], passes=well)
     table = await Solver(FakeEngine(boot, hidden), broken).solve(audits=1)
-    assert table.positions[0].proven_lost
+    assert not table.positions[0].proven_lost
     assert table.audit["different"] > 0
 
 
@@ -119,6 +119,7 @@ async def test_a_way_in_that_leads_elsewhere_the_second_time_is_noticed():
     solver._audit = by_command_only
     table = await solver.solve(audits=1)
     assert table.audit["merges_checked"] == table.audit["different"] == 1
+    assert table.positions[1].open_because and "kick" in table.positions[1].open_because
 
 
 async def test_when_one_copy_fails_the_others_are_ended_before_their_point_is_dropped():

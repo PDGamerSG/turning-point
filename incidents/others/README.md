@@ -2,6 +2,8 @@
 
 A fair objection to our other incidents: we arranged them ourselves. The three here were written by other people, for courses. **The fault, the check that says "solved" and the reference solution are the authors', unchanged.** We did not know the incidents before, and we do not know the authors. Ours are the list of commands, the look at the state, and the machine around it.
 
+We also ran [a whole course of 26 labs](COURSE.md), each with the same four choices. The third incident here is one of them.
+
 | | What is broken | Written by |
 |---|---|---|
 | [`10-final-incident`](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be/labs/scenarios/10-final-incident), the final challenge | Three things at once in a shop with a MySQL primary and a replica. A colleague's uncommitted stock correction blocks every checkout. A new API query reads a whole table. The replica has stopped, because a row was deleted there | [DBRE Academy](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be), code Apache-2.0 |
@@ -39,7 +41,7 @@ This is no mistake of the authors. Their walkthrough says that one would ask the
 
 **The second question cost no machine.** Every command was already tried in every state, so the verdicts only had to be worked out again:
 
-    python -m turning_point.ask results/others/final-incident-four.json \
+    uv run python -m turning_point.ask results/others/final-incident-four.json \
         --file incidents/others/dbre-academy/final-incident-four.toml --and primary.stock_of_the_50=13775
 
 One more thing that the check does not ask: whoever restores the row twice leaves the replica open for writes, and the check still passes.
@@ -60,6 +62,10 @@ One more thing that the check does not ask: whoever restores the row twice leave
 | wait 25 seconds | no effect | yes |
 
 **A copy of the disk alone** recommends: restart the databases, then run the migration again. On the live machine that works too. It takes two commands where one is enough, and nothing is lost for good. Here a disk copy would have been good enough. [The table](../../results/others/metadata-lock.json).
+
+**Our audit rejected three later runs.** Of 14 runs that kept a table, 11 had no difference, the one above among them. In [one](https://github.com/PDGamerSG/turning-point/actions/runs/53120726543), [another](https://github.com/PDGamerSG/turning-point/actions/runs/53125550591) and [a third](https://github.com/PDGamerSG/turning-point/actions/runs/53130920075), all on 1 January, one state that had passed the authors' check failed it when it was entered another way. In the first two the verdicts were the same as above. Before the third we had made our rule stricter: whatever rests on such a state is not answered. So there the authors' solution was still SAFE, and "kill the migration" and "restart the databases" became UNKNOWN. All three runs count as no answer.
+
+We think we know why. The check asks whether the connection that held the lock is gone, by its number. MySQL counts its connections from the start again after a restart. So the check's own connection can get that number, and is then taken for the old one. On a plain MySQL 8.4 we saw just that, in one of 60 questions after a restart. All three states that failed come after a restart of the databases. The runs did not keep what the check printed, so we cannot prove it. The restart is our addition to the list, and the authors' solution needs none. Our look at the state does not show this counter.
 
 ### 07-disk-full-nothing-there
 
@@ -83,7 +89,7 @@ After a power cut Docker starts, and no container does. That is the authors' set
 
     ./incidents/others/dbre-academy/prepare.sh   # needs the network, once
     docker build -t dbre-academy incidents/others/dbre-academy
-    python -m turning_point.check incidents/others/dbre-academy/metadata-lock.toml --memory 2560 --cpus 2 --rooms 3
+    uv run python -m turning_point.check incidents/others/dbre-academy/metadata-lock.toml --memory 2560 --cpus 2 --rooms 3
 
 Or run the workflow **others** on a free runner.
 
