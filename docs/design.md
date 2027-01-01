@@ -49,11 +49,15 @@ The reader waits until two reads in a row agree and no service is busy. A machin
 
 ### The audits
 
-If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, and compare three things: the state on arrival, the grade, and where every move leads, the power cut included. A command that seems to do nothing at the start is given three times in one copy, and that copy is graded too. The published tables were audited before the grade was compared.
+If the state left out something that matters, two paths into one position would sooner or later act differently. So we take some merges at random, enter the position by the other path, and compare three things: the state on arrival, the grade, and where every move leads, the power cut included. A command that seems to do nothing at the start is given three times in one copy, and that copy is graded too. The first fourteen tables were audited before the grade was compared.
+
+If the two copies disagree, the table says how each got there and what differed. We leave that position open. We keep its moves for replay and work backwards again without using them. If both copies pass as they are, the position is still won in zero commands. If their grades differ, we set the grade aside too. A command that depended on the position now gets `UNKNOWN` unless another way proves the answer. A difference at the start leaves every first command in doubt.
+
+Older tables kept their answers even when the audit found a difference. They recorded only the count. When we print one of those tables, we say so.
 
 The rules for "beyond repair" are ours too. So we also run every command from every such position, and grade the position itself. Each result must still be beyond repair by the same rule. This tests the rule one command deep, from every such position we found. That longer sequences cannot repair it either rests on the reason itself: the partner never gives back what it has received.
 
-All counts are saved in the table. `solve_job`, `play` and `check` fail if there is a difference or a repair. The audit of merges is a sample: it can find a mistake, not rule one out.
+All counts are saved in the table. `solve_job`, `play` and `check` fail if there is a difference or a repair. We check only a sample of merges. A wrong merge can still go unnoticed.
 
 ### The power cut
 
