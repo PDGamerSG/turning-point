@@ -37,7 +37,8 @@ keep = "$W/keep-$n"
 C
 done
 
-now() { date +%s%3N; }
+# Time since the host started, in ms. The wall clock can jump, this one cannot.
+now() { awk '{printf "%d", $1 * 1000}' /proc/uptime; }
 since() { echo $(($(now) - $1)); }
 up() { VIRTAX_LOG=info setsid "$control" --config $1.toml >>$1.log 2>&1 </dev/null & echo $! >$1.pid; }
 down() { kill -9 "$(cat $1.pid)"; while kill -0 "$(cat $1.pid)" 2>/dev/null; do sleep 0.02; done; } 2>/dev/null
