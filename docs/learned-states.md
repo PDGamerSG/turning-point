@@ -87,9 +87,10 @@ are on the server now in charge. It found the four states we predicted. The star
 "stop the old primary" look the same. "Promote the standby" tells them apart: only the second copy passes.
 The cause is an old connection that the shop still holds, and nothing the learner saw mentions it. All five verdicts
 from the start and the shortest way out are as [recorded](../results/failover/table.json). We cannot compare the
-later states, because that recording stops at the loss. It took 3,633 machines (predicted: about 3,600) and
-44 minutes ([run](https://github.com/PDGamerSG/turning-point/actions/runs/53160626057), [result](../results/learned/failover-counts.json)),
-with the first version of the learner.
+later states, because that recording stops at the loss. The first version of the learner took 3,633 machines (predicted: about 3,600) and
+44 minutes ([run](https://github.com/PDGamerSG/turning-point/actions/runs/53160626057), [result](../results/learned/failover-first.json)).
+The repaired version came to the same states and verdicts with 2,553 machines in 39 minutes
+([run](https://github.com/PDGamerSG/turning-point/actions/runs/53167973867), [result](../results/learned/failover-counts.json)).
 
 **The old solver on the same thin description,** in the same run: for queue dead it says that
 "roll it back" has **NO EFFECT**, and its audit found nothing ([output](../results/learned/queue-dead-old-solver.txt)).

@@ -40,18 +40,18 @@ flowchart LR
 
 ## What we changed in Virtax
 
-**A whole network, copied with its addresses.** Beside running originals, copies normally need new addresses, and every connection between them dies. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) each copy keeps its source's addresses, names and open connections. Nothing is put into the machines.
+**A whole network, copied with its addresses.** Beside running originals, copies normally need new addresses, and every connection between them dies. With [our patch](virtax-patch/README.md#a-copied-network-keeps-its-addresses) each copy keeps its source's addresses, names and open connections, without anything added to the machines. Tried on one worker.
 
 - **How:** Virtax's packet programs already find a machine by scope and address. We added to the cluster's rules a scope that is connected to nothing: about 200 lines without tests.
 - **The hard part was names.** Virtax's name server could not listen in a second scope, and questions in a copy's first second could be lost.
-- **Proof:** 40 copies of three machines on a free runner, all with the same addresses: 4.7 million messages compared, [0 faults](https://github.com/PDGamerSG/turning-point/actions/runs/53032026219). [3,064 of Virtax's own tests](https://github.com/PDGamerSG/turning-point/actions/runs/53143223883) pass.
-- **It uncovered a fault in Virtax.** `udev` can overwrite the address of the device that answers for names, and the question is lost. [Virtax's makers confirmed it](https://github.com/boxd-sh/virtax/issues/3270) and are mending it the way we did.
+- **Proof:** 40 copies of three machines on a free runner, all with the same addresses: 4.7 million messages compared, [0 faults](https://github.com/PDGamerSG/turning-point/actions/runs/53032026219). [3,064 of Virtax's own tests](https://github.com/PDGamerSG/turning-point/actions/runs/53143223883), in the packages we changed, pass.
+- **It uncovered a fault in Virtax.** A new network can lose its first question for a name. We captured nine lost ones. [Virtax's makers confirmed the cause](https://github.com/boxd-sh/virtax/issues/3270) by reading the code, and are mending it the way we did.
 
 **A copy that keeps its clock.** A copy's clock jumps by the age of its point. So PostgreSQL ends healthy replication in copies older than 60 seconds. [Our second patch](virtax-patch/README.md#a-copy-keeps-the-clock-of-its-point) prevents it.
 
 Both are for Virtax 0.1.28. The network patch has [no way back](virtax-patch/README.md#what-it-does-not-do): use a throwaway cluster.
 
-**One instant of several machines.** All are paused, then captured. 4.3 million messages in 40 copies: [0 of 120 connections damaged](results/failover/equal-time/paused.txt). Without the pause: [120 of 120](results/failover/equal-time/running.txt).
+**One instant of several machines.** All are paused, for 0.33 s (median), then captured. 4.3 million messages in 40 copies: [0 of 120 connections damaged](results/failover/equal-time/paused.txt). Without the pause: [120 of 120](results/failover/equal-time/running.txt).
 
 ## It finds what nobody told it
 
@@ -68,13 +68,13 @@ The [learner](turning_point/learn.py) finds such hidden states itself. It keeps 
 
 In the failover the hidden difference is one old connection between two machines. The learner is not told. It finds that promoting the standby tells two equal-looking moments apart.
 
-This holds under a condition that no test can prove: the machine is deterministic, and has at most one state more than were found. In 20,000 random machines [no verdict was wrong inside it](docs/learn-referee.md), and nearly every trial outside it was. Learning from snapshots is not new: [how it works, and earlier work](docs/learned-states.md).
+Every step runs twice, from separate copies. If they disagree, there is no answer. What is left is a condition that no test can prove: the machine is deterministic, and has at most one state more than were found. In [20,000 random machines](docs/learn-referee.md), 0 of 17,872 tables inside it held a wrong verdict, and 2,111 of 2,128 outside it did. Learning from snapshots is not new: [how it works, and earlier work](docs/learned-states.md).
 
 **The older solver** needs a full description and audits a sample. When an audit differs, it takes the state out of the proof. It [refused four of a stranger's 26 labs](incidents/others/COURSE.md#where-the-audit-disagreed) and [4 of 15 tables of a MySQL incident](incidents/others/README.md). In our own 14 incidents every command was tried there: 1,260 compared, [0 differed](docs/evidence.md).
 
 ## One example
 
-Stock PostgreSQL 17. Last night's batch still has to be committed. Behind it hangs a `delete from orders`, typed into the wrong window. How do you finish?
+PostgreSQL 17, unmodified, with prepared transactions switched on. Last night's batch still has to be committed. Behind it hangs a `delete from orders`, typed into the wrong window. How do you finish?
 
 | The same instant, tried in | commit the batch | cancel what waits, then commit |
 |---|---|---|
@@ -88,7 +88,7 @@ The waiting delete exists only in memory. So a disk copy recommends the command 
 
 A PostgreSQL primary, a standby, a shop. New connections to the primary fail. The runbook says: promote the standby. Copies of the disks agree. Live, three confirmed orders end up on the wrong server: the shop still holds one old connection.
 
-We opened that instant with all eight mixtures of memory and disk. Orders are lost only if the shop **and** the primary keep their memory, [as predicted](incidents/failover/PREDICTION.md) ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52973837348), [incident](incidents/failover/README.md)).
+We opened that instant with all eight mixtures of memory and disk. They go wrong only if the shop **and** the primary keep their memory, [as predicted](incidents/failover/PREDICTION.md) ([run](https://github.com/PDGamerSG/turning-point/actions/runs/52973837348), [incident](incidents/failover/README.md)).
 
 ## Quick start
 
@@ -107,7 +107,7 @@ scripts/verify.sh    # every check that needs no Virtax and no Docker
 
 ## What else we found
 
-Public software, arranged by us or by test users (**AI agents**):
+Public software with test data, arranged by us or by test users (**AI agents**):
 
 | | A copy of the disk recommends | On the live machine |
 |---|---|---|
@@ -138,7 +138,7 @@ Public software, arranged by us or by test users (**AI agents**):
 
 - We or our test users arranged all incidents but four and the course. We cannot say how often real ones lose. In the course no disk copy advised a loss.
 - "Nothing helps any more" holds for the listed commands and for what the state command shows.
-- These are operators' mistakes, not faults of the software. The PostgreSQL example needs prepared transactions (default: off).
+- These are operators' mistakes, not faults of the software.
 - **A look at the live machine mostly shows the danger** ([our grading](docs/would-a-look-do.md)). Look first.
 - **Whole copies misled us too:** a copy has [a new name and another clock](docs/what-a-copy-changes.md).
 
