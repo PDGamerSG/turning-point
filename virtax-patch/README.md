@@ -7,6 +7,11 @@ no way back from it. They apply one after the other.
 1. [A copy keeps the clock of its point](#a-copy-keeps-the-clock-of-its-point): [`keep-clock.patch`](keep-clock.patch)
 2. [A copied network keeps its addresses](#a-copied-network-keeps-its-addresses): [`network-apart.patch`](network-apart.patch)
 
+A third patch stands apart, for Virtax 0.1.30: [Bring back a control node that lost its disk](fence/README.md).
+It repairs no fault of Virtax. When a control node lost its directory,
+[Virtax's manual](https://docs.virtax.dev/setup/backups.md#one-control-node) says to leave it stopped, not to start it
+with an empty directory, and to contact the Virtax team. The patch is for the step the manual leaves to that team.
+
 ## A copy keeps the clock of its point
 
 A backup can give up before anyone tries a command. The
