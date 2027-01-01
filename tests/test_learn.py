@@ -293,3 +293,26 @@ async def test_command_line_checks_every_reachable_pair_and_refuses_differences(
         assert not result.certificate["certified"] and "No certified answer" in printed
         assert result.certificate["comparison"]["shortest_differ"] > 0
         assert "NO EFFECT" not in printed
+
+
+async def test_json_boolean_and_number_are_different_observations() -> None:
+    engine, incident = counter(100)
+
+    async def look(room: FakeRoom) -> dict:
+        return {"value": False if room.state.disk["count"] else 0}
+
+    result = await solved(engine, replace(incident, state=look), extra=0)
+    assert result.witnesses == {(0, 1): ()}
+    assert result.table.positions[1].state["value"] is False
+
+
+async def test_the_start_is_observed_in_independent_copies() -> None:
+    engine, incident = counter(1)
+
+    async def look(room: FakeRoom) -> dict:
+        return {"room": room.id}
+
+    result = await learn(engine, replace(incident, state=look))
+    assert not result.certificate["certified"]
+    assert [trace["word"] for trace in result.certificate["traces"]] == [[], []]
+    assert not engine.rooms and not engine.moments

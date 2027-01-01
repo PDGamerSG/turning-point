@@ -33,7 +33,7 @@ from .solve import LOOKS, Incident, Position, State, Table, together, walk_forwa
 
 CUT = None
 Word = tuple[str | None, ...]
-Observation = tuple[State, bool]
+Observation = tuple[str, bool]
 Points = tuple[Moment, ...]
 Witnesses = dict[tuple[int, int], Word]
 
@@ -131,26 +131,31 @@ class _Copies:
         self.counts["points_kept_at_most"] = max(self.counts["points_kept_at_most"], len(self.points))
         return point
 
-    async def capture(self, word: Word, parent: Moment | None) -> tuple[State, Moment]:
+    async def _look(self, room: Room) -> str:
+        # JSON distinguishes false from 0, even though Python equates them.
+        return json.dumps(await self.incident.state(room), sort_keys=True)
+
+    async def capture(self, word: Word, parent: Moment | None) -> tuple[str, Moment]:
         incident = self.incident
         cut = bool(word) and word[-1] is CUT
 
-        async def move(room: Room) -> tuple[State, Moment]:
+        async def move(room: Room) -> tuple[str, Moment]:
             if not word:
                 if not incident.begin:
                     await incident.ready(room)
                     await incident.arm(room)
             else:
                 self.counts["steps"] += 1
-                if cut:
+                command = word[-1]
+                if command is CUT:
                     await incident.ready(room)
                 else:
-                    await room.run(word[-1], user=incident.user, timeout=incident.move_seconds)
+                    await room.run(command, user=incident.user, timeout=incident.move_seconds)
             # As in Solver, the disk must be current before we can try a power cut.
-            state = await incident.state(room)
+            state = await self._look(room)
             for _ in range(LOOKS):
                 await room.flush()
-                before, state = state, await incident.state(room)
+                before, state = state, await self._look(room)
                 if before == state:
                     await room.hold()
                     return state, await to_the_end(self._save(room))
@@ -158,12 +163,15 @@ class _Copies:
 
         return await self._try(parent, move, f"trying {_way(word)}", cut=cut)
 
-    async def grade(self, word: Word, point: Moment) -> bool:
-        async def check(room: Room) -> bool:
+    async def grade(self, word: Word, state: str, point: Moment) -> Observation:
+        async def check(room: Room) -> Observation:
+            # Nonempty paths have already been observed in independent rooms.
+            # At the root the only independent copies are the grading rooms.
+            seen = state if word else await self._look(room)
             passed = await self.incident.passes(room)
             if not isinstance(passed, bool):
                 raise EngineError("`passes` gave no answer")
-            return passed
+            return seen, passed
 
         return await self._try(point, check, f"grading after {_way(word)}")
 
@@ -175,9 +183,14 @@ class _Copies:
         await together(remove(point) for point in points)
 
     async def clean(self) -> None:
-        for room in list(self.rooms.values()):
-            await self._close(room)
-        await self.drop(tuple(self.points.values()))
+        # A failure removing one must not cancel the removal of the others.
+        closed = await asyncio.gather(*(self._close(r) for r in self.rooms.values()), return_exceptions=True)
+        dropped = await asyncio.gather(
+            *(self.engine.drop(p) for p in self.points.values()), return_exceptions=True
+        )
+        for result in (*closed, *dropped):
+            if isinstance(result, BaseException):
+                raise result
 
 
 class _Tree:
@@ -210,7 +223,7 @@ class _Tree:
         counts["traces"] = [
             {
                 "word": list(word),
-                "observations": [{"state": s, "passes": g} for s, g in [*prefix, last]],
+                "observations": [{"state": json.loads(s), "passes": g} for s, g in [*prefix, last]],
             }
             for last in (self.seen[word], result)
         ]
@@ -219,14 +232,15 @@ class _Tree:
     async def start(self) -> None:
         state, root = await self.copies.capture((), None)
         self.basis[()] = (root,) * self.repeats
-        for grade in await together(self.copies.grade((), root) for _ in range(self.repeats)):
-            self._record((), (state, grade))
+        for answer in await together(self.copies.grade((), state, root) for _ in range(self.repeats)):
+            self._record((), answer)
+        if self.seen[()][0] != state:
+            raise _NoAnswer(f"the armed machine shows {state} but its copies show {self.seen[()][0]}")
 
     async def _step(self, word: Word, parents: Points) -> Points:
         async def one(parent: Moment) -> Moment:
             state, point = await self.copies.capture(word, parent)
-            grade = await self.copies.grade(word, point)
-            self._record(word, (state, grade))
+            self._record(word, await self.copies.grade(word, state, point))
             return point
 
         return tuple(await together(one(p) for p in parents))
@@ -353,7 +367,14 @@ class _Learner:
                     state, passed = tree.seen[b]
                     after = {a: index[(*b, a)] for a in self.incident.moves}
                     positions.append(
-                        Position(index[b], state, len(b), passed, after=after, after_cut=index[(*b, CUT)])
+                        Position(
+                            index[b],
+                            json.loads(state),
+                            len(b),
+                            passed,
+                            after=after,
+                            after_cut=index[(*b, CUT)],
+                        )
                     )
                 return Table(self.incident.name, list(self.incident.moves), positions)
 
@@ -406,19 +427,23 @@ class _Learner:
                 return
         raise _NoAnswer(f"could not explain the difference at {_way(word)}")
 
+    async def _test(self, table: Table) -> Word | None:
+        outputs = [self.tree.seen[b] for b in self.tree.basis]
+
+        def mismatch(word: Word) -> bool:
+            return self.tree.seen[word] != outputs[_follow(table, word)]
+
+        # An older observation may already disprove this table.
+        for word in self.tree.seen:
+            if mismatch(word):
+                return word
+        return await self.tree.ask(self._suite(), mismatch)
+
     async def run(self) -> tuple[Table, Witnesses]:
         await self.tree.start()
         while True:
             table = await self._close()
-
-            def mismatch(word: Word, table: Table = table) -> bool:
-                here = table.positions[_follow(table, word)]
-                return self.tree.seen[word] != (here.state, here.passes)
-
-            # An older observation may already disprove this table.
-            wrong = next((w for w in self.tree.seen if mismatch(w)), None)
-            if wrong is None:
-                wrong = await self.tree.ask(self._suite(), mismatch)
+            wrong = await self._test(table)
             if wrong is None:
                 walk_forwards(table.positions)
                 work_backwards(table.positions)
@@ -461,7 +486,7 @@ async def learn(
     except (_NoAnswer, EngineError) as error:
         counts["why_not"].append(str(error))
         positions = [
-            Position(i, tree.seen[b][0], len(b), open_because=str(error), cut_short=True)
+            Position(i, json.loads(tree.seen[b][0]), len(b), open_because=str(error), cut_short=True)
             for i, b in enumerate(tree.basis)
             if b in tree.seen
         ]
@@ -520,7 +545,9 @@ def compare(table: Table, full: Table) -> dict[str, int]:
 def _differences(result: Learned, names: dict[str, str]) -> Iterable[str]:
     table = result.table
     for (i, j), word in result.witnesses.items():
-        if table.positions[i].state != table.positions[j].state:
+        if json.dumps(table.positions[i].state, sort_keys=True) != json.dumps(
+            table.positions[j].state, sort_keys=True
+        ):
             continue
         left, right = (table.positions[_follow(table, word, at)] for at in (i, j))
         ways = " and ".join(f"{at} ({_way(result.access[at], names)})" for at in (i, j))
