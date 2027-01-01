@@ -1,10 +1,21 @@
 # Gate 1, as it was tested on a Mac
 
+Virtax documents this case: [One control node](https://docs.virtax.dev/setup/backups.md#one-control-node).
+When a control node lost its directory, its manual says to leave the node stopped and
+to contact the Virtax team, and not to start it with an empty directory. The node would
+forget a vote it cast or changes it accepted. So what the left column shows is no fault
+of Virtax. Our change is for the step the manual leaves to the Virtax team: bringing
+the node back.
+
+**This page is about the fourth version, and is out of date.** It passed the five
+points, and the three faults below were open. Gate 1 counts only for a version in which
+they are repaired or stated as limits.
+
 1 January 2027, in Docker, with [`stage.sh`](stage.sh). The predictions are in
 [`PREDICTION.md`](PREDICTION.md). Each run is a line in [`runs-mac.tsv`](runs-mac.tsv).
 The change is its fourth version, [`fence.patch`](fence.patch), in a debug build.
 
-| Point | Released 0.1.30 | With the change |
+| Point | Released 0.1.30, started against the advice of its manual | With the change |
 |---|---|---|
 | 1. Confirmed changes missing | in 10 of 10 runs | in 0 of 10 |
 | 1b. All three agree within 30 s | 0 of 10 | 10 of 10, in 1.5 to 4.4 s |

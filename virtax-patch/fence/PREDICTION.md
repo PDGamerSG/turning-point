@@ -1,5 +1,13 @@
 # A control node that lost its disk
 
+> Note of 1 January 2027, 19:10 IST, added after gate 1. No prediction below is changed.
+> Virtax documents this case: [One control node](https://docs.virtax.dev/setup/backups.md#one-control-node).
+> Its manual says to leave such a node stopped and to contact the Virtax team. It says
+> not to start it with an empty directory, because the node then forgets a vote it cast
+> or changes it accepted. So the loss below is no fault of Virtax: the released build
+> does what its manual says. We start it against that advice, to test the one step the
+> manual leaves to the Virtax team: bringing the node back.
+
 Written on 1 January 2027, before any run of the changed build. Nothing of the
 change was compiled yet when this page was committed.
 

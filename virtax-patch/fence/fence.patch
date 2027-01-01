@@ -154,10 +154,10 @@ index 42f7b2f..8b04d00 100644
      }
 diff --git a/cluster/src/raft/fence.rs b/cluster/src/raft/fence.rs
 new file mode 100644
-index 0000000..ac8d857
+index 0000000..5a0169a
 --- /dev/null
 +++ b/cluster/src/raft/fence.rs
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,211 @@
 +//! The fence of a control node that starts with an empty keep.
 +//!
 +//! Such a node has forgotten how it voted and what it said it keeps. Were it
@@ -235,17 +235,18 @@ index 0000000..ac8d857
 +}
 +
 +impl Mark {
-+    /// The mark of a node whose log's store keeps `kept`, is `empty`, or holds
-+    /// an entry that a leader wrote when it was `led`. A node that is ready
++    /// The mark of a node whose log's store keeps `kept`, and holds an entry that
++    /// a leader wrote when it is `led`. Without either, the node is new or has
++    /// lost its keep, also when a build without the fence wrote a vote since. A node that is ready
 +    /// takes no such entry. Where there is one, a build without the fence ran
 +    /// on this keep since, and the node, which had forgotten nothing, has taken
 +    /// part. One that asks may have forgotten something all the same.
-+    pub(crate) fn at_start(kept: Option<Self>, empty: bool, led: bool) -> Self {
++    pub(crate) fn at_start(kept: Option<Self>, led: bool) -> Self {
 +        match kept {
 +            Some(Self::Ready) if led => Self::Open,
 +            Some(mark) => mark,
-+            None if empty => Self::Asking,
-+            None => Self::Open,
++            None if led => Self::Open,
++            None => Self::Asking,
 +        }
 +    }
 +
@@ -370,10 +371,10 @@ index 0000000..ac8d857
 +mod tests;
 diff --git a/cluster/src/raft/fence/tests.rs b/cluster/src/raft/fence/tests.rs
 new file mode 100644
-index 0000000..df6b84b
+index 0000000..83f2db1
 --- /dev/null
 +++ b/cluster/src/raft/fence/tests.rs
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,240 @@
 +use super::*;
 +
 +const ME: u64 = 7;
@@ -406,27 +407,25 @@ index 0000000..df6b84b
 +}
 +
 +#[test]
-+fn only_an_empty_keep_with_no_mark_is_marked_anew() {
-+    assert_eq!(Mark::at_start(None, true, false), Mark::Asking);
-+    assert_eq!(Mark::at_start(None, false, false), Mark::Open);
-+    assert_eq!(Mark::at_start(None, false, true), Mark::Open);
++fn only_a_keep_with_no_mark_and_no_entry_of_a_leader_is_marked_anew() {
++    assert_eq!(Mark::at_start(None, false), Mark::Asking);
++    assert_eq!(Mark::at_start(None, true), Mark::Open);
 +    for kept in [
 +        Mark::Asking,
 +        Mark::Ready,
 +        Mark::Following { until: at(3, 1, 9) },
 +        Mark::Open,
 +    ] {
-+        assert_eq!(Mark::at_start(Some(kept), true, false), kept);
-+        assert_eq!(Mark::at_start(Some(kept), false, false), kept);
++        assert_eq!(Mark::at_start(Some(kept), false), kept);
 +    }
 +}
 +
 +#[test]
 +fn a_ready_mark_from_before_a_build_without_the_fence_ran_counts_no_more() {
-+    assert_eq!(Mark::at_start(Some(Mark::Ready), false, true), Mark::Open);
++    assert_eq!(Mark::at_start(Some(Mark::Ready), true), Mark::Open);
 +    // These may still lack what they have forgotten.
 +    for kept in [Mark::Asking, Mark::Following { until: at(3, 1, 9) }] {
-+        assert_eq!(Mark::at_start(Some(kept), false, true), kept);
++        assert_eq!(Mark::at_start(Some(kept), true), kept);
 +    }
 +}
 +
@@ -618,10 +617,10 @@ index 0000000..df6b84b
 +}
 diff --git a/cluster/src/raft/fencing.rs b/cluster/src/raft/fencing.rs
 new file mode 100644
-index 0000000..1fd100f
+index 0000000..d587c52
 --- /dev/null
 +++ b/cluster/src/raft/fencing.rs
-@@ -0,0 +1,367 @@
+@@ -0,0 +1,377 @@
 +//! Asks what the fence of a control node that lost its keep is decided on,
 +//! and does what it decides. See `fence`.
 +
@@ -635,7 +634,7 @@ index 0000000..1fd100f
 +use openraft::storage::{RaftLogStorage, RaftLogStorageExt};
 +use openraft::type_config::alias::{CommittedLeaderIdOf, EntryOf, LogIdOf, MembershipOf};
 +use openraft::vote::RaftLeaderId;
-+use openraft::{BasicNode, RaftLogReader};
++use openraft::BasicNode;
 +use tonic::Status;
 +
 +use super::fence::{Mark, Next, Stood, led, next};
@@ -663,22 +662,24 @@ index 0000000..1fd100f
 +    /// The fence of a node that is to keep `log`. A mark that is new is
 +    /// written before this returns, so before anything else is.
 +    ///
-+    /// An empty log gets its first entry, the one `initialize` writes
-+    /// too, with who the control nodes are, and no election is held.
++    /// An empty log gets its first entry, as `initialize` writes it, with who
++    /// the control nodes are, and no election is held. Its id is the same at
++    /// each node that is told of the same control nodes, so that none has to
++    /// take its own back for a leader's: openraft does so before it has the
++    /// other, and a node without this entry cannot be elected.
 +    pub(super) async fn of(
 +        log: &mut Log,
-+        me: u64,
 +        controls: &BTreeMap<u64, BasicNode>,
 +    ) -> std::io::Result<Self> {
 +        let kept = log.mark().await?;
 +        let last = log.get_log_state().await?.last_log_id;
-+        let empty = log.read_vote().await?.is_none() && last.is_none();
-+        let mark = Mark::at_start(kept, empty, led(last));
++        let mark = Mark::at_start(kept, led(last));
 +        if kept != Some(mark) && (kept.is_some() || !mark.stands()) {
 +            log.save_mark(&mark).await?;
 +        }
 +        if last.is_none() {
-+            let first = LogIdOf::<Types>::new(CommittedLeaderIdOf::<Types>::new(0, me), 0);
++            let first =
++                LogIdOf::<Types>::new(CommittedLeaderIdOf::<Types>::new(0, told(controls)), 0);
 +            let members = MembershipOf::<Types>::new(
 +                vec![controls.keys().copied().collect()],
 +                controls.clone(),
@@ -730,6 +731,14 @@ index 0000000..1fd100f
 +            .unwrap_or_else(std::sync::PoisonError::into_inner) = mark;
 +        Ok(())
 +    }
++}
++
++/// A number for who the control nodes are and where.
++fn told(controls: &BTreeMap<u64, BasicNode>) -> u64 {
++    super::hashed(controls.iter().flat_map(|(id, node)| {
++        let at = node.addr.bytes().chain([0]);
++        id.to_le_bytes().into_iter().chain(at)
++    }))
 +}
 +
 +/// How far the node of `raft` is, as it answers one that asks. Its last entry
@@ -1018,7 +1027,7 @@ index 0cc7db0..afefcae 100644
          last_in(&self.current().await)
      }
 diff --git a/cluster/src/raft/mod.rs b/cluster/src/raft/mod.rs
-index 51e7c30..7caefb6 100644
+index 51e7c30..3d32199 100644
 --- a/cluster/src/raft/mod.rs
 +++ b/cluster/src/raft/mod.rs
 @@ -1,4 +1,6 @@
@@ -1028,7 +1037,26 @@ index 51e7c30..7caefb6 100644
  mod log;
  mod machine;
  pub(crate) mod made;
-@@ -294,7 +296,29 @@ pub(crate) async fn start_applying(
+@@ -120,11 +122,13 @@ pub fn voters(
+ }
+ 
+ pub fn id(name: &NodeName) -> u64 {
+-    name.as_str()
+-        .bytes()
+-        .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+-        })
++    hashed(name.as_str().bytes())
++}
++
++fn hashed(bytes: impl Iterator<Item = u8>) -> u64 {
++    bytes.fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
++        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
++    })
+ }
+ 
+ #[derive(Debug, thiserror::Error)]
+@@ -294,7 +298,29 @@ pub(crate) async fn start_applying(
      network: Network,
      applies: crate::proto::Applies,
  ) -> Result<(Raft, Arc<Shared>), Unstarted> {
@@ -1059,7 +1087,7 @@ index 51e7c30..7caefb6 100644
  }
  
  async fn started(
-@@ -302,7 +326,8 @@ async fn started(
+@@ -302,7 +328,8 @@ async fn started(
      keep: &Path,
      network: Network,
      applies: crate::proto::Applies,
@@ -1069,13 +1097,13 @@ index 51e7c30..7caefb6 100644
      if let Some(why) = older_keep(keep, applies).map_err(Unstarted::State)? {
          return Err(Unstarted::State(std::io::Error::other(why)));
      }
-@@ -311,6 +336,14 @@ async fn started(
+@@ -311,6 +338,14 @@ async fn started(
      }
      std::fs::create_dir_all(keep).map_err(Unstarted::Log)?;
      let mut log = Log::open(&keep.join("log")).map_err(Unstarted::Log)?;
 +    let fence = match fenced {
 +        Some(controls) => Some(
-+            fencing::Fence::of(&mut log, id(name), controls)
++            fencing::Fence::of(&mut log, controls)
 +                .await
 +                .map_err(Unstarted::Log)?,
 +        ),
@@ -1084,7 +1112,7 @@ index 51e7c30..7caefb6 100644
      let machine = Box::pin(Machine::open_applying(
          &keep.join("state.sqlite"),
          &mut log,
-@@ -326,16 +359,28 @@ async fn started(
+@@ -326,16 +361,28 @@ async fn started(
          election_timeout_min: 1000,
          election_timeout_max: ELECTION_TIMEOUT_MAX,
          allow_log_reversion: Some(true),
