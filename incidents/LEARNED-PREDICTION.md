@@ -71,3 +71,19 @@ but ending the console straight after that pays twice.
 We expect the old strict check to refuse both live cases. The cut alone hides a change.
 On queue dead we predict it will miss the rollback and say NO EFFECT. It might sample the
 bad merge and refuse instead. Save its answer either way.
+
+## Second version, written before its runs
+
+The first public run started on 1 January 2027 at 15:39 UTC and had not ended when this was written.
+Since then somebody who did not write the learner attacked it. Nine faults were repaired, and the
+final test got smaller. So the states, the witnesses and the verdicts above stay as predicted, and
+only the cost changes. A replay of the recorded tables gives these numbers of machines. Retries
+would add to them.
+
+| Incident | What is visible besides the grade | Machines |
+|---|---|---:|
+| queue live | order counts | 2,063 |
+| queue live | nothing | 2,447 |
+| queue dead | order counts | 1,327 |
+| queue dead | nothing | 1,327 |
+| batch live | booked lines by run | no number, the recording is not complete |
