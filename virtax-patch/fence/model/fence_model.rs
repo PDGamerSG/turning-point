@@ -1861,3 +1861,19 @@ fn an_entry_that_nobody_holds_any_more() {
     assert!(planted.is_err_and(|why| why.starts_with("STUCK")), "the model finds the mistake");
     assert_eq!(rests(Mistake::None), Ok(()));
 }
+
+/// A limit, found by the walk of a new cluster that gets the fence in its first moments. Two nodes took their first
+/// entry back for the one of the first leader, and that leader dies for good before they have it. They hold nothing, and
+/// nobody can be elected. Nothing was ever confirmed. Once both are started again, they found the cluster.
+#[test]
+fn two_that_hold_nothing_go_on_once_they_start_again() {
+    let limits = Limits { terms: 1, writes: 1, crashes: 0, losses: 1, drops: 0, new: true, own: false, upgrade: true, part: false };
+    let mut world = World::begin(limits, Mistake::None);
+    let led = VoteOf::<Types>::from_leader_id(crate::type_config::alias::LeaderIdOf::<Types> { term: 2, node_id: 2 }, true);
+    for id in 1..=3 {
+        world.dies(id);
+        world.node(id).disk = Disk { vote: Some(led), mark: Some(Mark::Open), ..Disk::default() };
+    }
+    world.messages.clear();
+    assert!(world.rests(Mistake::None, Some(2)).is_ok());
+}

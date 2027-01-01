@@ -14,7 +14,8 @@ from collections import defaultdict
 from pathlib import Path
 
 NEEDED = {"lost": 10, "again": 10, "new": 10, "kept": 10, "old": 5, "floor": 5}
-NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4, "mixed": 8, "copy": 3, "once": 5, "snap": 5, "lease": 5}
+NEEDED |= {"partly": 10, "upgrade": 5, "unready": 4, "late": 4, "mixed": 8, "copy": 3}
+NEEDED |= {"once": 5, "snap": 5, "lease": 5}
 NEEDED_RELEASED = {"lost": 10, "partly": 10, "kept": 10, "new": 10, "old": 5, "snap": 5}
 
 

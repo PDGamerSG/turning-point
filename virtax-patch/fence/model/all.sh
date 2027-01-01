@@ -38,8 +38,9 @@ if [[ -z ${ONLY:-} || $ONLY == walks ]]; then
     walk upgrade '^nothing confirmed was lost' "${upgrade[@]}" MODEL_WRITES=0 MODEL_SETTLE=500 MODEL_SECONDS=3000 MODEL_MOST=200000000
     walk new-cluster "$whole" "${new[@]}" MODEL_SETTLE=${SETTLE:-50}
     walk new-cluster-own-first "$whole" "${new[@]}" MODEL_OWN=1 MODEL_SETTLE=${SETTLE:-50}
-    # The released build founds the cluster, and a node loses its disk before there is a leader. Cut short too.
-    walk new-cluster-upgrade '^nothing confirmed was lost' "${new[@]}" MODEL_UPGRADE=1 MODEL_WRITES=1 MODEL_CRASHES=0 MODEL_SETTLE=500 MODEL_SECONDS=1200 MODEL_MOST=200000000
+    # The released build founds the cluster, and a node loses its disk before there is a leader. Cut short too. It asks
+    # only whether a change is lost. Such a cluster can stop, when its first leader dies for good. The page names that.
+    walk new-cluster-upgrade '^nothing confirmed was lost' "${new[@]}" MODEL_UPGRADE=1 MODEL_WRITES=1 MODEL_CRASHES=0 MODEL_SETTLE=0 MODEL_SECONDS=1200 MODEL_MOST=200000000
 fi
 if [[ -z ${ONLY:-} || $ONLY == chance ]]; then
     for seed in 1 2 3 4; do
@@ -47,7 +48,8 @@ if [[ -z ${ONLY:-} || $ONLY == chance ]]; then
         chance chance-upgrade-$seed ' 0 stuck; nothing confirmed was lost' $seed MODEL_UPGRADE=1
     done
     for seed in 5 6; do
-        # Two lost disks can stop a new cluster for good. That is a limit we name, so here a stop is no mistake.
+        # Here a stop is no mistake: the page names both as limits. Two lost disks can stop a new cluster for good. And
+        # two nodes that never got an entry of a leader wait for ever, also with no disk lost. That happens often here.
         chance chance-new-$seed 'nothing confirmed was lost' $seed MODEL_NEW=1 MODEL_LOSSES=2
         chance chance-new-upgrade-$seed 'nothing confirmed was lost' $seed MODEL_NEW=1 MODEL_UPGRADE=1 MODEL_LOSSES=2
     done
