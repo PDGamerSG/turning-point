@@ -68,14 +68,29 @@ description to compare.
 ## Public runs
 
 [Predictions](../incidents/LEARNED-PREDICTION.md) came first. A refusal is never a hit.
+These are the numbers of the [second version](https://github.com/PDGamerSG/turning-point/actions/runs/53162546535)
+on free GitHub runners, with `extra = 1` and two repeats. No repeat disagreed and no step failed.
+"Agree" means the same verdict as the table that was solved with the full description, in every state
+that the same commands lead to.
 
-| Incident | States and machines | Comparison and test result |
-|---|---|---|
-| Queue dead, counts and grade | RESULTS | RESULTS |
-| Queue dead, grade alone | RESULTS | RESULTS |
-| Queue live, counts and grade | RESULTS | RESULTS |
-| Queue live, grade alone | RESULTS | RESULTS |
-| Batch live, booked lines | RESULTS | RESULTS |
+| Incident | What it saw | States | Verdicts that agree | Copies, predicted | Copies | Minutes |
+|---|---|---:|---:|---:|---:|---:|
+| Queue dead | counts and grade | 3 | 21 of 21 | 1,327 | 1,335 | 8 |
+| Queue dead | grade alone | 3 | 21 of 21 | 1,327 | 1,327 | 8 |
+| Queue live | counts and grade | 5 | 35 of 35 | 2,063 | 2,063 | 13 |
+| Queue live | grade alone | 4 | 35 of 35 | 2,447 | 2,459 | 16 |
+BATCH
+
+**The old solver on the same thin description,** in the same run: for queue dead it says that
+"roll it back" has **NO EFFECT**, and its audit found nothing ([output](../results/learned/queue-dead-old-solver.txt)).
+The learner says **DANGER**, as the full description does. For queue live and batch live the old
+solver refused: its audit saw a difference.
+
+The [first version](https://github.com/PDGamerSG/turning-point/actions/runs/53160161928) gave the same
+states and verdicts for the two queue incidents and needed a quarter to two thirds more copies. For batch live both versions found
+the six states we predicted, but gave no answer: the full table stops at a double booking, and we had
+not said how to compare there. The [third run](../incidents/LEARNED-PREDICTION.md#what-the-runs-of-batch-live-showed-and-its-third-run)
+is a repeat with that settled, and no test of a prediction.
 
 ## Earlier work
 
