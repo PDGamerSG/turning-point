@@ -54,6 +54,7 @@ def test_only_lab_services_are_restarted(monkeypatch):
         ("dbus", "active", "running"),
         ("systemd-journald", "active", "running"),
         ("sysstat", "active", "exited"),
+        ("sysstat-collect", "activating", "start"),
         ("systemd-telemetry", "active", "running"),
         ("nginx", "failed", "failed"),
         ("catalog-api", "activating", "auto-restart"),
@@ -61,7 +62,7 @@ def test_only_lab_services_are_restarted(monkeypatch):
     ]
     units = [{"unit": f"{name}.service", "active": active, "sub": sub} for name, active, sub in rows]
     monkeypatch.setitem(services.__globals__, "output", lambda *_: json.dumps(units))
-    assert services() == {row["unit"]: row["sub"] for row in units[3:]}
+    assert services() == {row["unit"]: row["sub"] for row in units[4:]}
 
 
 @pytest.mark.parametrize("fail", [False, True])
@@ -96,3 +97,19 @@ async def test_a_check_that_writes_cannot_change_a_saved_machine(fail):
         assert table.audit["merges_checked"] and table.audit["repeats_checked"]
         assert table.audit["different"] == table.audit["failed"] == 0
     assert not engine.rooms and not engine.moments
+
+
+def test_cron_has_had_a_full_minute_and_service_restarts_are_bounded(monkeypatch):
+    module = runpy.run_path(str(COURSE / "course.py"))
+    wait = module["wait_for_cron"]
+    slept = []
+    monkeypatch.setattr(module["time"], "monotonic", lambda: 120)
+    monkeypatch.setattr(module["time"], "sleep", slept.append)
+    monkeypatch.setitem(wait.__globals__, "output", lambda *_: "100000000")
+    wait()
+    assert slept == [45]
+    restarted = module["restarted"]
+    for count in (1, 200):
+        rows = f"NRestarts={count}\nId=a.service\n\nNRestarts=0\nId=b.service\n"
+        monkeypatch.setitem(restarted.__globals__, "output", lambda *_, rows=rows: rows)
+        assert restarted(["a.service", "b.service"]) == ["a.service"]

@@ -53,3 +53,19 @@ restart the server, or wait 25 seconds. Use the authors' `lab start` and
 | 24 https-expired | keeps the win | keeps the win | server, detour | medium | A restart stops nginx. Correct the key path, then start nginx again. |
 | 25 boss-borked-nginx | no effect | no effect | server, detour | high | The syntax error, permissions and low limit stay. |
 | 26 who-attacked-us | no effect | no effect | server, detour | high | Neither restart writes the answers. |
+
+## Note after the first audits, 1 January 2027
+
+In the [first run](https://github.com/PDGamerSG/turning-point/actions/runs/53084097988),
+one replay of 01 caught the server before cron had brought the hog back.
+The files and both checks agreed. The process list differed. Two replays
+of 04 passed the 40 second check with the broken settings still in place.
+Both followed a server restart from a stopped container. We do not know why
+the check passed those times.
+
+For all 26 we will wait until cron has been active for at least 65 seconds
+before reading the running machine. This gives minute jobs a chance to run.
+We will also record which services have restarted automatically, even if
+they look healthy at that instant. The commands and predictions stay the same.
+A local restart also caught Debian's brief system statistics job. We include
+periodic OS housekeeping in the base system exclusion for every lab.

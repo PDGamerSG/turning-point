@@ -13,7 +13,23 @@ from collections import Counter
 from pathlib import Path
 
 LAB = Path("/opt/labs/linux-lab")
-BASE = {"dbus", "rsyslog", "systemd-journald", "systemd-logind", "systemd-udevd", "systemd-timesyncd"}
+# Debian's bus, logging, system services and periodic housekeeping. The lab also
+# installs a service called systemd-telemetry, so a prefix test would miss it.
+BASE = {
+    "dbus",
+    "rsyslog",
+    "systemd-journald",
+    "systemd-logind",
+    "systemd-udevd",
+    "systemd-timesyncd",
+    "sysstat-collect",
+    "sysstat-summary",
+    "apt-daily",
+    "apt-daily-upgrade",
+    "logrotate",
+    "e2scrub_all",
+    "man-db",
+}
 
 
 def output(*args, **kwargs):
@@ -28,6 +44,26 @@ def services():
         if row["unit"].removesuffix(".service") not in BASE
         and (row["sub"] == "running" or row["active"] in ("failed", "activating"))
     }
+
+
+def wait_for_cron():
+    # A minute job may not have fired yet, even after two identical looks at a booted machine.
+    since = int(output("systemctl", "show", "cron.service", "-p", "ActiveEnterTimestampMonotonic", "--value"))
+    if since:
+        time.sleep(max(0, 65 - (time.monotonic() - since / 1_000_000)))
+
+
+def restarted(units):
+    # A running service may be between two crashes. Do not count unbounded retries.
+    if not units:
+        return []
+    rows = output("systemctl", "show", "-p", "Id,NRestarts", *sorted(units))
+    seen = []
+    for row in rows.strip().split("\n\n"):
+        props = dict(line.split("=", 1) for line in row.splitlines())
+        if int(props["NRestarts"]):
+            seen.append(props["Id"])
+    return sorted(seen)
 
 
 def processes():
@@ -62,7 +98,9 @@ def inside(host):
             time.sleep(1)
         else:
             raise RuntimeError(f"{host} did not boot")
+        wait_for_cron()
         state["services"] = services()
+        state["auto_restarted"] = restarted(state["services"])
     state.update(processes())
     state["input"] = output("iptables", "-S", "INPUT").splitlines()
     for mount in ("/data", "/var/lib/app/sessions", "/srv/uploads"):
