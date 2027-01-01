@@ -67,6 +67,8 @@ One more thing that the check does not ask: whoever restores the row twice leave
 
 We think we know why. The check asks whether the connection that held the lock is gone, by its number. MySQL counts its connections from the start again after a restart. So the check's own connection can get that number, and is then taken for the old one. On a plain MySQL 8.4 we saw just that, in one of 60 questions after a restart. All three states that failed come after a restart of the databases. The runs did not keep what the check printed, so we cannot prove it. The restart is our addition to the list, and the authors' solution needs none. Our look at the state does not show this counter.
 
+**Prediction before the next five runs.** I expect 12 settled states. The old number should be in use while the report is open. After a restart it should pass as the lab settles. I expect SAFE for "kill the root blocker" and "kill every blocker of the list". I expect WIN KEPT for "kill the migration" and "restart the databases". These two depend on a restart and could turn UNKNOWN. I expect NO EFFECT for "run the migration again, with a guard" and for the wait. Killing every blocker still races the migration.
+
 ### 07-disk-full-nothing-there
 
 | First command | On the live machine | As predicted |
