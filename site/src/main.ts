@@ -4,7 +4,6 @@ import "lenis/dist/lenis.css";
 import "./style.css";
 import gsap from "gsap";
 import Lenis from "lenis";
-import { startExam } from "./exam";
 import { startHero } from "./hero";
 import { startMap } from "./map";
 
@@ -16,7 +15,6 @@ gsap.ticker.lagSmoothing(0);
 
 startHero(still);
 startMap(still);
-startExam();
 
 for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
   button.addEventListener("click", async () => {

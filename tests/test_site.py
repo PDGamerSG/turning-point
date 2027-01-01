@@ -1,17 +1,12 @@
 """The website says what the committed files hold, and its links into the repository work."""
 
-import json
 import re
 
-from test_pages import EXAM, PUBLIC, ROOT, facts, numbers
+from test_pages import PUBLIC, ROOT, facts, numbers
 
 PAGE = (ROOT / "site/index.html").read_text()
 TEXT = " ".join(re.sub(r"<[^>]+>", "", PAGE).split()).replace("\u2019", "'")
 REPOSITORY = "https://github.com/PDGamerSG/turning-point"
-
-
-def passes(folder, arm: str) -> int:
-    return sum(json.loads(line)["passed"] for line in (folder / f"{arm}.jsonl").read_text().splitlines())
 
 
 def test_the_numbers_in_its_text_are_those_in_the_files():
@@ -19,8 +14,6 @@ def test_the_numbers_in_its_text_are_those_in_the_files():
     right, _ = known["right without memory"]
     said = [
         f"its advice was right in {right} of {right}",
-        f"passed {passes(EXAM, 'whole')} of 168 problems. Without it, {passes(EXAM, 'files')}.",
-        f"only reacts to a refusal passes {known['the refusal'][0]} of 168",
     ]
     assert not [one for one in said if one not in TEXT]
 

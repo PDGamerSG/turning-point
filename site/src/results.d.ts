@@ -21,14 +21,5 @@ declare module "virtual:results" {
     live: number[];
     positions: Position[];
   }
-  export interface Score {
-    arm: "base" | "files" | "whole";
-    group: string;
-    passes: number;
-    runs: number;
-    low: number;
-    high: number;
-  }
   export const tables: Table[];
-  export const scores: Score[];
 }

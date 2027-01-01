@@ -8,6 +8,8 @@ Our searches were broad but not complete. "We have not found" does not mean that
 - [Parly](https://github.com/tinotendamaisiri/parly), also in this hackathon, forks a live machine for every action and merges branches that reach the same state, for a simulated mix of ingredients. [badluck](https://github.com/skillmerc/badluck) searches many futures of one point for rare failures and repeats them exactly.
 - [FiSC](https://www.usenix.org/legacy/event/osdi04/tech/yang.html) (2004) ran a whole kernel this way: every operation from a restored copy, known states skipped, and recovery from the disk alone after a crash. It looked for bugs in file systems. [MaceMC](https://www.usenix.org/conference/nsdi-07/life-death-and-critical-transition-finding-liveness-bugs-systems-code) (2007) looked for the "critical transition", the step after which a system cannot recover. Our "proven lost" is that idea, computed on a small closed graph. Working backwards from the end is how chess endgame tables are made.
 
+**Finding hidden states by testing** is old too, and so is starting the tests from snapshots: [L-SCALE](https://doi.org/10.1145/3793654.3793755) (2026) learned protocol servers that way, and [L#](https://doi.org/10.1007/978-3-030-99524-9_12) and the W-method are where our [learner](learned-states.md#earlier-work) comes from. What we add is small. We use it on running machines that work together, captured at one instant, with a check that says only solved or not. And the question is which repair can never be taken back.
+
 **Saving and copying live environments** is not new either. [Crab](https://arxiv.org/abs/2604.28138), [TimeTravelContainer](https://arxiv.org/abs/2611.32255), [PicoVMs](https://arxiv.org/abs/2612.16603) and [DeltaBox](https://arxiv.org/abs/2605.22781) make it fast. [StateFork](https://arxiv.org/abs/2609.38648) compared kinds of snapshot for an agent's tree search, and completed more tasks with the full session state than with container commits. That files alone are not always enough is measured: after one crash per task, Crab's authors got a correct recovery from chat and files in 28% and 42% of the Terminal-Bench runs of two agents, and in all runs when the processes were kept too. On SWE-bench, chat and files were always enough. That is about recovery on public tasks, and cannot be compared with our numbers.
 
 Side by side with the first two, from their code: [docs/neighbours.md](neighbours.md).
@@ -20,9 +22,10 @@ Side by side with the first two, from their code: [docs/neighbours.md](neighbour
 
 What we have not found elsewhere:
 
+- a learner that tells two running clusters apart by what a repair does to copies of them, [tested blind](learned-states.md#two-live-clusters-that-look-the-same), and then on machines that were never copied;
 - one live position labelled twice, by whole copies and by files-only copies, for every command that can be given there;
 - two students taught from the same conversations with the same settings, where the only difference is whether the teacher's copies kept the memory;
-- a runbook solved to the shortest winning sequence on running services, with [audits](design.md#the-solver).
+- a runbook solved to the shortest winning sequence on running services, with [audits](design.md#the-audits).
 
 ## How dangerous commands are checked today
 

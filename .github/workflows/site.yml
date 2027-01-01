@@ -2,9 +2,9 @@ name: site
 on:
   push:
     branches: [main]
-    paths: [site/**, docs/view.html, results/exam.json, .github/workflows/site.yml]
+    paths: [site/**, docs/view.html, .github/workflows/site.yml]
   pull_request:
-    paths: [site/**, docs/view.html, results/exam.json, .github/workflows/site.yml]
+    paths: [site/**, docs/view.html, .github/workflows/site.yml]
   workflow_dispatch:
 permissions:
   contents: read

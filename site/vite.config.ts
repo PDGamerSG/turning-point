@@ -16,8 +16,8 @@ const SHOWN = [
 ];
 
 /**
- * The site shows no number of its own for these two. The solved tables come from docs/view.html, which a
- * Python test keeps equal to results/, and the exam's scores from results/exam.json.
+ * The map shows no number of its own. The solved tables come from docs/view.html, which a Python test
+ * keeps equal to results/.
  */
 function committedResults(): Plugin {
   const id = "virtual:results";
@@ -34,8 +34,7 @@ function committedResults(): Plugin {
         if (!found) throw new Error(`docs/view.html has no incident ${name}`);
         return found;
       });
-      const { scores } = JSON.parse(readFileSync(repo("results/exam.json"), "utf8"));
-      return `export const tables = ${JSON.stringify(tables)};\nexport const scores = ${JSON.stringify(scores)};`;
+      return `export const tables = ${JSON.stringify(tables)};`;
     },
   };
 }
