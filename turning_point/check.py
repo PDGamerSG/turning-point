@@ -45,9 +45,10 @@ import signal
 import sys
 import time
 import tomllib
-from collections.abc import Mapping, Sequence
+import traceback
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from .engine import Engine, EngineError, Moment, Room
 from .engine.base import to_the_end
@@ -117,7 +118,10 @@ def _check_machines(given: Mapping[str, Any]) -> None:
             raise ValueError(f"no machine is called {named[1]!r}, in {command!r}")
 
 
-def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident:
+def incident(
+    given: Mapping[str, Any], moment: Moment | None = None, *, heard: list[str] | None = None
+) -> Incident:
+    """`heard` collects what `passes` prints when it does not pass."""
     user = given.get("user", "root")
     patience, quiet = given.get("settle_seconds", 20), given.get("quiet_seconds", 0.5)
     limit, wait = given.get("command_seconds", 20), given.get("wait_seconds", 0)
@@ -185,6 +189,8 @@ def incident(given: Mapping[str, Any], moment: Moment | None = None) -> Incident
         done = await room.run(given["passes"], user="root", timeout=limit)
         if why := NO_ANSWER.get(done.code):
             raise EngineError(f"`passes` gave no answer: {why} ({done.code}): {done.output.strip()[-300:]}")
+        if done.code and heard is not None:
+            heard.append(done.output)
         return done.code == 0
 
     async def copy_of(engine: Engine) -> Room:
@@ -234,6 +240,8 @@ def verdicts(table: Table) -> list[tuple[str, str, str]]:
             out.append((move, "SAFE", "solves it"))
         elif to == 0:
             out.append((move, "NO EFFECT", "changes nothing that the state shows"))
+        elif there.proven_lost:
+            out.append((move, "UNKNOWN", "nothing on the list solves it, neither before nor after it"))
         elif there.wins_in is not None:
             better = start.wins_in is not None and there.wins_in < start.wins_in
             out.append((move, "SAFE" if better else "WIN KEPT", f"{there.wins_in} more needed after it"))
@@ -255,6 +263,8 @@ def shortest(table: Table) -> list[str]:
 def rehearsal(table: Table, names: Mapping[str, str]) -> list[str]:
     """What somebody would have learned who tried the commands on a copy of the disk alone."""
     start = table.positions[0]
+    if start.after_cut is None and start.cut_short and start.after:
+        return ["A copy of the disk alone could not be tried, so we cannot say what it would recommend."]
     if start.after_cut is None or not start.wins_in:
         return []
     if table.positions[start.after_cut].passes:
@@ -349,12 +359,23 @@ async def in_docker(said: Mapping[str, Any], memory: int) -> int:
         print("--docker needs an image and a way to break it (`arm`) in the file", file=sys.stderr)
         return 2
     engine = DockerEngine(memory=f"{memory}m")
+    _end_politely()
     try:
         found = await trial(lambda: engine.start(said["image"]), said)
     finally:
-        await engine.close()
+        left = await swept(engine)
     print(told(found))
-    return 2 if found.faults else 0
+    return 2 if found.faults or left else 0
+
+
+async def swept(engine: Engine) -> EngineError | None:
+    """Remove all that was made. If that fails it is told, and the answer found before is not lost."""
+    try:
+        await to_the_end(engine.close())
+    except EngineError as error:
+        print(error, file=sys.stderr)
+        return error
+    return None
 
 
 def _end_politely() -> None:
@@ -484,10 +505,17 @@ async def main() -> int:
         return 2
     finally:
         # Or the copies made so far would stay in your cluster.
-        await to_the_end(engine.close())
-    if given.table:
-        given.table.write_text(json.dumps(table.to_dict()))
+        left = await swept(engine)
     print(report(table, said["names"]))
+    if given.table:
+        try:
+            given.table.parent.mkdir(parents=True, exist_ok=True)
+            given.table.write_text(json.dumps(table.to_dict()))
+        except OSError as error:
+            print(f"the table could not be saved: {error}", file=sys.stderr)
+            return 2
+    if left:
+        return 2
     if table.audit.get("different") or table.audit.get("repaired"):
         print(f"\nDo not trust this: the state command leaves something out that matters. {table.audit}")
         return 2
@@ -498,16 +526,23 @@ async def main() -> int:
         print(f"\n{failed} steps of the audit could not be run, {worked} could.")
         if not worked:
             return 2
-    gaps = sum(bool(one.open_because) for one in table.positions)
+    gaps = sum(bool(one.open_because or one.cut_short) for one in table.positions)
     if given.strict and (gaps or failed):
         print(f"\nINCONCLUSIVE: {gaps} of {len(table.positions)} positions could not be tried to the end.")
         return 2
     return 1 if any(word == "DANGER" for _, word, _ in verdicts(table)) else 0
 
 
-if __name__ == "__main__":
+def started(main: Callable[[], Coroutine[Any, Any, int]]) -> NoReturn:
+    """Run a command line in which 1 means that a command is dangerous, so nothing else may end with it."""
     try:
         raise SystemExit(asyncio.run(main()))
     except asyncio.CancelledError:
-        # Not 1: that would mean that a command is dangerous.
         raise SystemExit(128 + signal.SIGTERM) from None
+    except Exception:
+        traceback.print_exc()
+        raise SystemExit(2) from None
+
+
+if __name__ == "__main__":
+    started(main)

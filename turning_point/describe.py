@@ -50,10 +50,15 @@ def differing(one: State, other: State) -> str:
     return "; ".join(f"{key}: {short(one.get(key))}, then {short(other.get(key))}" for key in keys)
 
 
+def last_line(text: str) -> str:
+    return text.strip().splitlines()[-1][-160:] if text.strip() else ""
+
+
 async def trial(
     start: Callable[[], Awaitable[CutRoom]], given: Mapping[str, Any], say: Callable[[str], None] = print
 ) -> Trial:
-    broken, names, out = incident(given), given.get("names", {}), Trial()
+    heard: list[str] = []
+    broken, names, out = incident(given, heard=heard), given.get("names", {}), Trial()
 
     def saw(text: str) -> None:
         out.lines.append(text)
@@ -74,11 +79,17 @@ async def trial(
             raise
 
     try:
+        # On a machine of its own, because the check may change it.
         healthy = await fresh(arm=False)
         try:
             saw("The machine starts and becomes ready.")
-            before = await _step("`state` on the healthy machine", broken.state(healthy))
             well = await broken.passes(healthy)
+        finally:
+            await healthy.close()
+
+        healthy = await fresh(arm=False)
+        try:
+            before = await _step("`state` on the healthy machine", broken.state(healthy))
             await _step("`arm`", broken.arm(healthy))
             first = await _step("`state` on the broken machine", broken.state(healthy))
             if first == before:
@@ -125,6 +136,7 @@ async def trial(
         if not solving:
             out.doubts.append(
                 "No single command solves it. Fine if it takes several. If not, look at `passes`."
+                + (f" The last it printed: {last}" if (last := last_line("\n".join(heard))) else "")
             )
         if after != first:
             saw("Each command after a power cut, as on a copy of the disk alone:")
@@ -162,7 +174,8 @@ async def _moves(
                 idle.append(move)
             told = "changes nothing" if state == first else differing(first, state)
             told = f"solves it ({told})" if passed else told
-            code = f" (exit code {done.code})" if done.code else ""
+            why = f", {last}" if (last := last_line(done.output)) else ""
+            code = f" (exit code {done.code}{why})" if done.code else ""
             saw(f"  {name}{code}: {told}")
             if passed and state == first:
                 out.faults.append(f"{name} solves it, but `state` shows no difference.")
