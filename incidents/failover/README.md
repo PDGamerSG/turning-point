@@ -44,6 +44,52 @@ A connection has two ends. We opened the same instant eight times. Each time ano
 
 Nothing had been silent. [restic](../restic/README.md) was misled by the same jump. We raised the two timeouts to two hours in this incident, so that the copies stay true to the original. With [our patch to Virtax](../../virtax-patch/README.md) the defaults work too. The log is in [late-copy.txt](../../results/failover/late-copy.txt).
 
+## Can the shop see the danger from order counts alone?
+
+At the start the shop has confirmed no orders in this batch. Stop the old primary and
+the counts stay the same. Both copies fail the check. **Promote the standby** is the
+shortest test that tells them apart.
+
+| Before promotion | Confirmed before | Found before | Confirmed after | Found after | Check after |
+|---|---:|---:|---:|---:|---|
+| Start (state 0) | 0 | 0 | 3 | 0 | Fails (state 1) |
+| Old primary stopped (state 2) | 0 | 0 | 3 | 3 | Passes (state 3) |
+
+The [thin description](incident-thin.toml) counts receipts and how many of those
+orders the shop finds on the server taking new orders. Both database machines report
+`{}`. The learner also sees whether a separate copy passes the checkout test.
+It found four states. Every other pair differs at once. The old connection explains
+the difference in the [memory experiment](#whose-memory). The counts alone cannot
+identify its cause.
+
+From the start, promotion is **DANGER**. Stopping the old primary, restarting it or
+restarting the shop is **SAFE**. Each leads to state 2, one promotion from success.
+Waiting has **NO EFFECT**. A power cut also reaches state 2, but cannot be part of
+a repair. The shortest repair reported was to stop the old primary, then promote.
+
+We [compared](../../scripts/compare_failover.py) all five starting verdicts and
+that shortest repair, including its length. All agreed with the [full recording](../../results/failover/table.json).
+That recording stops at the loss. The learner tried all five commands and the cut
+there. Each returned to the loss. Those later steps have no recorded answer to
+compare against. The [old check on counts](../../results/learned/failover-old-solver.txt)
+refused all five verdicts after three audit disagreements.
+
+| Run on 1 January 2027 | Sequences | Groups of three | Machines | Learner time | Table and certificate |
+|---|---:|---:|---:|---:|---|
+| [First](https://github.com/PDGamerSG/turning-point/actions/runs/53160626057) | 277 | 1,211 | 3,633 | 44 min 25 s | [First result](../../results/learned/failover-counts.json) |
+| [Repeat with the revised learner](https://github.com/PDGamerSG/turning-point/actions/runs/53167973867) | 196 | 851 | 2,553 | 38 min 51 s | [Repeat result](../../results/learned/failover-counts-repeat.json) |
+
+The [prediction](../LEARNED-PREDICTION.md#three-machines-with-only-the-order-counts)
+got the four states, witness, verdicts, repair and certificate right. We estimated
+3,600 machines and 107 minutes for the first run. It took 33 more machines and
+about 63 fewer minutes. The repeat used a smaller set of tests and found the same
+transitions and witnesses. Both runs used two repeats, six machine places and
+384 MiB per machine. Neither reported a failed test or conflicting observations.
+
+The tables cover every sequence **if** copies behave like the original, the listed
+commands and power cut are deterministic, and there are at most five distinguishable
+states (four found plus one assumed). Testing cannot prove these assumptions.
+
 ## How three machines become one room
 
 [`engine/group.py`](../../turning_point/engine/group.py). The solver is the same as for one machine.

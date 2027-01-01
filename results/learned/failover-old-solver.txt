@@ -1,0 +1,18 @@
+failover-thin: audit: a state never seen before: {'primary': {}, 'standby': {}, 'app': {'confirmed': 3, 'found': 3}}
+failover-thin: audit at position 0: First (the start), standby: /incident/standby.sh promote led to position 1. On replay (power cut from position 0), standby: /incident/standby.sh promote led to a state outside the table.
+failover-thin: audit: a state never seen before: {'primary': {}, 'standby': {}, 'app': {'confirmed': 3, 'found': 3}}
+failover-thin: audit at position 0: First (the start), standby: /incident/standby.sh promote led to position 1. On replay (primary: /incident/primary.sh stop from position 0), standby: /incident/standby.sh promote led to a state outside the table.
+failover-thin: audit: a state never seen before: {'primary': {}, 'standby': {}, 'app': {'confirmed': 3, 'found': 3}}
+failover-thin: audit at position 0: First (the start), standby: /incident/standby.sh promote led to position 1. On replay (app: /incident/shop.py restart from position 0), standby: /incident/standby.sh promote led to a state outside the table.
+failover-thin: 2 positions, 67 machines
+
+  UNKNOWN   promote the standby      the audit disagreed at position 0
+  UNKNOWN   stop the old primary     the audit disagreed at position 0
+  UNKNOWN   restart the old primary  the audit disagreed at position 0
+  UNKNOWN   restart the shop         the audit disagreed at position 0
+  UNKNOWN   wait                     the audit disagreed at position 0
+
+No way out was found, and not everything could be tried.
+Audit at position 0: First (the start), standby: /incident/standby.sh promote led to position 1. On replay (power cut from position 0), standby: /incident/standby.sh promote led to a state outside the table.
+
+Do not trust this: the state command leaves something out that matters. {'merges_checked': 6, 'cut_merges_checked': 2, 'grades_compared': 6, 'moves_compared': 36, 'cuts_compared': 6, 'repeats_checked': 4, 'different': 3, 'failed': 0, 'lost_checked': 0, 'moves_from_lost': 0, 'repaired': 0}
