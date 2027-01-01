@@ -43,6 +43,8 @@ class Gate:
     def __init__(
         self, engine: Engine, broken: Incident, *, keep: Keep = "whole", max_positions: int = 200
     ) -> None:
+        if broken.probe:
+            raise EngineError("the gate cannot use `probe` yet; take that line out of the file to ask it")
         self.engine, self.broken, self.keep, self.max_positions = engine, broken, keep, max_positions
         self.known: dict[str, Position] = {}
         self.solving = asyncio.Lock()

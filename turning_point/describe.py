@@ -18,6 +18,7 @@ from .check import incident
 from .engine import EngineError, Result
 from .solve import Incident, State
 
+MOVE_LIMIT = 8  # Including the first try.
 MISSING = {126: "cannot be executed", 127: "was not found"}
 
 
@@ -179,20 +180,23 @@ async def _moves(
             saw(f"  {name}{code}: {told}")
             if passed and state == first:
                 out.faults.append(f"{name} solves it, but `state` shows no difference.")
-            if state != first and await _endless(room, broken, move, state):
-                doubt = f"{name}: every repeat gives a new state, so the solver would never be done. "
-                doubt += "Cap the count"
-                doubt += ' in `state`: print "2 or more" where a third time makes nothing worse.'
-                out.faults += [doubt] if doubt not in out.faults else []
+            if state != first and await _keeps_changing(room, broken, move, first, state):
+                doubt = (
+                    f"{name}: {MOVE_LIMIT} tries in a row gave {MOVE_LIMIT} new states. "
+                    "If this continues, the solver may reach its position limit. "
+                    "Cap a count in `state` only if larger values make no difference."
+                )
+                if doubt not in out.doubts:
+                    out.doubts.append(doubt)
         finally:
             await room.close()
     return solving, idle
 
 
-async def _endless(room: CutRoom, broken: Incident, move: str, state: State) -> bool:
-    """Given again and again, does the command lead to a new state each time?"""
-    seen = [state]
-    for _ in range(3):
+async def _keeps_changing(room: CutRoom, broken: Incident, move: str, first: State, state: State) -> bool:
+    """A changing prefix is a warning, since even a long migration may eventually stop."""
+    seen = [first, state]
+    for _ in range(MOVE_LIMIT - 1):
         if broken.beyond_repair(seen[-1]):
             return False
         await room.run(move, user=broken.user, timeout=broken.move_seconds)
@@ -200,7 +204,7 @@ async def _endless(room: CutRoom, broken: Incident, move: str, state: State) -> 
         if again in seen:
             return False
         seen.append(again)
-    return True
+    return not broken.beyond_repair(seen[-1])
 
 
 async def _step[T](what: str, doing: Awaitable[T]) -> T:

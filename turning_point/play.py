@@ -224,7 +224,7 @@ def position(table: Table, at: int) -> list[str]:
         rows.append(("best", "nothing more to do"))
     elif best := table.best(at):
         rows.append(("best", leads(table, at, best)))
-    losing = [move for move in table.moves if move in here.after and _lost(table, here.after[move])]
+    losing = [move for move in table.moves if move in here.trusted_moves and _lost(table, here.after[move])]
     if losing and here.wins_in is not None:
         rows.append(("loses", leads(table, at, losing)))
     if says := advised(table, at):
@@ -297,6 +297,7 @@ def chart(table: Table) -> str:
     top = [
         headline(table),
         effort(table),
+        *table.audit_notes(),
         "",
         f"Every position was tried with these {len(table.moves)} commands, each in a whole copy of its own:",
         *(f"  {move}" for move in table.moves),
@@ -468,6 +469,10 @@ def rows(head: Sequence[str], body: Iterable[Sequence[str]]) -> str:
     return "\n".join(f"| {' | '.join(map(cell, line))} |" for line in lines)
 
 
+def _audit_warning(table: Table) -> str:
+    return "".join(f"{note}\n\n" for note in table.audit_notes())
+
+
 def solved_page(table: Table) -> str:
     kinds, seen = counted(table), findings([table])
     counts = [
@@ -487,7 +492,7 @@ def solved_page(table: Table) -> str:
         ("... files-only copies find no way", seen.files_silent),
     ]
     body = rows(["", table.name], [(name, str(count)) for name, count in counts])
-    top = f"## {table.name}\n\n{body}\n\n<details><summary>The map</summary>"
+    top = f"## {table.name}\n\n{_audit_warning(table)}{body}\n\n<details><summary>The map</summary>"
     return f"{top}\n\n```text\n{chart(table)}\n```\n\n</details>\n"
 
 
@@ -511,6 +516,7 @@ def opened_page(table: Table, at: int, seen: Sequence[Seen]) -> str:
     head = ["Command", "Recommended by", "What changed", "Table", "Grader on this copy", "Agree"]
     return (
         f"### {table.name}, position {at}, opened again\n\n"
+        f"{_audit_warning(table)}"
         f"A fresh machine, armed and brought here by: {written(way(table, at))}. "
         f"Its fingerprint is the expected one. Each command ran in its own whole copy.\n\n"
         f"{rows(head, body)}\n"

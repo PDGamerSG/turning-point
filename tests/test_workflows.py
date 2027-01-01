@@ -92,3 +92,14 @@ def test_a_crash_of_virtaxs_own_tests_is_not_forgotten(tmp_path, crash, good):
     *) echo "test slow ... FAILED"; echo "{crash.replace("`", "")}"; exit 101 ;; esac"""
     done, _ = shell(f"work={tmp_path}\n{text}\ntested --package x", tmp_path, cargo=cargo)
     assert (done.returncode == 0) == good
+
+
+def test_the_group_comparison_can_run_manually_without_starting_on_a_draft():
+    workflow = (GITHUB / "workflows/group.yml").read_text()
+    assert "workflow_dispatch:" in workflow
+    assert "ready_for_review" in workflow
+    comparison = workflow.split("  one-instant:\n")[1]
+    assert "if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft" in comparison
+    assert 'how: ["", "--careless"]' in comparison
+    assert "scripts/prove_group.py --captures 20" in comparison
+    assert "actions/upload-artifact@" in comparison

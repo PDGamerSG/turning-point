@@ -2,6 +2,8 @@
 
 A fair objection to our other incidents: we arranged them ourselves. The three here were written by other people, for courses. **The fault, the check that says "solved" and the reference solution are the authors', unchanged.** We did not know the incidents before, and we do not know the authors. Ours are the list of commands, the look at the state, and the machine around it.
 
+We also ran [a whole course of 26 labs](COURSE.md), each with the same four choices. The third incident here is one of them.
+
 | | What is broken | Written by |
 |---|---|---|
 | [`10-final-incident`](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be/labs/scenarios/10-final-incident), the final challenge | Three things at once in a shop with a MySQL primary and a replica. A colleague's uncommitted stock correction blocks every checkout. A new API query reads a whole table. The replica has stopped, because a row was deleted there | [DBRE Academy](https://github.com/MoiToiTech/dbre-academy/tree/69117c01abb3dd14a1edc5e84861e37f2f7e98be), code Apache-2.0 |
@@ -60,6 +62,10 @@ One more thing that the check does not ask: whoever restores the row twice leave
 | wait 25 seconds | no effect | yes |
 
 **A copy of the disk alone** recommends: restart the databases, then run the migration again. On the live machine that works too. It takes two commands where one is enough, and nothing is lost for good. Here a disk copy would have been good enough. [The table](../../results/others/metadata-lock.json).
+
+**Our audit rejected two later runs.** Of ten runs whose tables we kept, eight had no difference, the one above among them. In [one](https://github.com/PDGamerSG/turning-point/actions/runs/53120726543) and [another](https://github.com/PDGamerSG/turning-point/actions/runs/53125550591), both on 1 January, the verdicts were the same, but one state that had passed the authors' check failed it when it was entered another way. So these two runs count as no answer.
+
+We think we know why. The check asks whether the connection that held the lock is gone, by its number. MySQL counts its connections from the start again after a restart. So the check's own connection can get that number, and is then taken for the old one. On a plain MySQL 8.4 we saw just that, in one of 60 questions after a restart. Both states that failed come after a restart of the databases. The runs did not keep what the check printed, so we cannot prove it. The restart is our addition to the list, and the authors' solution needs none. Our look at the state does not show this counter.
 
 ### 07-disk-full-nothing-there
 
