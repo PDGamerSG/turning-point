@@ -53,6 +53,7 @@ jobs:
           POOL_SIZE: 72GiB
       - name: Let the worker promise twice its memory
         # Copies share most of it, and the promise is the limit, not the memory (results/depth.md).
+        working-directory: ${{ runner.temp }}/virtax
         run: |
           sed -i -E '/^outside = /a overcommit = 2.0' cluster.toml
           ./virtax-install-linux-x86_64 up cluster.toml
