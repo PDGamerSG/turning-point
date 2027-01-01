@@ -158,7 +158,7 @@ with fewer machines.
 
 ## Two live clusters that look the same
 
-Before any live trial, here is the [prediction](../results/learned/live-prediction.json).
+Before any live trial, here is the [prediction](../results/learned/live/prediction.json).
 Give the learner only the grade and a signal that the shop has settled. Use one
 extra state and two repeats. The draw decides which cluster is which.
 
