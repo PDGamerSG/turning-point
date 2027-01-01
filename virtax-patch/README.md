@@ -244,6 +244,17 @@ answer, and the cluster must have raised its rules to 16.
 package with both patches in place. The workflow does it for the three packages
 that the patches change.
 
+Until 1 January 2027 the worker's tests were sometimes red on GitHub's runners:
+20 or more of them could not make their disks. In [a run that logged the reason](https://github.com/PDGamerSG/turning-point/actions/runs/53132115367/job/164530810197)
+Linux could not allocate memory to start `e2fsck` or `tune2fs`. Our build script
+had set a stack of 64 MiB for the compiler, and the tests got it too, for each of
+their 570 threads. Now only the compiler gets it. The tests that need root run one
+at a time, because two that remove large folders within a time limit slowed each
+other down. [All 1,316 tests of the worker passed](https://github.com/PDGamerSG/turning-point/actions/runs/53134934983/job/164539557440)
+on the first try. We did not change or skip a test. What we cannot say: the old
+setting passed most of the time too, and in three runs without our patches we did
+not see the failure. So a few green runs do not show that it never comes back.
+
 ### Read the proof
 
 Both modes use one patched worker. Default rows exercise its stock clock
