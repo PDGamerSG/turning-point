@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       files:
-        description: "File or glob, for example incidents/postgres-queue/*-thin.toml. Empty runs all three."
+        description: "File or glob, for example incidents/postgres-queue/*-thin.toml. Empty runs all four."
         type: string
         default: ""
       extra:
@@ -35,9 +35,10 @@ jobs:
         run: |
           [[ "$EXTRA" =~ ^[0-9]+$ ]] || { echo "::error::extra must be a nonnegative integer"; exit 1; }
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then FILES=incidents/postgres-queue/dead-thin.toml; fi
-          # Only these files have a full recording to compare against.
+          # The failover recording only supports a comparison from the start.
           files=$(
-            for file in incidents/postgres-queue/{live,dead}-thin.toml incidents/postgres/batch-live-thin.toml; do
+            for file in incidents/postgres-queue/{live,dead}-thin.toml incidents/postgres/batch-live-thin.toml \
+                        incidents/failover/incident-thin.toml; do
               if [[ "$file" == ${FILES:-*} ]]; then echo "$file"; fi
             done | jq -Rsc 'split("\n") | map(select(length > 0))'
           )
@@ -51,7 +52,7 @@ jobs:
       matrix:
         file: ${{ fromJSON(needs.find.outputs.files) }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 180
+    timeout-minutes: ${{ matrix.file == 'incidents/failover/incident-thin.toml' && 300 || 180 }}
     env:
       FILE: ${{ matrix.file }}
       EXTRA: ${{ inputs.extra || '1' }}
@@ -76,15 +77,21 @@ jobs:
             incidents/postgres-queue/live-thin.toml) full=postgres-queue-live ;;
             incidents/postgres-queue/dead-thin.toml) full=postgres-queue-dead ;;
             incidents/postgres/batch-live-thin.toml) full=postgres-batch-live ;;
+            incidents/failover/incident-thin.toml) full=failover ;;
             *) exit 1 ;;
           esac
+          options=(--compare "results/incidents/$full.json")
+          if [[ "$full" == failover ]]; then
+            # Six places fit two groups. Compare separately after the certificate is saved.
+            options=(--rooms 6 --memory 384 --repeats 2)
+          fi
           failed=0
           for view in state nothing; do
-            if [[ "$view" == nothing && "$full" == postgres-batch-live ]]; then continue; fi
+            if [[ "$view" == nothing && ( "$full" == postgres-batch-live || "$full" == failover ) ]]; then continue; fi
             prefix="runs/learn/$view"
             code=0
             uv run python -m turning_point.learn "$FILE" --image "$ROOM_IMAGE" --extra "$EXTRA" \
-              --see "$view" --out "$prefix.json" --compare "results/incidents/$full.json" \
+              --see "$view" --out "$prefix.json" "${options[@]}" \
               > "$prefix.txt" 2>&1 || code=$?
             echo "$code" > "$prefix.exit"
             cat "$prefix.txt"
@@ -93,6 +100,13 @@ jobs:
             if (( code > 1 )) || ! jq -e '.certificate.certified == true' "$prefix.json" >/dev/null; then
               echo "::error::No certified answer for $full with $view"
               failed=1
+            elif [[ "$full" == failover ]]; then
+              if ! uv run python scripts/compare_failover.py "$prefix.json" > "$prefix-start.txt"; then
+                echo "::error::The starting verdicts or shortest repair differ"
+                failed=1
+              fi
+              cat "$prefix-start.txt"
+              { echo '### Comparison from the start only'; echo '```'; cat "$prefix-start.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             fi
           done
           # An audit refusal is expected. A missing baseline table is a failed run.
