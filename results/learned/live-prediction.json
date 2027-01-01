@@ -1,0 +1,8 @@
+{
+  "source": "Replay estimate before the blind live runs",
+  "extra": 1,
+  "repeats": 2,
+  "orders": [41, 42, 43],
+  "kept": {"promotion": "DANGER", "rows": 4, "machines": 3837, "found": 0, "stop_first": 3},
+  "restarted": {"promotion": "SAFE", "rows": 2, "machines": 969, "found": 3, "stop_first": 3}
+}
