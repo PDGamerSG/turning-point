@@ -65,8 +65,21 @@ final-incident)
     on_replica="'new_indexes', $INDEXES, 'payment', $PAYMENT"
     ;;
 metadata-lock)
+    # The check looks for this number, even after a restart. A health check connects every 3 s.
+    # Two looks must not agree while the number is still ahead. Count down in the same query
+    # that reads the state, and show when that very query got the number.
+    number="'stopped'"
+    if up dbre-primary-1; then
+        blocker=$(docker exec dbre-primary-1 cat /tmp/dbre-03-metadata-lock/blocker.connid)
+        [[ $blocker =~ ^[0-9]+$ ]] || { echo "invalid blocker number" >&2; exit 1; }
+        number="CASE
+            WHEN CONNECTION_ID() = $blocker THEN 'this look'
+            WHEN EXISTS (SELECT 1 FROM performance_schema.threads WHERE PROCESSLIST_ID = $blocker) THEN 'in use'
+            WHEN CONNECTION_ID() < $blocker THEN CONCAT($blocker - CONNECTION_ID(), ' to go')
+            ELSE 'past' END"
+    fi
     waiting="FROM performance_schema.processlist WHERE STATE = 'Waiting for table metadata lock'"
-    on_primary="'report_is_open', $(is_open app), 'column', $COLUMN,
+    on_primary="'report_is_open', $(is_open app), 'blocker_number', $number, 'column', $COLUMN,
         'migrations_waiting', (SELECT COUNT(*) $waiting AND INFO LIKE 'ALTER%'),
         'reads_waiting', (SELECT COUNT(*) $waiting AND INFO LIKE 'SELECT%')"
     on_replica="'column', $COLUMN"
