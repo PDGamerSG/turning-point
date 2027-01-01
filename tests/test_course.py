@@ -26,6 +26,8 @@ LABS = [f"{i:02}" for i in range(1, 27)]
 def test_whole_course(tmp_path):
     workflow = (ROOT / ".github/workflows/course.yml").read_text()
     assert re.findall(r'"(\d\d)"', workflow) == LABS
+    # The commit before a push can be many commits back. Unless it is there, all 26 trials start again.
+    assert "fetch-depth: 0" in workflow.split("  solve:")[0]
     page = (HERE / "COURSE-PREDICTION.md").read_text()
     names = re.findall(r"^\| (\d\d) ([a-z0-9-]+) \|", page, re.M)
     assert [lab for lab, _ in names] == LABS
