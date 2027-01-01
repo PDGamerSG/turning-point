@@ -122,6 +122,7 @@ The exam is fixed in [exam-plan.md](exam-plan.md), and that file decides if this
 | `turning_point/solve.py`, `solve_job.py` | The solver, and a job that solves many incidents |
 | `turning_point/play.py` | Read one table; open a position again |
 | `turning_point/check.py` | Solve an incident that somebody else describes in a file, or a running machine of theirs |
+| `turning_point/ask.py` | Ask a solved table a second question, without any machine |
 | `turning_point/paper.py` | The rules of the room written a second time, on paper, to compare with solved tables |
 | `turning_point/agent.py`, `model.py` | One command per turn, against a local open model |
 | `turning_point/teach.py`, `prepare.py`, `dataset.py`, `train.py` | From tables and attempts to two adapters |

@@ -4,6 +4,8 @@
 
 **The incidents in public software, the same way.** Choose **incidents** and press **Run workflow**. Every file in [`incidents/`](../incidents) except restic, which has no trusted map yet, is solved on a runner of its own, in about five minutes each (Graphile Worker needs about 35, because its wait takes 100 seconds), and its verdicts are on the run's summary page.
 
+**The incidents that others wrote.** Choose **others** and press **Run workflow**. Each machine holds Docker and the authors' whole lab. The box **whole** runs the big one with all its commands, which had no answer so far. [What they are](../incidents/others/README.md).
+
 **On your own Virtax.** Set `VIRTAX_API` (a bare address such as `10.0.0.5`, without `http://`) and `VIRTAX_API_KEY`. The room is an OCI image that your workers must be able to pull. [`scripts/room-image.sh`](../scripts/room-image.sh) builds it and serves it from a registry on a Linux machine with Docker:
 
 ```sh

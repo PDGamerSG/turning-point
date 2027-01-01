@@ -1,0 +1,65 @@
+# Incidents that others wrote, with their own fault, check and solution. One machine holds Docker and their whole lab.
+name: others
+on:
+  workflow_dispatch:
+    inputs:
+      whole: { description: "the final challenge with all ten commands instead; takes about six hours", type: boolean, default: false }
+  pull_request:
+    paths: ["incidents/others/**", ".github/workflows/others.yml"]
+concurrency:
+  group: others-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash  # with pipefail
+jobs:
+  solve:
+    name: ${{ matrix.incident }}
+    strategy:
+      fail-fast: false
+      matrix:
+        incident: ${{ fromJSON(inputs.whole && '["dbre-academy/final-incident"]' || '["dbre-academy/final-incident-four", "dbre-academy/metadata-lock", "devops-labs/disk-full"]') }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 350
+    env:
+      FILE: incidents/others/${{ matrix.incident }}.toml
+      SHAPE: --memory 2560 --cpus 2 --rooms ${{ startsWith(matrix.incident, 'dbre-academy/final') && 2 || 3 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make room on the disk
+        run: |
+          # Every state keeps its memory and its disk. These tools of the runner are not ours and not used.
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /usr/local/.ghcup /opt/hostedtoolcache/CodeQL \
+            /usr/share/swift /opt/microsoft /opt/google
+          df -h /
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --extra virtax
+      - name: Build the authors' own image with their script
+        run: '"$(dirname "$FILE")/prepare.sh"'
+      - run: ./scripts/room-image.sh "$(dirname "$FILE")"
+      - run: ./scripts/install-virtax.sh
+        env:
+          POOL_SIZE: 72GiB  # every state keeps the memory of a whole lab
+      - name: Check every command
+        run: |
+          mkdir -p runs/others
+          name=$(basename "$FILE" .toml)
+          # 0 and 1 are answers. Anything else is none, and the job must say so.
+          code=0
+          uv run python -m turning_point.check "$FILE" --strict $SHAPE \
+            --max-positions 300 --table "runs/others/$name.json" > "runs/others/$name.txt" || code=$?
+          cat "runs/others/$name.txt"
+          { echo "### $name"; echo '```'; cat "runs/others/$name.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -gt 1 ]; then echo "::error::$name has no conclusive answer (exit code $code)"; exit "$code"; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: others-${{ strategy.job-index }}
+          path: runs/others
+      - name: Virtax logs
+        if: failure()
+        run: |
+          df -h / && free -m
+          sudo journalctl -u 'virtax-*' --no-pager -o cat | grep -E ' (WARN|ERROR) ' | cut -c1-400 | tail -n 150
