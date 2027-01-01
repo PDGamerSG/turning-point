@@ -45,11 +45,15 @@ if [[ $what == test ]]; then
     cargo fetch --locked
     # The compiler overflows its usual stack on some of the tests.
     export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
+    known=a_control_node_that_takes_no_connection_holds_no_proposal_up
+    git apply --reverse --index "$here/fence.patch"
+    cargo test --locked -p virtax-cluster --test proposing -- --exact $known
+    echo "Without the patch $known passes."
+    git apply --index "$here/fence.patch"
     cargo clippy --locked -p virtax-cluster -p virtax-control --all-targets
     log=$out/tests.log
     # One test founds a new cluster with two of its three nodes. With the patch a new cluster needs all three. So this
     # test fails, and that is one of the limits we name. It is run alone, and has to fail for the page to be true.
-    known=a_control_node_that_takes_no_connection_holds_no_proposal_up
     if cargo test --locked -p virtax-cluster --test proposing -- --exact $known; then
         echo "$known passes: the page says it does not" >&2
         exit 1

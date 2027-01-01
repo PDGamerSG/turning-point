@@ -19,10 +19,15 @@ and [`judge.py`](judge.py) counts them. The change is its eighth version,
 | 2. A change through V within 10 s | not asked | 12 of 12, in 3.1 to 4.0 s |
 | 3. A new cluster takes a change within 30 s (`new`) | 10 of 10 | 10 of 10, in 0.6 to 3.4 s |
 | 4. Killed twice, it stays behind the fence (`again`) | not asked | 12 of 12, nothing missing |
-| 5. Virtax's `agreeing` tests, unchanged | not run by us | AGREEING |
+| 5. Virtax's `agreeing` tests, unchanged | not run by us | 11 of 11 pass |
 
 With every disk kept, a change was missing in 0 of 10 runs of the released build, and
 in 0 of 12 with the change.
+
+The 20 tests of the change itself pass too. One test of Virtax outside `agreeing` fails
+with the change, by design. The [limits](README.md#limits) name it.
+
+**Gate 1 passes with this version.**
 
 ## Three faults of the fourth version
 
