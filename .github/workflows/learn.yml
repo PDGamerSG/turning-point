@@ -1,5 +1,7 @@
 name: learn
 on:
+  push:
+    branches: [run/learn-2]
   workflow_dispatch:
     inputs:
       files:
