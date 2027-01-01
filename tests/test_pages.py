@@ -210,3 +210,25 @@ def test_the_map_the_judges_open_is_the_incident_the_page_talks_about():
     page = (ROOT / "JUDGES.md").read_text()
     (path,) = re.findall(r"turning_point\.play --table (\S+)", page)
     assert json.loads((ROOT / path).read_text())["name"] == "postgres-queue-live"
+
+
+@pytest.mark.parametrize(
+    ("page", "anchor"),
+    [
+        ("running-it.md", "What it does to your machine"),
+        ("how-it-uses-virtax.md", "A copy of the network"),
+        ("your-own-incident.md", "| `machines`"),
+        ("limits.md", "a running group"),
+    ],
+)
+def test_live_capture_limits_are_beside_the_instructions(page, anchor):
+    text = (ROOT / "docs" / page).read_text()
+    line = next(line for line in text.splitlines() if anchor in line)
+    assert "any image" not in line and "never pauses" not in line
+    for term in ("OCI", "`sh`", "`timeout`", "pause", "original", "`--compare`", "`state`"):
+        assert term in line, term
+
+
+def test_the_template_names_the_image_requirements():
+    text = (ROOT / "docs/template/Dockerfile").read_text()
+    assert all(word in text for word in ("OCI", "`sh`", "`timeout`"))
