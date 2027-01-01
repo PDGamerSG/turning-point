@@ -61,6 +61,7 @@ use crate::type_config::alias::StoredMembershipOf;
 use crate::type_config::alias::VoteOf;
 use crate::utime::Leased;
 use crate::vote::RaftLeaderId;
+use crate::vote::raft_vote::RaftVote;
 use crate::vote::raft_vote::RaftVoteExt;
 
 pub(crate) type Types = UTConfig;
@@ -95,6 +96,8 @@ enum Mistake {
     LeastNotMost,
     /// Each node founds the cluster at once, without saying first that it is ready.
     FoundsUnready,
+    /// It says that it is ready, and does not take the others' highest vote as its own first. So did our eighth version.
+    ReadyForgetsTheFloor,
     /// An empty keep does not get its first entry, with who the control nodes are, before all else.
     NoFirstEntry,
     /// It asks once how far the others are, and waits for that for ever.
@@ -944,7 +947,8 @@ impl World {
             (Mistake::LeastNotMost, Next::Follow { until, .. }) => {
                 *until = others.iter().map(|other| other.last).min().flatten();
             }
-            (Mistake::FoundsUnready, Next::Ready) => next = Next::Found,
+            (Mistake::FoundsUnready, Next::Ready { .. }) => next = Next::Found,
+            (Mistake::ReadyForgetsTheFloor, Next::Ready { floor }) => *floor = None,
             _ => {}
         }
         let (floor, mark) = match next {
@@ -954,7 +958,7 @@ impl World {
                 run.answers.retain(|_, stood| stood.mark == Mark::Open);
                 return Ok((self, 0));
             }
-            Next::Ready => (None, Mark::Ready),
+            Next::Ready { floor } => (floor, Mark::Ready),
             Next::Found => (None, Mark::Open),
             Next::Nearer { until } => (None, Mark::Following { until, unsure }),
             Next::Follow { floor, until } => (Some(floor), Mark::Following { until, unsure }),
@@ -1616,6 +1620,7 @@ fn asked_mistake() -> Mistake {
         "MarkNotKept" => Mistake::MarkNotKept,
         "LeastNotMost" => Mistake::LeastNotMost,
         "FoundsUnready" => Mistake::FoundsUnready,
+        "ReadyForgetsTheFloor" => Mistake::ReadyForgetsTheFloor,
         "NoFirstEntry" => Mistake::NoFirstEntry,
         "AsksOnce" => Mistake::AsksOnce,
         "TrustsItsLog" => Mistake::TrustsItsLog,
@@ -1716,4 +1721,143 @@ fn random_walk() {
         println!("{}", why.chars().take(900).collect::<String>());
         for (n, event) in path.iter().enumerate() { println!("{:>3}. {}", n + 1, event.chars().take(240).collect::<String>()); }
     }
+}
+
+/// Two orders a reviewer of our eighth version found. In both a node gives its vote, loses its disk before the answer
+/// arrives, and starts again while no node holds an entry of a leader yet.
+struct Order(World, Mistake);
+
+impl Order {
+    fn step(&mut self, event: Event) -> Result<(), String> {
+        let text: String = self.0.shown(event).chars().take(110).collect();
+        let (mut next, _) = self.0.after(event, None, self.1).map_err(|Broken(why)| format!("{text}: {why}"))?;
+        next.tidy();
+        self.0 = next;
+        println!("{text}\n    {}", self.0.told());
+        Ok(())
+    }
+
+    /// Brings the first message that is `of` this kind, if there is one.
+    fn brings(&mut self, of: impl Fn(&Message) -> bool) -> Result<bool, String> {
+        match self.0.messages.iter().position(of) {
+            Some(at) => self.step(Event::Deliver(at)).map(|()| true),
+            None => Ok(false),
+        }
+    }
+
+    /// Node `id` asks both others, and decides.
+    fn asks(&mut self, id: u64) -> Result<(), String> {
+        for of in (1..=3).filter(|of| *of != id) {
+            self.step(Event::Answer { of, to: id })?;
+        }
+        self.step(Event::Decide(id))
+    }
+
+    /// All that leader `from` and node `to` have to say to each other.
+    fn talk(&mut self, from: u64, to: u64) -> Result<(), String> {
+        for _ in 0..12 {
+            if !self.brings(|message| {
+                matches!(message, Message::Append { from: f, to: t, .. } if (*f, *t) == (from, to))
+                    || matches!(message, Message::Appended { from: f, to: t, .. } if (*f, *t) == (to, from))
+            })? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Node 2 asks node 1 for its vote with an old call, and if it gets it, they confirm a change.
+    fn second(&mut self) -> Result<bool, String> {
+        self.brings(|message| matches!(message, Message::Vote { from: 2, to: 1, .. }))?;
+        self.brings(|message| matches!(message, Message::Voted { from: 1, to: 2, .. }))?;
+        if self.0.run(2).expect("it runs").eng.leader.is_none() {
+            return Ok(false);
+        }
+        self.talk(2, 1)?;
+        self.step(Event::Write(2))?;
+        self.talk(2, 1)?;
+        Ok(true)
+    }
+}
+
+/// A new cluster. Only node 1 gets the build with the fence, after it lost its disk.
+fn first_order(mistake: Mistake) -> Result<bool, String> {
+    let limits = Limits { terms: 1, writes: 1, crashes: 0, losses: 1, drops: 0, new: true, own: false, upgrade: true, part: false };
+    let mut it = Order(World::begin(limits, mistake), mistake);
+    assert!(it.brings(|message| matches!(message, Message::Vote { from: 3, to: 1, .. }))?, "node 3 asks for votes");
+    it.step(Event::Upgrade(1))?;
+    it.step(Event::Lose(1))?;
+    it.step(Event::Start(1))?;
+    it.asks(1)?;
+    assert!(it.brings(|message| matches!(message, Message::Voted { from: 1, to: 3, .. }))?, "the vote node 1 has forgotten");
+    it.asks(1)?;
+    let second = it.second()?;
+    it.talk(3, 1)?;
+    Ok(second)
+}
+
+/// All three have the fence. The released build ran first: node 3 won term 1 and stopped before its first entry.
+fn second_order(mistake: Mistake) -> Result<bool, String> {
+    let limits = Limits { terms: 2, writes: 1, crashes: 1, losses: 1, drops: 0, new: true, own: true, upgrade: false, part: false };
+    let mut it = Order(World::begin(limits, mistake), mistake);
+    let won = |committed| VoteOf::<Types>::from_leader_id(crate::type_config::alias::LeaderIdOf::<Types> { term: 1, node_id: 3 }, committed);
+    it.0.nodes[2].disk.vote = Some(won(true));
+    it.0.nodes[0].disk.vote = Some(won(false));
+    for id in 1..=3 {
+        it.step(Event::Start(id))?;
+    }
+    for id in [1, 2, 3, 1] {
+        it.asks(id)?;
+    }
+    assert!(it.brings(|message| matches!(message, Message::Vote { from: 3, to: 1, .. }))?, "node 3 asks for votes");
+    it.step(Event::Crash(1))?;
+    it.step(Event::Lose(1))?;
+    it.step(Event::Start(1))?;
+    for id in [1, 1, 2] {
+        it.asks(id)?;
+    }
+    let second = it.second()?;
+    // The vote node 1 has forgotten. With this version node 3 waits for it no more: it has taken a higher one.
+    it.brings(|message| matches!(message, Message::Voted { from: 1, to: 3, .. }))?;
+    it.talk(3, 1)?;
+    Ok(second)
+}
+
+#[test]
+fn a_vote_given_before_the_disk_was_lost() {
+    for (name, order) in [("first", first_order as fn(Mistake) -> Result<bool, String>), ("second", second_order)] {
+        let planted = order(Mistake::ReadyForgetsTheFloor);
+        println!("{name} order, eighth version: {planted:?}\n");
+        let ours = order(Mistake::None);
+        println!("{name} order, this version: {ours:?}\n");
+        assert!(planted.is_err_and(|why| why.contains("LOST")), "the model finds the {name} order");
+        assert_eq!(ours, Ok(false), "node 1 gives no second vote in the {name} order");
+    }
+}
+
+/// A cluster that runs the released build gets the fence. Its leader has written a change that reached nobody, and one
+/// follower, with the fence now, follows up to that change. Then the leader loses its disk: nobody holds the change any
+/// more. Nothing confirmed is gone. But a node that asks only once waits for it for ever.
+#[test]
+fn an_entry_that_nobody_holds_any_more() {
+    let limits = Limits { terms: 2, writes: 1, crashes: 0, losses: 1, drops: 0, new: false, own: false, upgrade: true, part: false };
+    let rests = |mistake| {
+        let mut it = Order(World::begin(limits, mistake), mistake);
+        let leader = it.0.leader().expect("one leads");
+        let node = if leader == 1 { 2 } else { 1 };
+        it.step(Event::Write(leader))?;
+        it.0.messages.clear();
+        it.step(Event::Upgrade(node))?;
+        it.step(Event::Start(node))?;
+        it.asks(node)?;
+        assert!(matches!(it.0.run(node).expect("it runs").mark, Mark::Following { .. }), "it follows");
+        it.step(Event::Upgrade(leader))?;
+        it.step(Event::Lose(leader))?;
+        it.step(Event::Start(leader))?;
+        it.0.rests(mistake, None).map_err(|Broken(why)| why)
+    };
+    let planted = rests(Mistake::AsksOnce);
+    println!("asks once: {planted:?}");
+    assert!(planted.is_err_and(|why| why.starts_with("STUCK")), "the model finds the mistake");
+    assert_eq!(rests(Mistake::None), Ok(()));
 }

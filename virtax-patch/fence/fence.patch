@@ -154,10 +154,10 @@ index 42f7b2f..8b04d00 100644
      }
 diff --git a/cluster/src/raft/fence.rs b/cluster/src/raft/fence.rs
 new file mode 100644
-index 0000000..1bc124c
+index 0000000..af8800c
 --- /dev/null
 +++ b/cluster/src/raft/fence.rs
-@@ -0,0 +1,231 @@
+@@ -0,0 +1,241 @@
 +//! The fence of a control node that starts with an empty keep.
 +//!
 +//! Such a node has forgotten how it voted and what it said it keeps. Were it
@@ -178,9 +178,10 @@ index 0000000..1bc124c
 +//!
 +//! When no other node has ever taken part, nothing was ever confirmed and the
 +//! cluster is new. Each node then says first, and keeps, that it is ready:
-+//! that it has nothing and has forgotten nothing. A node takes part once all
-+//! others are ready, or one has taken part. So no node that is merely late
-+//! then is ever taken for one that lost its keep.
++//! that it has nothing and has forgotten no change. It may have forgotten a
++//! vote, so it takes the highest among the answers first, here too. A node
++//! takes part once all others are ready, or one has taken part. So no node that
++//! is merely late then is ever taken for one that lost its keep.
 +//!
 +//! A node that holds entries of a leader and no mark comes from a build
 +//! without the fence. It may hold all it ever did, or have lost its keep and
@@ -205,8 +206,8 @@ index 0000000..1bc124c
 +pub(crate) enum Mark {
 +    /// It started with an empty keep, and knows nothing of the others yet.
 +    Asking,
-+    /// It has nothing and has forgotten nothing: no node had taken part when
-+    /// it asked.
++    /// It has nothing and has forgotten no change: no node had taken part when
++    /// it asked. Its vote is as high as any it may have given.
 +    Ready,
 +    /// It holds entries of a leader, and no build with the fence has run on
 +    /// its keep: it may hold all it ever did, or a part. A node that runs a
@@ -233,8 +234,9 @@ index 0000000..1bc124c
 +/// What a node behind its fence does, once all others have answered.
 +#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 +pub(crate) enum Next {
-+    /// It keeps that it is ready.
-+    Ready,
++    /// It takes `floor` as its own vote, if any other has voted, and keeps
++    /// that it is ready.
++    Ready { floor: Option<VoteOf<Types>> },
 +    /// It takes part, and founds the cluster if no other has.
 +    Found,
 +    /// It takes `floor` as its own vote, and follows until it holds `until`.
@@ -326,7 +328,11 @@ index 0000000..1bc124c
 +                false => Next::Wait,
 +            }
 +        }
-+        Mark::Asking if !begun => Next::Ready,
++        // No node holds an entry of a leader, but one may have been elected, or
++        // ask for votes, with a vote this node has forgotten.
++        Mark::Asking if !begun => Next::Ready {
++            floor: Some(floor(me, None, others)).filter(|floor| floor.leader_id().term > 0),
++        },
 +        Mark::Asking => match others.iter().all(sure) {
 +            true => follow(me, None, others),
 +            false => Next::Wait,
@@ -348,7 +354,7 @@ index 0000000..1bc124c
 +/// so none was higher than the highest among `others`, taken here as one for a
 +/// candidate. One for `me` itself is from before its keep was lost, unless `me`
 +/// has `kept` it: `me` takes one above it, for nobody.
-+fn follow(me: u64, kept: Option<VoteOf<Types>>, others: &[Stood]) -> Next {
++fn floor(me: u64, kept: Option<VoteOf<Types>>, others: &[Stood]) -> VoteOf<Types> {
 +    let highest = others
 +        .iter()
 +        .map(|other| *other.vote.leader_id())
@@ -365,8 +371,12 @@ index 0000000..1bc124c
 +        },
 +        false => highest,
 +    };
++    VoteOf::<Types>::from_leader_id(floor, false)
++}
++
++fn follow(me: u64, kept: Option<VoteOf<Types>>, others: &[Stood]) -> Next {
 +    Next::Follow {
-+        floor: VoteOf::<Types>::from_leader_id(floor, false),
++        floor: floor(me, kept, others),
 +        until: furthest(others),
 +    }
 +}
@@ -391,10 +401,10 @@ index 0000000..1bc124c
 +mod tests;
 diff --git a/cluster/src/raft/fence/tests.rs b/cluster/src/raft/fence/tests.rs
 new file mode 100644
-index 0000000..2df2149
+index 0000000..6bac0da
 --- /dev/null
 +++ b/cluster/src/raft/fence/tests.rs
-@@ -0,0 +1,346 @@
+@@ -0,0 +1,377 @@
 +use super::*;
 +
 +const ME: u64 = 7;
@@ -621,7 +631,10 @@ index 0000000..2df2149
 +fn empty_nodes_found_a_cluster_once_each_is_ready() {
 +    let (asks, ready) = (empty(1, Mark::Asking), empty(2, Mark::Ready));
 +    for others in [[asks, asks], [asks, ready], [ready, ready]] {
-+        assert_eq!(next(ME, &mine(Mark::Asking, None), &others), Next::Ready);
++        assert_eq!(
++            next(ME, &mine(Mark::Asking, None), &others),
++            Next::Ready { floor: None }
++        );
 +    }
 +    assert_eq!(
 +        next(ME, &mine(Mark::Ready, None), &[asks, ready]),
@@ -643,6 +656,34 @@ index 0000000..2df2149
 +        Next::Follow {
 +            floor: vote(1, 1, false),
 +            until: None
++        }
++    );
++}
++
++#[test]
++fn a_node_that_says_it_is_ready_takes_the_vote_it_may_have_given_first() {
++    // One of the others asks for votes, or leads and has written nothing yet.
++    for committed in [false, true] {
++        let asks = Stood {
++            vote: vote(1, 3, committed),
++            ..empty(3, Mark::Unsure)
++        };
++        assert_eq!(
++            next(ME, &mine(Mark::Asking, None), &[asks, empty(2, Mark::Asking)]),
++            Next::Ready {
++                floor: Some(vote(1, 3, false))
++            }
++        );
++    }
++    // One voted for this node itself, which has forgotten that it stood.
++    let voted = Stood {
++        vote: vote(1, ME, false),
++        ..empty(3, Mark::Unsure)
++    };
++    assert_eq!(
++        next(ME, &mine(Mark::Asking, None), &[voted, voted]),
++        Next::Ready {
++            floor: Some(vote(2, 0, false))
 +        }
 +    );
 +}
@@ -743,10 +784,10 @@ index 0000000..2df2149
 +}
 diff --git a/cluster/src/raft/fencing.rs b/cluster/src/raft/fencing.rs
 new file mode 100644
-index 0000000..6665bd2
+index 0000000..3404cac
 --- /dev/null
 +++ b/cluster/src/raft/fencing.rs
-@@ -0,0 +1,418 @@
+@@ -0,0 +1,421 @@
 +//! Asks what the fence of a control node that may have lost its keep needs,
 +//! and does what it decides. See `fence`.
 +
@@ -1033,12 +1074,15 @@ index 0000000..6665bd2
 +            Mark::Unsure | Mark::Following { unsure: true, .. }
 +        );
 +        match next(self.me, &own, &answers) {
-+            Next::Ready => {
++            Next::Ready { floor } => {
++                if let Some(floor) = floor {
++                    self.took(floor).await?;
++                }
 +                self.fence.put(&self.log, Mark::Ready).await?;
 +                Ok(false)
 +            }
 +            Next::Found => {
-+                self.open("it has nothing, and has forgotten nothing")
++                self.open("it has nothing, and has forgotten no change")
 +                    .await?;
 +                let own = stood(&self.raft, None).await.map_err(io)?;
 +                if own.vote.leader_id().term == 0 {
