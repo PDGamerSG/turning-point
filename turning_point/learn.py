@@ -86,44 +86,56 @@ class _Copies:
         self.places = asyncio.Semaphore(rooms)
         self.size = len(getattr(engine, "members", {})) or 1
         self.limit = max_machines
+        self.opening = 0
         self.counts = counts
         self.rooms: dict[str, Room] = {}
         self.points: dict[str, Moment] = {}
 
     async def _open(self, point: Moment | None, cut: bool) -> Room:
-        if self.counts["machines"] + self.size > self.limit:
+        if self.counts["machines"] + self.opening + self.size > self.limit:
             raise _NoAnswer(f"the machine limit is {self.limit}")
+        self.opening += self.size
+        try:
+            if point is None:
+                begin = self.incident.begin
+                room = await (begin(self.engine) if begin else self.engine.start(self.incident.image))
+            else:
+                room = await self.engine.open(point, keep="files" if cut else "whole")
+        finally:
+            self.opening -= self.size
         self.counts["machines"] += self.size
-        if point is None:
-            begin = self.incident.begin
-            room = await (begin(self.engine) if begin else self.engine.start(self.incident.image))
-        else:
-            room = await self.engine.open(point, keep="files" if cut else "whole")
         self.rooms[room.id] = room
         return room
 
+    async def _retry[T](self, what: str, action: Callable[[], Awaitable[T]]) -> T:
+        for attempt in range(3):
+            try:
+                return await action()
+            except (EngineError, TimeoutError) as error:
+                self.counts["failed"] += 1
+                why = f"{what}: {str(error) or type(error).__name__}"
+                logging.warning("%s", why)
+                if attempt == 2:
+                    raise _NoAnswer(f"{why} (three attempts)") from error
+        raise AssertionError("no attempt made")
+
     async def _close(self, room: Room) -> None:
-        await room.close()
+        # Retry only the close. Repeating the work here could erase a conflicting grade.
+        await self._retry(f"closing {room.id}", room.close)
         del self.rooms[room.id]
 
     async def _try[T](
         self, point: Moment | None, work: Callable[[Room], Awaitable[T]], what: str, *, cut: bool = False
     ) -> T:
+        async def once() -> T:
+            room = await to_the_end(self._open(point, cut))
+            try:
+                return await work(room)
+            finally:
+                await to_the_end(self._close(room))
+
         async with self.places:
-            for attempt in range(3):
-                try:
-                    room = await to_the_end(self._open(point, cut))
-                    try:
-                        return await work(room)
-                    finally:
-                        await to_the_end(self._close(room))
-                except (EngineError, TimeoutError) as error:
-                    self.counts["failed"] += 1
-                    why = f"{what}: {str(error) or type(error).__name__}"
-                    logging.warning("%s", why)
-                    if attempt == 2:
-                        raise _NoAnswer(f"{why} (three attempts)") from error
-        raise AssertionError("no attempt made")
+            return await self._retry(what, once)
 
     async def _save(self, room: Room) -> Moment:
         point = await room.save(f"{self.incident.name}-learn")
@@ -165,9 +177,14 @@ class _Copies:
 
     async def grade(self, word: Word, state: str, point: Moment) -> Observation:
         async def check(room: Room) -> Observation:
-            # Nonempty paths have already been observed in independent rooms.
-            # At the root the only independent copies are the grading rooms.
-            seen = state if word else await self._look(room)
+            # Wait for this copy too. A restored clock or a new name can change what it shows.
+            # At the root start() compares the independent readings before checking the original.
+            seen = await self._look(room)
+            if word and seen != state:
+                self.counts["conflicts"] += 1
+                raise _NoAnswer(
+                    f"after {_way(word)} the machine shows {state} but its grading copy shows {seen}"
+                )
             passed = await self.incident.passes(room)
             if not isinstance(passed, bool):
                 raise EngineError("`passes` gave no answer")
@@ -175,18 +192,18 @@ class _Copies:
 
         return await self._try(point, check, f"grading after {_way(word)}")
 
-    async def drop(self, points: Points) -> None:
-        async def remove(point: Moment) -> None:
-            await self.engine.drop(point)
-            del self.points[point.id]
+    async def _remove(self, point: Moment) -> None:
+        await self._retry(f"dropping {point.id}", lambda: self.engine.drop(point))
+        del self.points[point.id]
 
-        await together(remove(point) for point in points)
+    async def drop(self, points: Points) -> None:
+        await together(self._remove(point) for point in points)
 
     async def clean(self) -> None:
         # A failure removing one must not cancel the removal of the others.
         closed = await asyncio.gather(*(self._close(r) for r in self.rooms.values()), return_exceptions=True)
         dropped = await asyncio.gather(
-            *(self.engine.drop(p) for p in self.points.values()), return_exceptions=True
+            *(self._remove(p) for p in self.points.values()), return_exceptions=True
         )
         for result in (*closed, *dropped):
             if isinstance(result, BaseException):
@@ -665,8 +682,14 @@ async def main() -> int:
                     cert["why_not"].append("the table differs from the full description")
             except ValueError as error:
                 cert["why_not"].append(str(error))
-        if cert["why_not"]:
+        if cert["why_not"] and cert["certified"]:
             cert["certified"] = False
+            # Keep the observed edges for replay, but withdraw the saved answers too.
+            for row in result.table.positions:
+                row.refused = row.cut_short = True
+                row.open_because = "; ".join(cert["why_not"])
+                row.wins_in = None
+                row.proven_lost = False
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(json.dumps(result.to_dict()) + "\n")
