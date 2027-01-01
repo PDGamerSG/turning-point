@@ -584,12 +584,26 @@ async def learn(
 
 
 def compare(table: Table, full: Table) -> dict[str, int]:
-    """Visit all pairs reached by the same sequence, even when one table merged states."""
+    """Visit all pairs reached by the same sequence, even when one table merged states.
+
+    The full table tries nothing from a state that its author calls beyond repair. There we can compare
+    only that claim: the learned table, which went on, must have found no way out either.
+    """
     if set(table.moves) != set(full.moves):
         raise ValueError("the two tables list different commands")
     # Break ties between equally short repairs in the same order.
     full = replace(full, moves=table.moves)
-    counts = dict.fromkeys(("verdicts_agree", "verdicts_differ", "shortest_agree", "shortest_differ"), 0)
+    counts = dict.fromkeys(
+        (
+            "verdicts_agree",
+            "verdicts_differ",
+            "shortest_agree",
+            "shortest_differ",
+            "lost_agree",
+            "lost_differ",
+        ),
+        0,
+    )
     pending = deque([(0, 0)])
     seen = set(pending)
     while pending:
@@ -597,6 +611,9 @@ def compare(table: Table, full: Table) -> dict[str, int]:
         left, right = table.positions[i], full.positions[j]
         if any(p.open_because or p.cut_short or p.passes is None for p in (left, right)):
             raise ValueError("cannot compare an open position")
+        if right.lost_because and not right.after:
+            counts["lost_agree" if left.proven_lost else "lost_differ"] += 1
+            continue
         for a, b in zip(check.verdicts(table, i), check.verdicts(full, j), strict=True):
             counts["verdicts_agree" if a[1] == b[1] else "verdicts_differ"] += 1
         same = left.wins_in == right.wins_in and check.shortest(table, i) == check.shortest(full, j)
@@ -641,6 +658,11 @@ def _report(result: Learned, names: dict[str, str]) -> int:
     if comparison := cert.get("comparison"):
         for key in ("verdicts", "shortest"):
             print(f"{key}: {comparison[key + '_agree']} agree, {comparison[key + '_differ']} differ")
+        if stopped := comparison["lost_agree"] + comparison["lost_differ"]:
+            print(
+                f"called beyond repair by the full description: {stopped}. "
+                f"The learner tried on and found no way out of {comparison['lost_agree']}"
+            )
     if not cert["certified"]:
         print("No certified answer.")
         for why in cert["why_not"]:
@@ -731,7 +753,7 @@ async def main() -> int:
         if full and cert["certified"]:
             try:
                 counts = cert["comparison"] = compare(result.table, full)
-                if counts["verdicts_differ"] or counts["shortest_differ"]:
+                if counts["verdicts_differ"] or counts["shortest_differ"] or counts["lost_differ"]:
                     cert["why_not"].append("the table differs from the full description")
             except ValueError as error:
                 cert["why_not"].append(str(error))

@@ -13,7 +13,7 @@ from turning_point import check
 from turning_point.engine import EngineError, Result
 from turning_point.engine.fake import FakeEngine, FakeRoom, State
 from turning_point.learn import CUT, Learned, compare, learn, main
-from turning_point.solve import Incident, Solver, Table
+from turning_point.solve import Incident, Position, Solver, Table, work_backwards
 
 FILE = """
 name = "toy"
@@ -249,6 +249,8 @@ async def test_thin_queue_recovers_full_verdicts_and_shortest_repair(kind: str) 
         "verdicts_differ": 0,
         "shortest_agree": len(full.positions),
         "shortest_differ": 0,
+        "lost_agree": 0,
+        "lost_differ": 0,
     }
 
 
@@ -319,3 +321,20 @@ async def test_the_start_is_observed_in_independent_copies() -> None:
     assert not result.certificate["certified"]
     assert [trace["word"] for trace in result.certificate["traces"]] == [[], []]
     assert not engine.rooms and not engine.moments
+
+
+def test_a_state_the_author_calls_beyond_repair_is_compared_by_that_claim_alone():
+    def table(lost: bool) -> Table:
+        learned = Table("toy", ["a"], [Position(0, {}, 0, False), Position(1, {}, 1, False)])
+        learned.positions[0].after, learned.positions[0].after_cut = {"a": 1}, 0
+        learned.positions[1].after, learned.positions[1].after_cut = {"a": 1 if lost else 2}, 1
+        learned.positions.append(Position(2, {}, 2, True, after={"a": 2}, after_cut=2))
+        work_backwards(learned.positions)
+        return learned
+
+    full = Table("toy", ["a"], [Position(0, {}, 0, False), Position(1, {}, 1, False, "paid twice")])
+    full.positions[0].after, full.positions[0].after_cut = {"a": 1}, 0
+    work_backwards(full.positions)
+    assert compare(table(True), full)["lost_agree"] == 1
+    answer = compare(table(False), full)
+    assert (answer["lost_agree"], answer["lost_differ"]) == (0, 1)

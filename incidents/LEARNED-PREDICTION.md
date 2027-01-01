@@ -87,3 +87,14 @@ would add to them.
 | queue dead | order counts | 1,327 |
 | queue dead | nothing | 1,327 |
 | batch live | booked lines by run | no number, the recording is not complete |
+
+## What the runs of batch live showed, and its third run
+
+In both runs the learner found six states for batch live, and then there was no answer. The full
+recording stops at the double booking, because its author calls that beyond repair, so the two tables
+could not be compared to the end. We predicted an answer, so this prediction missed twice.
+
+Now the comparison checks only the author's claim at such a state: the learner, which goes on there,
+must have found no way out either. Nothing else changed. We have already compared the table of the
+second run in this way by hand, and it agreed in all 35 verdicts. So the third run is a repeat and no
+test of a prediction. We expect 6 states, about 2,900 machines and the same verdicts.
