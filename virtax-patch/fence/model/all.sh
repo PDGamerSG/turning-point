@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Run the walks and every planted mistake, and say whether each came out as it must.
+#   all.sh FOLDER           FOLDER/walk is the program walk.sh built. Each output goes to FOLDER/NAME.txt.
+# A full walk must see every state within its limits and lose nothing. A planted mistake must be found.
+set -uo pipefail
+cd "$1" || exit 2
+bad=0
+# walk NAME MUST SETTING...: runs one walk. MUST is a pattern its output has to have.
+walk() {
+    local name=$1 must=$2 line; shift 2
+    env "$@" ./walk one_walk --ignored --nocapture 2>&1 | grep -v '^running\|^test \|^$\|^note' | cut -c1-900 >"$name.txt"
+    line=$(grep -m1 'Limits {' "$name.txt" | sed 's/.*}: //'); found=$(grep -m1 -oE '^(LOST|STUCK)|nothing confirmed was lost' "$name.txt")
+    if grep -qE "$must" "$name.txt"; then said=as-it-must; else said=WRONG; bad=1; fi
+    printf '| %s | %s | %s | %s |\n' "$name" "${found:-no answer}" "${line:-no answer}" "$said"
+}
+formed=(MODEL_TERMS=2 MODEL_WRITES=1)
+new=(MODEL_NEW=1 MODEL_TERMS=1 MODEL_WRITES=0)
+whole='every one within the limits'
+echo '| Walk or planted mistake | Found | States | |'; echo '|---|---|---|---|'
+if [[ ${ONLY:-} != mistakes ]]; then
+    walk running-cluster "$whole" "${formed[@]}" MODEL_SETTLE=${SETTLE:-50}
+    walk new-cluster "$whole" "${new[@]}" MODEL_SETTLE=${SETTLE:-50}
+    walk new-cluster-own-first "$whole" "${new[@]}" MODEL_OWN=1 MODEL_SETTLE=${SETTLE:-50}
+fi
+[[ ${ONLY:-} == walks ]] && exit $bad
+for mistake in NoFence HearsWhileAsking ForgetsTheFloor VotesWhileFollowing AsksOnlyOne LeastNotMost; do
+    walk $mistake '^LOST' "${formed[@]}" MODEL_MISTAKE=$mistake MODEL_DEEP=14 MODEL_SETTLE=0
+done
+walk MarkNotKept '^LOST' "${formed[@]}" MODEL_CRASHES=2 MODEL_MISTAKE=MarkNotKept MODEL_DEEP=14 MODEL_SETTLE=0
+for mistake in FoundsUnready NoFirstEntry; do
+    walk $mistake '^STUCK' "${new[@]}" MODEL_MISTAKE=$mistake MODEL_SETTLE=1
+done
+[[ -n ${QUICK:-} ]] || walk AsksOnce '^STUCK' "${new[@]}" MODEL_OWN=1 MODEL_MISTAKE=AsksOnce MODEL_SETTLE=1
+exit $bad

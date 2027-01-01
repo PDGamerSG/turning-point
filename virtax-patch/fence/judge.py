@@ -1,0 +1,92 @@
+"""Count runs of stage.sh and say whether each prediction held.
+
+python3 judge.py FOLDER BUILD...: each file there is the output of one run, named BUILD-STAGING-NUMBER.txt.
+It prints a table in Markdown. It ends with 1 when a run with the fence failed or is missing, or when a
+build that was asked for has no runs. Another way of the released build is only named.
+"""
+
+import re
+import sys
+from collections import defaultdict
+from pathlib import Path
+
+NEEDED = {"lost": 10, "again": 10, "new": 10, "kept": 10, "old": 5, "floor": 5}
+
+
+def number(value):
+    return int(value) if re.fullmatch(r"\d+", value or "") else None
+
+
+def within(run, name, limit):
+    took = number(run.get(name))
+    return took is not None and took <= limit
+
+
+def counts(staging, run):
+    """Whether the run tested what it is for."""
+    if "broken" in run:
+        return False
+    return staging not in ("lost", "again", "kept") or (number(run.get("while_held")) or 0) >= 2
+
+
+def held(staging, run):
+    """Whether all that the fence promises for this staging held in the run."""
+    if staging == "new":
+        return within(run, "first_ms", 30000) and within(run, "agree_ms", 30000)
+    kept = number(run.get("lost")) == 0 and within(run, "agree_ms", 30000)
+    if staging in ("lost", "again"):
+        starts = {"lost": "1", "again": "3"}[staging]
+        voted = within(run, "after_ms", 10000)
+        alone = run.get("leader_before_last") == "none"
+        return kept and voted and alone and run.get("silent") == "0" and run.get("fenced_starts") == starts
+    if staging == "floor" and run.get("followed") != "1":
+        return False
+    return kept and run.get("led_by", "none") in ("none", "emptied")
+
+
+def span(runs, name):
+    took = [n for run in runs if (n := number(run.get(name))) is not None]
+    return f"{min(took) / 1000:.1f} to {max(took) / 1000:.1f} s" if took else "-"
+
+
+def main(folder, wanted):
+    runs = defaultdict(list)
+    for file in sorted(Path(folder).glob("*-*-*.txt")):
+        build, staging, _ = file.stem.rsplit("-", 2)
+        line = [line for line in file.read_text(errors="replace").splitlines() if line.startswith("RESULT ")]
+        run = dict(part.split("=", 1) for part in line[-1].split()[1:]) if line else {"broken": "no-result"}
+        runs[build, staging].append((file.stem, run))
+    print("| Build | Staging | Runs that count | Change missing | As promised | Agree after | Votes after |")
+    print("|---|---|---|---|---|---|---|")
+    bad = [f"{build}: no runs" for build in wanted if build not in {build for build, _ in runs}]
+    surprises = []
+    for (build, staging), all_runs in sorted(runs.items()):
+        good = [(name, run) for name, run in all_runs if counts(staging, run)]
+        only = [run for _, run in good]
+        missing = sum((number(run.get("lost")) or 0) > 0 for run in only)
+        promised = sum(held(staging, run) for run in only)
+        promise = f"{promised} of {len(only)}" if build == "fence" else "-"
+        lost = f"{missing} of {len(only)}" if staging != "new" else "-"
+        agree, after = span(only, "first_ms" if staging == "new" else "agree_ms"), span(only, "after_ms")
+        count = f"{len(only)} of {len(all_runs)}"
+        print(f"| {build} | `{staging}` | {count} | {lost} | {promise} | {agree} | {after} |")
+        for name, run in all_runs:
+            if (name, run) not in good:
+                print(f"{name} does not count: {run}", file=sys.stderr)
+            elif build == "fence" and not held(staging, run):
+                bad.append(f"{name}: {run}")
+        if build == "released" and staging in ("lost", "old") and missing < 0.9 * len(only):
+            surprises.append(f"the released build lost in {missing} of {len(only)} runs of `{staging}`")
+    for staging, needed in NEEDED.items():
+        count = sum(counts(staging, run) for _, run in runs.get(("fence", staging), []))
+        if "fence" in wanted and count < needed:
+            bad.append(f"fence {staging}: {count} runs count, and {needed} are needed")
+    for line in surprises:
+        print(f"\nA prediction failed: {line}.")
+    for line in bad:
+        print(f"\nFAILED {line}")
+    return 1 if bad or not runs else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1], sys.argv[2:]))
