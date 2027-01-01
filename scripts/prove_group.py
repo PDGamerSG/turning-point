@@ -15,7 +15,8 @@ captured in the middle of that, and each capture is opened twice. Checked in eve
                 the host, and get no answer for a name of the internet
 
 `--careless` captures the machines one after another while they run. It must find
-messages that were never sent, or the check is blind.
+messages that were never sent, or the check is blind. In either run, allow 30 seconds for TCP to
+resume. A connection with several faults counts only once among the affected connections.
 
 Needs Virtax, and the image of incidents/failover (it only uses its Python): scripts/room-image.sh.
 """
@@ -29,6 +30,8 @@ import os
 import shlex
 import statistics
 import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from turning_point.engine import EngineError, Moment
 from turning_point.engine.apart import ApartEngine
@@ -36,6 +39,7 @@ from turning_point.engine.group import GroupEngine, GroupRoom, address_of
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
 NAMES = ("a", "b", "c")
+RECOVERY_SECONDS = 30
 
 COUNTER = r"""
 import json, os, socket, struct, sys, threading, time
@@ -96,9 +100,14 @@ def ask(name):
         return json.load(stream)
 here, before = ask("127.0.0.1"), ask(sys.argv[1])
 both = here["got"].keys() & before["sent"].keys()
-other = sum(here["got"][one] != before["sent"][one] for one in both)
+other = wrong_bytes = 0
+for one in both:
+    difference = here["got"][one] ^ before["sent"][one]
+    if difference:
+        other += 1
+        wrong_bytes += sum(byte != 0 for byte in difference.to_bytes(8, "big"))
 kept = {one: here[one] for one in ("gaps", "received", "broken")}
-print(json.dumps(kept | {"compared": len(both), "other_token": other}))
+print(json.dumps(kept | {"compared": len(both), "other_token": other, "wrong_bytes": wrong_bytes}))
 """
 
 REACH = "python3 -c 'import socket, sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 2)'"
@@ -128,8 +137,19 @@ async def reached(room: GroupRoom, address: str, port: int) -> list[str]:
     return [name for name, done in zip(NAMES, await asyncio.gather(*tries), strict=True) if done.code == 0]
 
 
+@dataclass
+class Counts:
+    compared: int = 0
+    mismatched_tokens: int = 0
+    wrong_bytes: int = 0
+    connections_with_wrong_bytes: int = 0
+    stalls: int = 0
+    affected_connections: int = 0
+
+
 async def main() -> int:
     ask = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ask.add_argument("--summary", type=Path, help="write the counts as JSON")
     ask.add_argument("--captures", type=int, default=10)
     ask.add_argument("--careless", action="store_true", help="do not hold the machines: faults are expected")
     ask.add_argument(
@@ -144,34 +164,39 @@ async def main() -> int:
     make = ApartEngine if given.own_network else GroupEngine
     engine = make(one, {name: {} for name in NAMES}, at_once=9)
     faults: list[str] = []
-    still, opened, compared, never_sent = [], [], 0, 0
+    still, opened, counts = [], [], Counts()
 
     async def check(moment: Moment, at: str) -> None:
-        nonlocal compared, never_sent
         began = time.monotonic()
         copy = await engine.open(moment)
         opened.append(time.monotonic() - began)
         try:
-            # Whoever sent while a copy was not yet joined tries again later and later. The control breaks
-            # connections for good, so nobody waits for them there.
-            first, limit = await looked(copy), time.monotonic() + (0 if given.careless else 30)
-            await asyncio.sleep(1)
-            then = await looked(copy)
-            while time.monotonic() < limit and any(
-                then[name]["received"] <= first[name]["received"] for name in NAMES
-            ):
+            # TCP can take several retries to recover in either arm.
+            first = await looked(copy)
+            limit = time.monotonic() + RECOVERY_SECONDS
+            while True:
                 await asyncio.sleep(1)
                 then = await looked(copy)
+                stalled = {name for name in NAMES if then[name]["received"] <= first[name]["received"]}
+                if not stalled or time.monotonic() >= limit:
+                    break
+            counts.stalls += len(stalled)
             for name in NAMES:
                 link, seen = f"{at}, {BEFORE[name]} to {name}", then[name]
-                compared += seen["compared"]
-                never_sent += bool(seen["other_token"])
+                counts.compared += seen["compared"]
+                counts.mismatched_tokens += seen["other_token"]
+                counts.wrong_bytes += seen["wrong_bytes"]
                 if seen["other_token"]:
-                    faults.append(f"{link}: {seen['other_token']} messages that its sender never sent")
+                    counts.connections_with_wrong_bytes += 1
+                    faults.append(
+                        f"{link}: {seen['other_token']} mismatched tokens, {seen['wrong_bytes']} wrong bytes"
+                    )
                 if seen["gaps"] or seen["broken"]:
                     faults.append(f"{link}: {seen['gaps']} gaps, {seen['broken'] or 'still open'}")
-                if seen["received"] <= first[name]["received"]:
-                    faults.append(f"{link}: it does not go on")
+                if name in stalled:
+                    faults.append(f"{link}: stalled for {RECOVERY_SECONDS} s")
+                if seen["other_token"] or seen["gaps"] or seen["broken"] or name in stalled:
+                    counts.affected_connections += 1
             elsewhere = [("the outside", "1.1.1.1", 53)]
             if given.own_network:
                 gateway = (await copy.run(f"a: {GATEWAY}", user="root")).output.strip()
@@ -219,13 +244,29 @@ async def main() -> int:
     finally:
         door.close()
         await one.close()
-    print(f"{given.captures} captures of three machines, {len(opened)} copies, {3 * len(opened)} connections")
-    print(f"{compared:,} messages compared at both ends")
+    connections = len(NAMES) * len(opened)
+    print(f"{given.captures} captures of three machines, {len(opened)} copies, {connections} connections")
+    print(f"{counts.compared:,} tokens compared at both ends")
+    print(f"wrong bytes: {counts.wrong_bytes}, mismatched tokens: {counts.mismatched_tokens}")
+    print(f"connections with wrong bytes: {counts.connections_with_wrong_bytes}")
+    print(f"stalls: {counts.stalls} (recovery window: {RECOVERY_SECONDS} s)")
+    print(f"affected connections: {counts.affected_connections} of {connections}")
+    if given.summary:
+        summary = asdict(counts) | {
+            "captures": given.captures,
+            "copies": len(opened),
+            "connections": connections,
+            "paused": not given.careless,
+            "own_network": given.own_network,
+            "recovery_seconds": RECOVERY_SECONDS,
+            "fault_records": len(faults),
+        }
+        given.summary.write_text(json.dumps(summary, indent=2) + "\n")
     if not given.careless:
         print(f"the originals stood still: {statistics.median(still):.2f} s, at most {max(still):.2f} s")
     print(f"a copy was ready after {statistics.median(opened):.1f} s (median)")
-    print("\n".join([f"faults: {len(faults)}", *faults]))
-    return int(not never_sent if given.careless else bool(faults))
+    print("\n".join([f"fault records: {len(faults)}", *faults]))
+    return int(not counts.mismatched_tokens if given.careless else bool(faults))
 
 
 if __name__ == "__main__":

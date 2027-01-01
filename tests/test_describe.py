@@ -40,8 +40,7 @@ class Machine:
                 return Result(127, "sh: resume: not found")
             self.work, self.paid = "none", self.paid + (self.work == "paused")
         elif command == "resubmit":
-            most = 99 if self.how == "never ends" else 2
-            self.paid = min(most, self.paid + 1 + (self.work == "paused"))
+            self.paid = min(2, self.paid + 1 + (self.work == "paused"))
             self.work = "none"
         elif command == "state":
             state = {"paid": self.paid} | ({} if self.how == "shows too little" else {"work": self.work})
@@ -95,7 +94,6 @@ async def test_a_sound_description_has_no_mistake():
         ("no such command", "go on: the command was not found: sh: resume: not found"),
         ("no json", "did not print JSON"),
         ("no such check", "`passes` gave no answer: it, or something in it, was not found (127)"),
-        ("never ends", "resubmit: every repeat gives a new state"),
     ],
 )
 async def test_every_mistake_is_named(how, says, monkeypatch):
@@ -110,3 +108,36 @@ async def test_every_mistake_is_named(how, says, monkeypatch):
 async def test_a_check_that_can_never_pass_is_doubted():
     found = await tried("never passes")
     assert any("No single command solves it" in one for one in found.doubts)
+
+
+@pytest.mark.parametrize("limit", [4, 20, None])
+async def test_repeated_migration_is_only_a_warning_until_a_state_repeats(limit):
+    class Migration(Machine):
+        step = -1
+
+        async def run(self, command, **kwargs):
+            if command == "arm":
+                self.step = 0
+            elif command == "migrate":
+                if limit is None or self.step < limit:
+                    self.step += 1
+                steps.append(self.step)
+            elif command == "state":
+                return Result(0, json.dumps({"step": self.step}))
+            elif command == "solved":
+                return Result(int(self.step != limit), "")
+            return Result(0, "")
+
+    async def start():
+        return Migration()
+
+    steps = []
+    found = await trial(start, read(FILE) | {"moves": ["migrate"]}, say=lambda text: None)
+    assert not found.faults
+    warnings = [one for one in found.doubts if "migrate" in one]
+    if limit == 4:
+        assert steps == [1, 2, 3, 4, 4]
+        assert not warnings
+    else:
+        assert steps == list(range(1, 9))
+        assert len(warnings) == 1 and "8" in warnings[0] and "count" in warnings[0]

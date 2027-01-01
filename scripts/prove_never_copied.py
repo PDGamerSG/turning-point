@@ -4,7 +4,7 @@
 
 For each time and each way a fresh machine is started and armed. Then it is given, once, what a copy of the
 disk alone recommends, or once the shortest way out from the solved table. No point is ever taken of it. The
-exit code is 1 if a single machine ends otherwise than the table says.
+exit code is 1 if any trial fails to finish or ends otherwise than the table says.
 """
 
 from __future__ import annotations
@@ -61,6 +61,8 @@ async def main() -> int:
     ask.add_argument("--image", default=os.environ.get("ROOM_IMAGE"))
     ask.add_argument("--times", type=int, default=5)
     given = ask.parse_args()
+    if given.times < 1:
+        ask.error("--times must be positive")
     said = read(given.file.read_text())
     broken = incident(said | {"image": given.image or said.get("image")})
     table, names = load(RESULTS / f"{said['name']}.json"), said["names"]
@@ -71,16 +73,20 @@ async def main() -> int:
             ends = await asyncio.gather(
                 *(play(engine, broken, way) for _ in range(given.times)), return_exceptions=True
             )
-            done = [one for one in ends if not isinstance(one, BaseException)]
-            for one in ends:
-                if isinstance(one, BaseException) and not isinstance(one, EngineError):
-                    raise one
-            as_told = sum(passed is solved for passed, _ in done)
-            wrong += len(done) - as_told + (not done)
             print(f"{said['name']}, {name}: {', then '.join(names.get(one, one) for one in way)}")
-            print(
-                f"  the table says {'solved' if solved else 'not solved'}: {as_told} of {len(done)} machines"
-            )
+            done = []
+            for trial, one in enumerate(ends, 1):
+                if isinstance(one, EngineError):
+                    print(f"  trial {trial}: no result: {one}")
+                elif isinstance(one, BaseException):
+                    raise one
+                else:
+                    done.append(one)
+            as_told = sum(passed is solved for passed, _ in done)
+            wrong += given.times - as_told
+            print(f"  requested {given.times}, finished {len(done)}")
+            expected = "solved" if solved else "not solved"
+            print(f"  the table says {expected}: {as_told} of {given.times} machines")
             for state in sorted({json.dumps(state, sort_keys=True) for _, state in done}):
                 print(f"  they end as {state}")
     finally:
