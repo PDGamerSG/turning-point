@@ -69,3 +69,16 @@ We will also record which services have restarted automatically, even if
 they look healthy at that instant. The commands and predictions stay the same.
 A local restart also caught Debian's brief system statistics job. We include
 periodic OS housekeeping in the base system exclusion for every lab.
+
+## Note after two audits of 02, 1 January 2027
+
+Both the first run and the [second run](https://github.com/PDGamerSG/turning-point/actions/runs/53087723169)
+saw a server restart pass the check for blocked processes on replay only.
+The first run also saw the service check in 05 change as the API crashed and
+restarted. In 08, 13 and 22 a file hash differed after a power cut.
+
+We will record which processes are blocked. For each service with a finite
+`MemoryHigh`, we will record whether it is over that limit, has been slowed
+by it or has memory in swap. We will split the file hash by top directory
+and record Docker's two network files separately. All 26 get the same changes.
+We will keep the individual checks as they are, even if they vary on replay.

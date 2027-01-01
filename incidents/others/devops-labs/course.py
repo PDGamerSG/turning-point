@@ -66,14 +66,37 @@ def restarted(units):
     return sorted(seen)
 
 
-def processes():
+def pressure(units, root=Path("/sys/fs/cgroup/system.slice")):
+    # Workers can be runnable between stalls. Keep facts about a finite MemoryHigh,
+    # not the changing byte and event counts.
+    found = {}
+    for unit in sorted(units):
+        group = root / unit
+        try:
+            limit = (group / "memory.high").read_text().strip()
+            if limit != "max":
+                events = dict(line.split() for line in (group / "memory.events").read_text().splitlines())
+                swap = group / "memory.swap.current"
+                found[unit] = {
+                    "over": int((group / "memory.current").read_text()) > int(limit),
+                    "throttled": int(events["high"]) > 0,
+                    "swapped": swap.exists() and int(swap.read_text()) > 0,
+                }
+        except FileNotFoundError:  # failed services may have no cgroup
+            continue
+    return found
+
+
+def processes(root=Path("/proc")):
     counts = Counter()
+    blocked = set()
     zombies = False
-    for path in Path("/proc").glob("[0-9]*"):
+    for path in root.glob("[0-9]*"):
         if path.name == str(os.getpid()):
             continue
         try:
-            if (path / "stat").read_text().rsplit(")", 1)[1].split()[0] == "Z":
+            status = (path / "stat").read_text().rsplit(")", 1)[1].split()[0]
+            if status == "Z":
                 zombies = True
                 continue
             args = (path / "cmdline").read_bytes().decode().split("\0")
@@ -82,9 +105,11 @@ def processes():
                 name += " " + args[1]
             if name and name not in ("date", "hostname", "sleep"):
                 counts[name] += 1
+                if status == "D":
+                    blocked.add(name)
         except (FileNotFoundError, ProcessLookupError):
             continue
-    return {"running": counts, "zombies": zombies}
+    return {"running": counts, "blocked": sorted(blocked), "zombies": zombies}
 
 
 def inside(host):
@@ -101,6 +126,7 @@ def inside(host):
         wait_for_cron()
         state["services"] = services()
         state["auto_restarted"] = restarted(state["services"])
+        state["memory_pressure"] = pressure(state["services"])
     state.update(processes())
     state["input"] = output("iptables", "-S", "INPUT").splitlines()
     for mount in ("/data", "/var/lib/app/sessions", "/srv/uploads"):
@@ -150,12 +176,20 @@ def files(host):
         export.stdout.read()
         if export.wait():
             raise RuntimeError(f"cannot export {host}")
+    # Keep separate digests so a mismatch says which part changed.
+    groups = {}
+    for path, row in changes.items():
+        groups.setdefault(path.split("/")[1], {})[path] = row
+    digests = {
+        name: hashlib.sha256(json.dumps(rows, sort_keys=True).encode()).hexdigest()
+        for name, rows in groups.items()
+    }
     # Docker keeps these two files outside the writable layer.
     for path in ("/etc/hosts", "/etc/resolv.conf"):
         data = subprocess.check_output(["docker", "cp", f"{host}:{path}", "-"])
         with tarfile.open(fileobj=io.BytesIO(data)) as archive:
-            changes[path] = hashlib.sha256(archive.extractfile(archive.next()).read()).hexdigest()
-    return hashlib.sha256(json.dumps(changes, sort_keys=True).encode()).hexdigest()
+            digests[path] = hashlib.sha256(archive.extractfile(archive.next()).read()).hexdigest()
+    return digests
 
 
 def checks():

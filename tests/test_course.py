@@ -113,3 +113,28 @@ def test_cron_has_had_a_full_minute_and_service_restarts_are_bounded(monkeypatch
         rows = f"NRestarts={count}\nId=a.service\n\nNRestarts=0\nId=b.service\n"
         monkeypatch.setitem(restarted.__globals__, "output", lambda *_, rows=rows: rows)
         assert restarted(["a.service", "b.service"]) == ["a.service"]
+
+
+def test_a_blocked_worker_and_a_service_over_its_limit_are_visible(tmp_path):
+    module = runpy.run_path(str(COURSE / "course.py"))
+    service = tmp_path / "worker.service"
+    service.mkdir()
+    (service / "memory.high").write_text("48")
+    (service / "memory.current").write_text("80")
+    for number, status in enumerate(["S", "D", "D", "Z"]):
+        path = tmp_path / str(1000000 + number)
+        path.mkdir()
+        (path / "stat").write_text(f"1 (worker) {status} 1 2 3")
+        (path / "cmdline").write_bytes(b"python3\0worker.py\0")
+    assert module["processes"](tmp_path) == {
+        "running": {"python3 worker.py": 3},
+        "blocked": ["python3 worker.py"],
+        "zombies": True,
+    }
+    (service / "memory.events").write_text("high 416\n")
+    (service / "memory.swap.current").write_text("12")
+    assert module["pressure"](["worker.service", "absent.service"], tmp_path) == {
+        "worker.service": {"over": True, "throttled": True, "swapped": True}
+    }
+    (service / "memory.high").write_text("max")
+    assert not module["pressure"](["worker.service"], tmp_path)
