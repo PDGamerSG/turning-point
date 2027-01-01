@@ -280,3 +280,19 @@ Three more stagings. In trial runs, `mixed` stopped the fifth version in 4 of 4.
 | `mixed`: the third case above as a staging. The two others take a change without a restart, 8 runs | 8 of 8 |
 | `once`: a full cluster loses power, and all three start again with the change, 5 runs | nothing missing, all agree within 30 s |
 | `copy`: an older copy of the folder is put back, 3 runs | a change missing in 3 of 3: the change does not help there |
+
+## The free runners
+
+Written on 1 January 2027 at 20:53 IST, before the first run of `fence.yml`. Gate 1 passed on
+a Mac with the eighth version. The runners have other processors (x86), and the changed
+build there is an optimised one. We expect the same from every staging:
+
+- Released build: a confirmed change is missing in all counted runs of `lost`, `partly`
+  and `old`, and in none of `kept`.
+- With the change: nothing missing in any staging but `copy`, where a change is missing.
+  All three agree within 30 s, and the emptied node takes a change within 10 s.
+- The model finds every planted mistake, and no loss without one.
+- Of Virtax's own tests of `virtax-cluster` one fails with the change, the one the page
+  names. It passes without the change.
+
+A slow runner can confirm too few changes while O is held still. Such runs do not count.
