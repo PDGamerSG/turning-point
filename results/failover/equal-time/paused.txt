@@ -1,0 +1,9 @@
+20 captures of three machines, 40 copies, 120 connections
+4,284,053 tokens compared at both ends
+wrong bytes: 0, mismatched tokens: 0
+connections with wrong bytes: 0
+stalls: 0 (recovery window: 30 s)
+affected connections: 0 of 120
+the originals stood still: 0.33 s, at most 2.26 s
+a copy was ready after 1.3 s (median)
+fault records: 0
