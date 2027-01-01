@@ -1,5 +1,10 @@
 # Turning Point
 
+**Team Vulcan**
+
+- Pallab Das
+- Aditya Arnav
+
 Live link: [turning-point.pallabdas.me](https://turning-point.pallabdas.me/)
 
 <p align="center">
