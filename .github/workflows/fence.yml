@@ -46,7 +46,7 @@ jobs:
       matrix:
         build: [released, fence]
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,11 +59,11 @@ jobs:
           name: fence-control
           path: runs/fence/bin
       - run: chmod +x runs/*/bin/virtax-control
-      # Twelve runs where a run may not count, so that ten do.
+      # A few runs more where one may not count, so that ten do.
       - run: >-
           ./virtax-patch/fence/runs.sh ${{ matrix.build }} runs/${{ matrix.build }}/bin runs/released runs/out
-          lost=12 kept=12 new=10 old=5
-          ${{ matrix.build == 'fence' && 'again=12 floor=5' || '' }}
+          lost=12 partly=14 kept=12 new=10 old=5
+          ${{ matrix.build == 'fence' && 'again=12 floor=5 upgrade=5 unready=4 late=4' || '' }}
       - name: Judge
         shell: bash
         run: python3 virtax-patch/fence/judge.py runs/out ${{ matrix.build }} | tee -a "$GITHUB_STEP_SUMMARY"

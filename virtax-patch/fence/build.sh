@@ -47,7 +47,15 @@ if [[ $what == test ]]; then
     export RUST_MIN_STACK=67108864 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_DEBUG=0
     cargo clippy --locked -p virtax-cluster -p virtax-control --all-targets
     log=$out/tests.log
-    if cargo test --locked --no-fail-fast -p virtax-cluster 2>&1 | tee "$log"; then exit; fi
+    # One test founds a new cluster with two of its three nodes. With the patch a new cluster needs all three. So this
+    # test fails, and that is one of the limits we name. It is run alone, and has to fail for the page to be true.
+    known=a_control_node_that_takes_no_connection_holds_no_proposal_up
+    if cargo test --locked -p virtax-cluster --test proposing -- --exact $known; then
+        echo "$known passes: the page says it does not" >&2
+        exit 1
+    fi
+    echo "KNOWN, AND NAMED ON THE PAGE: $known fails"
+    if cargo test --locked --no-fail-fast -p virtax-cluster -- --skip $known 2>&1 | tee "$log"; then exit; fi
     # Some tests wait for a limited time, and a busy runner can be too slow. Each that failed is named, and run once
     # more alone. If more than five failed, or one fails again, all has failed.
     sed -n 's/^test \(.*\) \.\.\. FAILED$/\1/p' "$log" | sort -u >"$out/failed"
