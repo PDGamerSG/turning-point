@@ -115,8 +115,10 @@ The standby must take writes. The old primary must be stopped or read-only.
 **No single command tells the shops apart by this grade.** Each of the five
 commands and a power cut failed the combined check from both starts. After
 promotion alone, both servers took writes in both groups. The shop check
-alone passed after the restart. The learner sees only the combined grade.
-Someone who can read the separate checks can already tell the difference.
+alone passed after the restart. The learner's process receives those separate
+lines. The [code](../turning_point/check.py) discards them. Only the combined
+grade goes into the table. Someone reading the lines can already tell the
+difference. The time until the second learner starts can also give a hint.
 
 | Two commands on fresh machines | Kept connection | Restarted shop |
 |---|---|---|
@@ -163,8 +165,15 @@ or draw to verify its seal. This attempt does not count as a hit.
 
 For the [new run](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437)
 we added a stall check and raised the storage pool from 48 to 72 GiB.
-We cannot say which change, if either, mattered. The starts below count
-machines opened by the learner. Minutes include setup and fresh checks.
+A separate [investigation with the shop type known](https://github.com/PDGamerSG/turning-point/blob/6d0c3c8a91d339deb95cb0dd103611bf5a5020c0/results/learned/one-writer/open.json)
+found one disagreement and one stall on 48 GiB. The [stall log](https://github.com/PDGamerSG/turning-point/blob/6d0c3c8a91d339deb95cb0dd103611bf5a5020c0/results/learned/one-writer/open-stall.log.txt)
+shows writes waiting for space and a wait for a room after a slot leaked.
+That makes a full pool a likely cause of the first timeout. The original
+log cannot prove it. A slow write can also exceed the shop's ten seconds
+and make a repair look bad. None of the open runs counts as a blind trial.
+
+The starts below count machines opened by the learner. Minutes include
+setup and fresh checks.
 
 | Job | Kept connection | Starts, kept | Starts, restarted | Minutes | Evidence |
 |---|---|---:|---:|---:|---|
@@ -173,8 +182,9 @@ machines opened by the learner. Minutes include setup and fresh checks.
 | [Repeat 2](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164952399501) | A | 7,569 | 3,789 | 168.5 | [Result](../results/learned/one-writer/repeat-2.json) |
 | [Repeat 3](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164952399524) | A | 7,569 | 3,789 | 138.3 | [Result](../results/learned/one-writer/repeat-3.json) |
 
-All four completed draws agreed on the grades, rows and verdicts. Each
-[seal in the logs](../results/learned/one-writer/logs) matched the saved
+All four completed draws agreed on the grades and rows. In each draw all
+50 verdicts across both tables agreed with the [model](../scripts/model_one_writer.py).
+Each [seal in the logs](../results/learned/one-writer/logs) matched the saved
 plan and salt. All four happened to put the kept connection in A. The
 learner always took A first, so these runs leave the reverse order untested.
 The preliminary tests took B first once and A first three times.
