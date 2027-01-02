@@ -1,0 +1,142 @@
+"""Check the blind trial without starting any guests."""
+
+import json
+from collections import Counter
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+
+import pytest
+
+from scripts.model_one_writer import replay
+from turning_point import check
+from turning_point.engine import EngineError, Result
+
+pytest.importorskip("virtax")
+
+
+@pytest.fixture
+def proof(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1] / "scripts"))
+    import prove_one_writer
+
+    return prove_one_writer
+
+
+def test_random_plan_covers_all_paths_twice_and_book_has_no_setup(proof) -> None:
+    source = proof.source_book()
+    book = check.read(proof.runbook(source))
+    assert book["passes"] == proof.GRADE.read_text() and book["state"] == "false"
+    assert not {"arm", "image", "probe"} & book.keys() and not any(book["machines"].values())
+    plan = proof.draw_plan(source)
+    assert sorted(plan["slots"]) == sorted(plan["draw"]) == ["A", "B"]
+    for names in plan["tests"].values():
+        assert Counter(names) == dict.fromkeys([*source["names"].values(), "power cut", *proof.ORDERS], 2)
+
+
+async def test_children_have_separate_inputs_and_no_previous_files(proof, monkeypatch) -> None:
+    for key in ("VIRTAX_API", "VIRTAX_API_KEY"):
+        monkeypatch.setenv(key, "local")
+    book = proof.runbook(proof.source_book())
+    folders = []
+    model = await replay(False)
+
+    async def child(*args, cwd, env, **kwargs):
+        assert all(not old.exists() for old in folders)
+        assert set(env) == {"VIRTAX_API", "VIRTAX_API_KEY", "PATH"}
+        assert set(p.name for p in cwd.iterdir()) == {"book.toml", "log"}
+        assert (cwd / "book.toml").read_text() == book
+        assert Path(args[3]).name == "one_writer_child.py" and "-I" in args
+        assert [a for a in args if "=" in a] == [f"{role}={role}{len(folders)}" for role in roles]
+        folders.append(cwd)
+        (cwd / "answer.json").write_text(json.dumps(model.to_dict()))
+        return SimpleNamespace(wait=AsyncMock(return_value=0), returncode=0, pid=len(folders))
+
+    roles = ("primary", "standby", "app")
+    monkeypatch.setattr(proof.asyncio, "create_subprocess_exec", child)
+    for index in range(2):
+        answer = {}
+        await proof.ask({role: f"{role}{index}" for role in roles}, book, answer, AsyncMock())
+        assert answer["verdicts"][proof.PROMOTE] == "SAFE"
+    assert len(set(folders)) == 2 and not folders[-1].exists()
+
+
+async def test_grade_without_an_answer_cannot_count_as_a_failed_grade(proof) -> None:
+    room = AsyncMock()
+    room.run.side_effect = [Result(0, "")] * 3 + [Result(126, "database unavailable")]
+    record = {}
+    with pytest.raises(EngineError, match="no grade"):
+        await proof.trial(room, proof.source_book(), (proof.STOP,), record)
+    assert record["code"] == 126 and "passes" not in record
+
+
+@pytest.mark.parametrize("refuse", [False, True])
+async def test_only_two_saved_answers_open_the_draw_and_start_four_fresh_groups(
+    proof, tmp_path, monkeypatch, refuse: bool
+) -> None:
+    output = tmp_path / "result.json"
+    result, prepared = {}, []
+    engine = AsyncMock()
+    engine.one.client.cluster.version.return_value = SimpleNamespace(build="patched", rules=16)
+
+    async def prepare(engine, source, kind, evidence):
+        if len(prepared) >= 2:
+            saved = json.loads(output.read_text())
+            assert saved["seal"] == proof.seal(saved["plan"], saved["salt"])
+            assert set(saved["answers"]) == {"A", "B"}
+        prepared.append(kind)
+        return SimpleNamespace(rooms={"db": SimpleNamespace(id=str(len(prepared)))}, close=AsyncMock())
+
+    async def ask(group, book, answer, client):
+        assert not {"plan", "answers", "preliminary", "salt"} & json.loads(output.read_text()).keys()
+        if refuse and group["db"] == "2":
+            raise RuntimeError("refusal")
+        model = await replay(prepared[int(group["db"]) - 1] == "kept")
+        answer.update(model.to_dict(), verdicts={m: v for m, v, _ in check.verdicts(model.table)})
+
+    def record(kind, name):
+        success = name == "stop_then_promote" or (kind == "restarted" and name == "promote_then_stop")
+        return dict(
+            name=name,
+            server="standby",
+            recovery=False,
+            waiting=[],
+            confirmed=[41, 42, 43],
+            found=[41, 42, 43] if success else [],
+            passes=success,
+            stop_first=name == "stop_then_promote",
+        )
+
+    async def preliminary(engine, group, source, tests, evidence):
+        evidence.extend(record(prepared[int(group["db"]) - 1], name) for name in tests)
+
+    async def trial(room, source, steps, evidence):
+        assert steps == proof.ORDERS[evidence["name"]]
+        evidence.update(record(prepared[-1], evidence["name"]))
+
+    monkeypatch.setattr(proof, "prepare", prepare)
+    monkeypatch.setattr(proof, "ask", ask)
+    monkeypatch.setattr(proof, "preliminary", preliminary)
+    monkeypatch.setattr(proof, "trial", trial)
+    monkeypatch.setattr(proof, "things", AsyncMock(return_value={}))
+    monkeypatch.setattr(proof, "inspect", AsyncMock(return_value={"db": {"commands": 3}}))
+    task = proof.experiment(engine, proof.source_book(), result, output)
+    if refuse:
+        with pytest.raises(RuntimeError, match="refusal"):
+            await task
+        assert len(prepared) == 2 and not {"plan", "salt", "opened", "fresh"} & result.keys()
+    else:
+        await task
+        assert prepared[2:] == ["kept", "kept", "restarted", "restarted"]
+        assert result["stage"] == "cleanup"
+
+
+async def test_stall_stops_the_trial_and_asks_for_stacks(proof) -> None:
+    signals = []
+    child = SimpleNamespace(wait=lambda: proof.asyncio.sleep(5), returncode=None, send_signal=signals.append)
+    client = AsyncMock()
+    client.machine.list.return_value = [SimpleNamespace(id="same")]
+    with pytest.raises(RuntimeError, match="same machine IDs"):
+        await proof.watch(child, client, interval=0.001)
+    assert client.machine.list.await_count == 7
+    assert signals == [proof.signal.SIGUSR2, proof.signal.SIGUSR1]
