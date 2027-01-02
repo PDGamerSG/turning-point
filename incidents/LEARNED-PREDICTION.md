@@ -222,3 +222,11 @@ answer if the machine IDs stay unchanged for six minutes. Save diagnostics
 and give the storage pool 72 GiB instead of 48 GiB. Replay kept up to 47
 group points. Their nominal memory alone would be about 53 GiB without
 sharing. We do not know whether storage mattered in the timeout.
+
+### Two short open checks after the four completed draws
+
+Return to the original 48 GiB pool and six rooms for 35 minutes on each
+known shop. These are diagnostic traces only. We expect the kept shop to
+put more pressure on the pool. Check for blocked writes, room waits, slow
+grades and retries. Neither trace counts as a blind trial. We keep the
+original predictions for the number of states and the two command orders.
