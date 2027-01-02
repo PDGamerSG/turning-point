@@ -1,0 +1,34 @@
+{
+  "source": "Hand model and scripts/model_one_writer.py before the first live trial",
+  "extra": 1,
+  "repeats": 2,
+  "rooms": 6,
+  "orders": [41, 42, 43],
+  "start": false,
+  "singles": {
+    "promote the standby": false,
+    "stop the old primary": false,
+    "restart the old primary": false,
+    "restart the shop": false,
+    "wait": false,
+    "power cut": false
+  },
+  "kept": {
+    "promotion": "DANGER",
+    "promote_then_stop": false,
+    "stop_then_promote": true,
+    "rows": 6,
+    "sequences": 532,
+    "groups": 2519,
+    "machines": 7557
+  },
+  "restarted": {
+    "promotion": "SAFE",
+    "promote_then_stop": true,
+    "stop_then_promote": true,
+    "rows": 4,
+    "sequences": 279,
+    "groups": 1307,
+    "machines": 3921
+  }
+}

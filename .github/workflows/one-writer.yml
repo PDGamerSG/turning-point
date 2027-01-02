@@ -1,0 +1,92 @@
+name: one-writer
+on:
+  workflow_dispatch:
+  push:
+    branches: [run/one-writer]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/go/pkg/mod
+            runs/clock/target
+          key: patch-26-x64-v0.1.28-${{ hashFiles('virtax-patch/*.patch', 'virtax-patch/build.sh') }}
+          restore-keys: patch-26-x64-v0.1.28-
+      - name: Install headers for the host module build
+        run: |
+          uname -a
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends "linux-headers-$(uname -r)" libelf-dev zstd
+      - run: ./virtax-patch/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clock-worker
+          path: runs/clock/bin
+          retention-days: 1
+          if-no-files-found: error
+
+  docker:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --extra virtax
+      - run: docker build -q -t turning-point-failover incidents/failover
+      - run: uv run --no-sync pytest -q -m docker tests/test_one_writer_docker.py
+
+  first:
+    needs: [build, docker]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 355
+    steps: &trial
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: clock-worker
+          path: runs/clock/bin
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --extra virtax
+      - run: ./scripts/room-image.sh incidents/failover
+      - run: ./scripts/install-virtax.sh
+        env:
+          POOL_SIZE: 72GiB
+      - run: ./virtax-patch/install.sh
+      - name: Check the copies, learn both answers, then open the draw
+        run: |
+          timeout -s INT -k 3m 335m .venv/bin/python -u scripts/prove_one_writer.py runs/one-writer/result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: one-writer-${{ github.job }}-${{ strategy.job-index || 0 }}
+          path: runs/one-writer/result.json
+          if-no-files-found: error
+      - name: Show worker logs on failure
+        if: failure()
+        run: |
+          df -h /
+          sudo journalctl --no-pager -n 100 -u virtax-worker -u virtax-storage -u virtax-control
+
+  repeat:
+    needs: [build, first]
+    strategy:
+      fail-fast: false
+      matrix:
+        draw: [1, 2, 3]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 355
+    steps: *trial
