@@ -1,6 +1,11 @@
 name: one-writer
 on:
   workflow_dispatch:
+    inputs:
+      single:
+        description: Run only the first trial
+        type: boolean
+        default: false
   push:
     branches: [run/one-writer]
 permissions:
@@ -67,13 +72,22 @@ jobs:
           POOL_SIZE: 72GiB
       - run: ./virtax-patch/install.sh
       - name: Check the copies, learn both answers, then open the draw
+        env:
+          PRIVATE_DRAW: "1"
         run: |
-          timeout -s INT -k 3m 335m .venv/bin/python -u scripts/prove_one_writer.py runs/one-writer/result.json
+          mkdir -p runs/one-writer
+          timeout -s INT -k 3m 335m .venv/bin/python -u scripts/prove_one_writer.py runs/one-writer/result.json 2>runs/one-writer/owner.log
+      - name: Recover the opening and both logs even if the owner was killed
+        if: always()
+        run: |
+          if test -d runs/one-writer/private; then
+            sudo -n chown "$(id -u):$(id -g)" runs/one-writer/private
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: one-writer-${{ github.job }}-${{ strategy.job-index || 0 }}
-          path: runs/one-writer/result.json
+          path: runs/one-writer/
           if-no-files-found: error
       - name: Show worker logs on failure
         if: failure()
@@ -82,6 +96,7 @@ jobs:
           sudo journalctl --no-pager -n 100 -u virtax-worker -u virtax-storage -u virtax-control
 
   repeat:
+    if: ${{ !inputs.single }}
     needs: [build, first]
     strategy:
       fail-fast: false

@@ -1,5 +1,6 @@
 """Check the blind trial without starting any guests."""
 
+import io
 import json
 from collections import Counter
 from pathlib import Path
@@ -44,7 +45,7 @@ async def test_children_have_separate_inputs_and_no_previous_files(proof, monkey
     async def child(*args, cwd, env, **kwargs):
         assert all(not old.exists() for old in folders)
         assert set(env) == {"VIRTAX_API", "VIRTAX_API_KEY", "PATH"}
-        assert set(p.name for p in cwd.iterdir()) == {"book.toml", "log"}
+        assert set(p.name for p in cwd.iterdir()) == {"book.toml"}
         assert (cwd / "book.toml").read_text() == book
         assert Path(args[3]).name == "one_writer_child.py" and "-I" in args
         assert [a for a in args if "=" in a] == [f"{role}={role}{len(folders)}" for role in roles]
@@ -56,7 +57,7 @@ async def test_children_have_separate_inputs_and_no_previous_files(proof, monkey
     monkeypatch.setattr(proof.asyncio, "create_subprocess_exec", child)
     for index in range(2):
         answer = {}
-        await proof.ask({role: f"{role}{index}" for role in roles}, book, answer, AsyncMock())
+        await proof.ask({role: f"{role}{index}" for role in roles}, book, answer, AsyncMock(), io.StringIO())
         assert answer["verdicts"][proof.PROMOTE] == "SAFE"
     assert len(set(folders)) == 2 and not folders[-1].exists()
 
@@ -72,7 +73,7 @@ async def test_grade_without_an_answer_cannot_count_as_a_failed_grade(proof) -> 
 
 @pytest.mark.parametrize("refuse", [False, True])
 async def test_only_two_saved_answers_open_the_draw_and_start_four_fresh_groups(
-    proof, tmp_path, monkeypatch, refuse: bool
+    proof, tmp_path, monkeypatch, capsys, refuse: bool
 ) -> None:
     output = tmp_path / "result.json"
     result, prepared = {}, []
@@ -87,7 +88,8 @@ async def test_only_two_saved_answers_open_the_draw_and_start_four_fresh_groups(
         prepared.append(kind)
         return SimpleNamespace(rooms={"db": SimpleNamespace(id=str(len(prepared)))}, close=AsyncMock())
 
-    async def ask(group, book, answer, client):
+    async def ask(group, book, answer, client, log):
+        print("solver log", group["db"], file=log, flush=True)
         assert not {"plan", "answers", "preliminary", "salt"} & json.loads(output.read_text()).keys()
         if refuse and group["db"] == "2":
             raise RuntimeError("refusal")
@@ -124,11 +126,20 @@ async def test_only_two_saved_answers_open_the_draw_and_start_four_fresh_groups(
     if refuse:
         with pytest.raises(RuntimeError, match="refusal"):
             await task
-        assert len(prepared) == 2 and not {"plan", "salt", "opened", "fresh"} & result.keys()
+        assert len(prepared) == 2 and not {"opened", "fresh"} & result.keys()
+        assert result["seal"] == proof.seal(result["plan"], result["salt"])
+        assert json.loads(output.read_text()) == result
+        assert capsys.readouterr().out.strip() == "SHA-256 " + result["seal"]
     else:
         await task
         assert prepared[2:] == ["kept", "kept", "restarted", "restarted"]
         assert result["stage"] == "cleanup"
+    private = tmp_path / "private"
+    assert json.loads((private / "opening.json").read_text()) == {
+        key: result[key] for key in ("plan", "salt", "seal")
+    }
+    for i, slot in enumerate("AB", 1):
+        assert (private / f"{slot}.log").read_text().strip() == f"solver log {i}"
 
 
 async def test_stall_stops_the_trial_and_asks_for_stacks(proof) -> None:
@@ -140,3 +151,36 @@ async def test_stall_stops_the_trial_and_asks_for_stacks(proof) -> None:
         await proof.watch(child, client, interval=0.001)
     assert client.machine.list.await_count == 7
     assert signals == [proof.signal.SIGUSR2, proof.signal.SIGUSR1]
+
+
+async def test_timeout_before_a_second_child_preserves_the_opening_and_logs(
+    proof, tmp_path, monkeypatch, capsys
+) -> None:
+    for key in ("VIRTAX_API", "VIRTAX_API_KEY"):
+        monkeypatch.setenv(key, "local")
+    monkeypatch.setattr(proof, "LEARN_SECONDS", 0.02)
+    monkeypatch.setattr(proof, "watch", lambda *_: proof.asyncio.sleep(3))
+
+    async def child(*args, stdout, **kwargs):
+        print("last line from learner", file=stdout, flush=True)
+        proc = SimpleNamespace(returncode=None, pid=42, wait=AsyncMock())
+        proc.terminate = lambda: setattr(proc, "returncode", -15)
+        return proc
+
+    async def run_draw(engine, source, result, output, plan, salt, logs):
+        answer = result.setdefault("answers", {}).setdefault("A", {})
+        await proof.ask({"app": "a"}, "book", answer, None, logs["A"])
+
+    monkeypatch.setattr(proof.asyncio, "create_subprocess_exec", child)
+    monkeypatch.setattr(proof, "run_draw", run_draw)
+    output = tmp_path / "result.json"
+    with pytest.raises(TimeoutError):
+        await proof.experiment(AsyncMock(), proof.source_book(), {}, output)
+    result = json.loads(output.read_text())
+    assert "opened" not in result
+    assert result["seal"] == proof.seal(result["plan"], result["salt"])
+    assert capsys.readouterr().out.strip() == "SHA-256 " + result["seal"]
+    for slot in "AB":
+        assert (tmp_path / "private" / f"{slot}.log").read_text() == result["answers"][slot]["log"]
+    assert "last line from learner" in result["answers"]["A"]["log"]
+    assert "Timed out" in result["answers"]["A"]["log"] and result["answers"]["B"]["log"] == ""

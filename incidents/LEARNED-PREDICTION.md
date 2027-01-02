@@ -230,3 +230,12 @@ known shop. These are diagnostic traces only. We expect the kept shop to
 put more pressure on the pool. Check for blocked writes, room waits, slow
 grades and retries. Neither trace counts as a blind trial. We keep the
 original predictions for the number of states and the two command orders.
+
+### One more blind draw after the open checks
+
+The kept shop stalled with the original 48 GiB pool. The stack shows a
+wait for a room. After applying the cancellation fix, keep the same 72 GiB
+pool used for the four completed draws. Keep six rooms, one extra state
+and two repeats. We keep the original prediction. The open checks give
+no reason for a different state count. Each learner has 140 minutes.
+The owner now keeps the plan, salt and both logs for upload on failure.

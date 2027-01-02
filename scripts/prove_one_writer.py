@@ -8,11 +8,14 @@ import json
 import os
 import secrets
 import signal
+import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from prove_check import things
 from prove_learn_group import (
@@ -43,6 +46,7 @@ from turning_point.engine.base import NO_ANSWER, to_the_end
 from turning_point.engine.group import GroupRoom
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
+LEARN_SECONDS = 140 * 60
 GRADE = SOURCE.parents[1] / "one-writer/passes.sh"
 ORDERS = {"promote_then_stop": (PROMOTE, STOP), "stop_then_promote": (STOP, PROMOTE)}
 
@@ -83,8 +87,28 @@ async def watch(child: asyncio.subprocess.Process, client: Any, interval: float 
             raise RuntimeError("the same machine IDs for six minutes during learning")
 
 
-async def ask(group: dict[str, str], book: str, answer: Record, client: Any) -> None:
-    """The parent keeps the result in memory. This directory is gone before the next call."""
+@contextmanager
+def recovery(output: Path, plan: Record, salt: str) -> Iterator[dict[str, IO[str]]]:
+    """Write the opening before setup. Keep log descriptors open across the ownership change."""
+    private = output.parent / "private"
+    private.mkdir(mode=0o700)
+    save(private / "opening.json", {"plan": plan, "salt": salt, "seal": seal(plan, salt)})
+    with ExitStack() as stack:
+        logs = {slot: stack.enter_context((private / f"{slot}.log").open("w+")) for slot in SLOTS}
+        if os.getenv("PRIVATE_DRAW"):
+            # Only the upload step restores access. Children cannot use sudo to read the files.
+            subprocess.run(["sudo", "-n", "chown", "root:root", str(private)], check=True)
+            if os.access(private, os.X_OK):
+                raise RuntimeError("the recovery directory is still accessible")
+        else:
+            # Local runs use a directory with no access during the experiment.
+            private.chmod(0)
+            stack.callback(private.chmod, 0o700)
+        yield logs
+
+
+async def ask(group: dict[str, str], book: str, answer: Record, client: Any, log: IO[str]) -> None:
+    """Keep each answer in owner memory until both children have exited."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder)
         (path / "book.toml").write_text(book)
@@ -92,34 +116,42 @@ async def ask(group: dict[str, str], book: str, answer: Record, client: Any) -> 
         for role, machine in group.items():
             args.extend(["--machine", f"{role}={machine}"])
         env = {key: os.environ[key] for key in ("VIRTAX_API", "VIRTAX_API_KEY", "PATH")}
-        answer.update(started=now())
-        with (path / "log").open("w") as log:
-            child = await asyncio.create_subprocess_exec(
-                sys.executable,
-                "-I",
-                "-u",
-                str(Path(__file__).resolve().with_name("one_writer_child.py")),
-                *args,
-                cwd=path,
-                env=env,
-                stdin=asyncio.subprocess.DEVNULL,
-                stdout=log,
-                stderr=asyncio.subprocess.STDOUT,
-            )
-            answer["pid"] = child.pid
-            try:
+        prefix = ["setpriv", "--no-new-privs"] if os.getenv("PRIVATE_DRAW") else []
+        answer.update(started=now(), limit_seconds=LEARN_SECONDS)
+        print("Started", answer["started"], file=log, flush=True)
+        child = await asyncio.create_subprocess_exec(
+            *prefix,
+            sys.executable,
+            "-I",
+            "-u",
+            str(Path(__file__).resolve().with_name("one_writer_child.py")),
+            *args,
+            cwd=path,
+            env=env,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=log,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+        answer["pid"] = child.pid
+        try:
+            async with asyncio.timeout(LEARN_SECONDS):
                 code = await watch(child, client)
-            finally:
-                if child.returncode is None:
-                    child.terminate()
-                    try:
-                        await asyncio.wait_for(child.wait(), timeout=60)
-                    except TimeoutError:
-                        child.kill()
-                        await to_the_end(child.wait())
-                answer.update(exit=child.returncode, log=(path / "log").read_text())
-                if (path / "answer.json").exists():
-                    answer.update(json.loads((path / "answer.json").read_text()))
+        except TimeoutError:
+            print("Timed out", now(), file=log, flush=True)
+            raise
+        finally:
+            if child.returncode is None:
+                child.terminate()
+                try:
+                    await asyncio.wait_for(child.wait(), timeout=60)
+                except TimeoutError:
+                    child.kill()
+                    await to_the_end(child.wait())
+            print("Exit", child.returncode, now(), file=log, flush=True)
+            log.seek(0)
+            answer.update(exit=child.returncode, log=log.read())
+            if (path / "answer.json").exists():
+                answer.update(json.loads((path / "answer.json").read_text()))
         if code not in (0, 1) or not answer.get("certificate", {}).get("certified"):
             raise RuntimeError(f"no certified answer (exit {code})")
         table = learn.Learned.from_dict(answer).table
@@ -218,11 +250,33 @@ def verify(answer: Record, tests: list[Record], fresh: dict[str, Record], source
 
 
 async def experiment(engine: ApartEngine, source: Record, result: Record, output: Path) -> None:
-    client = engine.one.client
     plan, salt = draw_plan(source), secrets.token_hex(32)
     result.update(seal=seal(plan, salt), sealed=now(), stage="setup")
-    print("SHA-256", result["seal"], flush=True)
-    save(output, result)
+    with recovery(output, plan, salt) as logs:
+        print("SHA-256", result["seal"], flush=True)
+        save(output, result)
+        try:
+            await run_draw(engine, source, result, output, plan, salt, logs)
+        except BaseException:
+            # Never print the opening on failure. The owner saves it for the artifact.
+            result.update(plan=plan, salt=salt)
+            for slot, log in logs.items():
+                log.seek(0)
+                result.setdefault("answers", {}).setdefault(slot, {})["log"] = log.read()
+            save(output, result)
+            raise
+
+
+async def run_draw(
+    engine: ApartEngine,
+    source: Record,
+    result: Record,
+    output: Path,
+    plan: Record,
+    salt: str,
+    logs: dict[str, IO[str]],
+) -> None:
+    client = engine.one.client
     await engine.rules_known()
     version = await client.cluster.version()
     book = runbook(source)
@@ -248,13 +302,13 @@ async def experiment(engine: ApartEngine, source: Record, result: Record, output
     result.update(preliminary_passed=now(), stage="learning", answers={})
     # The checkpoint on disk still contains just the seal and run metadata.
     for slot in SLOTS:
-        print("Learning", slot, flush=True)
-        await ask(groups[slot], book, result["answers"].setdefault(slot, {}), client)
+        await ask(groups[slot], book, result["answers"].setdefault(slot, {}), client, logs[slot])
     save(output, result)
     result.update(opened=now(), plan=plan, salt=salt, originals=originals, stage="verification")
-    print("Opening", plan, salt, flush=True)
     if seal(plan, salt) != result["seal"]:
         raise RuntimeError("the commitment changed")
+    save(output, result)
+    print("Opening", plan, salt, flush=True)
     for slot, group in groups.items():
         after = originals[slot]["after"] = await inspect(client, group)
         if after != originals[slot]["before"]:
