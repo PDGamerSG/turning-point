@@ -46,7 +46,7 @@ async def test_children_have_separate_inputs_and_no_previous_files(proof, monkey
         assert set(env) == {"VIRTAX_API", "VIRTAX_API_KEY", "PATH"}
         assert set(p.name for p in cwd.iterdir()) == {"book.toml", "log"}
         assert (cwd / "book.toml").read_text() == book
-        assert "turning_point.learn" in args and "-I" in args
+        assert Path(args[3]).name == "one_writer_child.py" and "-I" in args
         assert [a for a in args if "=" in a] == [f"{role}={role}{len(folders)}" for role in roles]
         folders.append(cwd)
         (cwd / "answer.json").write_text(json.dumps(model.to_dict()))
@@ -56,7 +56,7 @@ async def test_children_have_separate_inputs_and_no_previous_files(proof, monkey
     monkeypatch.setattr(proof.asyncio, "create_subprocess_exec", child)
     for index in range(2):
         answer = {}
-        await proof.ask({role: f"{role}{index}" for role in roles}, book, answer)
+        await proof.ask({role: f"{role}{index}" for role in roles}, book, answer, AsyncMock())
         assert answer["verdicts"][proof.PROMOTE] == "SAFE"
     assert len(set(folders)) == 2 and not folders[-1].exists()
 
@@ -87,7 +87,7 @@ async def test_only_two_saved_answers_open_the_draw_and_start_four_fresh_groups(
         prepared.append(kind)
         return SimpleNamespace(rooms={"db": SimpleNamespace(id=str(len(prepared)))}, close=AsyncMock())
 
-    async def ask(group, book, answer):
+    async def ask(group, book, answer, client):
         assert not {"plan", "answers", "preliminary", "salt"} & json.loads(output.read_text()).keys()
         if refuse and group["db"] == "2":
             raise RuntimeError("refusal")
@@ -129,3 +129,14 @@ async def test_only_two_saved_answers_open_the_draw_and_start_four_fresh_groups(
         await task
         assert prepared[2:] == ["kept", "kept", "restarted", "restarted"]
         assert result["stage"] == "cleanup"
+
+
+async def test_stall_stops_the_trial_and_asks_for_stacks(proof) -> None:
+    signals = []
+    child = SimpleNamespace(wait=lambda: proof.asyncio.sleep(5), returncode=None, send_signal=signals.append)
+    client = AsyncMock()
+    client.machine.list.return_value = [SimpleNamespace(id="same")]
+    with pytest.raises(RuntimeError, match="same machine IDs"):
+        await proof.watch(child, client, interval=0.001)
+    assert client.machine.list.await_count == 7
+    assert signals == [proof.signal.SIGUSR2, proof.signal.SIGUSR1]

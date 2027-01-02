@@ -7,10 +7,12 @@ import asyncio
 import json
 import os
 import secrets
+import signal
 import sys
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 from prove_check import things
 from prove_learn_group import (
@@ -59,7 +61,29 @@ def draw_plan(source: Record) -> Record:
     }
 
 
-async def ask(group: dict[str, str], book: str, answer: Record) -> None:
+async def watch(child: asyncio.subprocess.Process, client: Any, interval: float = 60) -> int:
+    """A live trial normally makes new groups every few seconds. Never infer a grade from a stall."""
+    last = None
+    unchanged = 0
+    while True:
+        try:
+            return await asyncio.wait_for(child.wait(), interval)
+        except TimeoutError:
+            pass
+        async with asyncio.timeout(30):
+            machines = {str(item.id) for item in await client.machine.list()}
+        if child.returncode is not None:
+            return child.returncode
+        unchanged = unchanged + 1 if machines == last else 0
+        last = machines
+        if unchanged >= 6:
+            child.send_signal(signal.SIGUSR2)
+            child.send_signal(signal.SIGUSR1)
+            await asyncio.sleep(1)
+            raise RuntimeError("the same machine IDs for six minutes during learning")
+
+
+async def ask(group: dict[str, str], book: str, answer: Record, client: Any) -> None:
     """The parent keeps the result in memory. This directory is gone before the next call."""
     with tempfile.TemporaryDirectory() as folder:
         path = Path(folder)
@@ -74,8 +98,7 @@ async def ask(group: dict[str, str], book: str, answer: Record) -> None:
                 sys.executable,
                 "-I",
                 "-u",
-                "-m",
-                "turning_point.learn",
+                str(Path(__file__).resolve().with_name("one_writer_child.py")),
                 *args,
                 cwd=path,
                 env=env,
@@ -85,11 +108,15 @@ async def ask(group: dict[str, str], book: str, answer: Record) -> None:
             )
             answer["pid"] = child.pid
             try:
-                code = await child.wait()
+                code = await watch(child, client)
             finally:
                 if child.returncode is None:
                     child.terminate()
-                    await to_the_end(child.wait())
+                    try:
+                        await asyncio.wait_for(child.wait(), timeout=60)
+                    except TimeoutError:
+                        child.kill()
+                        await to_the_end(child.wait())
                 answer.update(exit=child.returncode, log=(path / "log").read_text())
                 if (path / "answer.json").exists():
                     answer.update(json.loads((path / "answer.json").read_text()))
@@ -222,7 +249,7 @@ async def experiment(engine: ApartEngine, source: Record, result: Record, output
     # The checkpoint on disk still contains just the seal and run metadata.
     for slot in SLOTS:
         print("Learning", slot, flush=True)
-        await ask(groups[slot], book, result["answers"].setdefault(slot, {}))
+        await ask(groups[slot], book, result["answers"].setdefault(slot, {}), client)
     save(output, result)
     result.update(opened=now(), plan=plan, salt=salt, originals=originals, stage="verification")
     print("Opening", plan, salt, flush=True)
@@ -269,6 +296,10 @@ async def owner(output: Path) -> None:
     try:
         try:
             await experiment(engine, source, result, output)
+        except BaseException as error:
+            result["error"] = f"{type(error).__name__} {error}"
+            save(output, result)
+            raise
         finally:
             await to_the_end(engine.close())
         result.update(passed=True, stage="complete")

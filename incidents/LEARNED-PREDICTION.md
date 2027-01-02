@@ -213,3 +213,12 @@ copies and fresh checks are separate.
 |---|---:|---:|---:|---:|
 | H | 6 | 532 | 2,519 | 7,557 |
 | U | 4 | 279 | 1,307 | 3,921 |
+
+### After the first timeout
+
+The first draw never opened. We keep the prediction, the grade and the same
+number of rooms for a new draw. Check for a stall every minute. Stop with no
+answer if the machine IDs stay unchanged for six minutes. Save diagnostics
+and give the storage pool 72 GiB instead of 48 GiB. Replay kept up to 47
+group points. Their nominal memory alone would be about 53 GiB without
+sharing. We do not know whether storage mattered in the timeout.

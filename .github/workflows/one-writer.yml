@@ -63,10 +63,12 @@ jobs:
       - run: uv sync --locked --extra virtax
       - run: ./scripts/room-image.sh incidents/failover
       - run: ./scripts/install-virtax.sh
+        env:
+          POOL_SIZE: 72GiB
       - run: ./virtax-patch/install.sh
       - name: Check the copies, learn both answers, then open the draw
         run: |
-          timeout -s INT -k 3m 335m uv run --no-sync python -u scripts/prove_one_writer.py runs/one-writer/result.json
+          timeout -s INT -k 3m 335m .venv/bin/python -u scripts/prove_one_writer.py runs/one-writer/result.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
