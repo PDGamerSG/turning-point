@@ -173,6 +173,22 @@ That makes a full pool a likely cause of the first timeout. The original
 log cannot prove it. A slow write can also exceed the shop's ten seconds
 and make a repair look bad. None of the open runs counts as a blind trial.
 
+We also ran [two open checks for 35 minutes](https://github.com/PDGamerSG/turning-point/actions/runs/53283274145)
+with the original grade, six rooms and 48 GiB. Both reached the diagnostic
+time limit. Neither counts as a trial. The [restarted shop](../results/learned/one-writer/diagnosis/restarted.txt)
+kept moving through grade 373 and 2,238 machine starts. On the [kept shop](../results/learned/one-writer/diagnosis/kept.txt)
+a sync timed out. Grades 271 and 272 disagreed after stop and three promotions.
+The last count was 1,647 starts and two counterexamples. A grade then waited
+over 1,032 seconds to open a room. The [stack and journal](../results/learned/one-writer/diagnosis/stall.txt)
+show a wait for a slot and a full pool. There were no grade retries for exit
+126. Both shops retried one command after Virtax reported the wrong phase.
+
+A local test reproduced the leak. If a grade was cancelled while it waited
+for a room, the room could finish opening and hold its slot while other
+tasks waited for it. We applied the [existing fix](https://github.com/PDGamerSG/turning-point/pull/104)
+to close that room before passing on the cancellation. The 72 GiB pool
+remains in use for blind trials. We found no evidence of extra states.
+
 The starts below count machines opened by the learner. Minutes include
 setup and fresh checks.
 

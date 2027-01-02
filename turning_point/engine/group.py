@@ -19,7 +19,7 @@ from typing import Any
 
 import virtax
 
-from .base import NO_ANSWER, EngineError, Keep, Moment, Result
+from .base import NO_ANSWER, EngineError, Keep, Moment, Places, Result
 from .virtax import Shape, VirtaxEngine, VirtaxRoom, limited
 
 log = logging.getLogger(__name__)
@@ -152,7 +152,7 @@ class GroupEngine:
             raise EngineError(f"{len(members)} machines do not fit into {at_once} places")
         self.one, self.members = one, dict(members)
         # A group that waits for its last place while another does the same would wait for ever.
-        self.places = asyncio.Semaphore(at_once // len(self.members))
+        self.places = Places(at_once // len(self.members))
 
     def shape(self, name: str) -> Shape:
         own = self.one.shape

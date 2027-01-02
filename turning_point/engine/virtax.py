@@ -16,7 +16,7 @@ from typing import Any
 
 import virtax
 
-from .base import OUTPUT_LIMIT, TIMED_OUT, EngineError, Keep, Moment, Result, ended, shorten
+from .base import OUTPUT_LIMIT, TIMED_OUT, EngineError, Keep, Moment, Places, Result, ended, shorten
 
 log = logging.getLogger(__name__)
 
@@ -263,7 +263,7 @@ class VirtaxEngine:
         self.shape = shape or Shape()
         self.credentials = credentials
         self.labels = {"turning-point-run": run_id or uuid.uuid4().hex[:12]}
-        self.places = asyncio.Semaphore(at_once)
+        self.places = Places(at_once)
         self.closing = False
         self._images: dict[str, str] = {}
         self._sign_ins: dict[str, str] = {}

@@ -1,0 +1,19 @@
+Excerpt from the kept shop stack
+  |   File '/usr/lib/python3.14/asyncio/locks.py', line 407, in async Semaphore.acquire()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/engine/apart.py', line 235, in async ApartEngine.open()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 109, in async _Copies._open()
+  |   File '/home/runner/work/turning-point/turning-point/scripts/diagnose_one_writer.py', line 92, in async TracedCopies._open()
+  + Awaited by:
+    * Task(name='Task-122705', id=0x7f2aa4d8faf0)
+      + Call stack:
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/engine/base.py', line 94, in async to_the_end()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 137, in async _Copies._try.<locals>.once()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 119, in async _Copies._retry()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 144, in async _Copies._try()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 204, in async _Copies.grade()
+      |   File '/home/runner/work/turning-point/turning-point/scripts/diagnose_one_writer.py', line 71, in async TracedCopies.grade()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 275, in async _Tree._step.<locals>.one()
+
+Excerpt from the worker journal
+Jan 02 10:52:50 ip-10-0-140-51 virtax-worker[8376]: 2027-01-02T10:52:50.526930Z  WARN virtax_storage::engine::layer: the newest checkpoint was not written into the other slot; trying again later layer=lyr_cdc4d84e3994fdcae854 error=the pool has no free segment for a checkpoint of lyr_cdc4d84e3994fdcae854, and the layer is lent none; it is written at its next turn
+Jan 02 10:52:50 ip-10-0-140-51 virtax-worker[8376]: 2027-01-02T10:52:50.527054Z  WARN virtax_storage::engine::layer: a checkpoint of the layer's log was not written; trying again later layer=lyr_cdc4d84e3994fdcae854 error=the pool has no free segment for a checkpoint of lyr_cdc4d84e3994fdcae854, and the layer is lent none; it is written at its next turn

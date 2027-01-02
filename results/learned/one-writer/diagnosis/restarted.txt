@@ -1,0 +1,411 @@
+     0.0 Open diagnosis of restarted. Not a blind trial.
+    40.5 #1 [start] pass=False capture=2.28s grade=11.80s retries=0 machines=9 counterexamples=0
+    40.8 #2 [start] pass=False capture=2.28s grade=12.06s retries=0 machines=9 counterexamples=0
+    56.9 #3 [promote] pass=False capture=4.64s grade=11.49s retries=0 machines=33 counterexamples=0
+    57.1 #4 [promote] pass=False capture=4.90s grade=11.38s retries=0 machines=33 counterexamples=0
+    60.0 in flight: grade stop 10.0s, grade stop 9.8s, grade restart-db 5.5s, open group 5.5s, grade restart-db 4.9s, open group 4.9s
+    69.0 #5 [stop] pass=False capture=9.45s grade=18.70s retries=0 machines=39 counterexamples=0
+    69.0 #6 [stop] pass=False capture=9.18s grade=19.00s retries=0 machines=39 counterexamples=0
+    80.5 #7 [restart-db] pass=False capture=13.70s grade=26.03s retries=0 machines=45 counterexamples=0
+    80.9 #8 [restart-db] pass=False capture=14.33s grade=25.73s retries=0 machines=45 counterexamples=0
+   115.0 #9 [restart-shop] pass=False capture=4.24s grade=29.93s retries=0 machines=69 counterexamples=0
+   115.1 #10 [restart-shop] pass=False capture=4.59s grade=29.68s retries=0 machines=69 counterexamples=0
+   120.0 in flight: grade wait 26.7s, grade wait 26.2s, grade cut 17.0s, open group 17.0s, grade cut 16.4s, open group 16.4s
+   127.8 #11 [wait] pass=False capture=12.98s grade=33.95s retries=0 machines=75 counterexamples=0
+   127.8 #12 [wait] pass=False capture=12.43s grade=34.54s retries=0 machines=75 counterexamples=0
+   140.2 #13 [cut] pass=False capture=22.73s grade=36.57s retries=0 machines=81 counterexamples=0
+   140.2 #14 [cut] pass=False capture=22.12s grade=37.22s retries=0 machines=81 counterexamples=0
+   153.5 #15 [promote promote] pass=False capture=3.53s grade=9.75s retries=0 machines=105 counterexamples=0
+   154.1 #16 [promote promote] pass=False capture=3.50s grade=10.41s retries=0 machines=105 counterexamples=0
+   155.4 #17 [stop promote] pass=True capture=6.95s grade=8.28s retries=0 machines=111 counterexamples=0
+   157.2 #18 [stop promote] pass=True capture=7.39s grade=9.58s retries=0 machines=114 counterexamples=0
+   158.0 #19 [restart-db promote] pass=False capture=10.81s grade=7.02s retries=0 machines=117 counterexamples=0
+   159.1 #20 [restart-db promote] pass=False capture=11.09s grade=7.80s retries=0 machines=120 counterexamples=0
+   163.7 #21 [promote stop] pass=True capture=7.15s grade=2.01s retries=0 machines=129 counterexamples=0
+   164.1 #22 [promote stop] pass=True capture=7.58s grade=1.97s retries=0 machines=129 counterexamples=0
+   180.0 in flight: capture promote wait 15.9s, capture promote wait 15.9s, grade promote restart-db 11.1s, open group 11.1s, grade promote restart-db 11.0s, open group 11.0s, grade promote restart-shop 7.7s, open group 7.7s, grade promote restart-shop 6.9s, open group 6.9s, settle mch_a738b143dbc9950b2725+mch_fe34518773cc67e2531f+mch_6a6bc3d43b7bf92e5724 0.3s, settle mch_9fdfe0398d8fbf70b4e4+mch_34f79acaec2d509a2abd+mch_7ed5ef731208a829816c 0.2s
+   183.6 #23 [promote restart-db] pass=False capture=4.79s grade=14.65s retries=0 machines=153 counterexamples=1
+   184.7 #24 [promote restart-db] pass=False capture=4.91s grade=15.63s retries=0 machines=156 counterexamples=1
+   185.9 #25 [promote restart-shop] pass=False capture=8.15s grade=13.65s retries=0 machines=159 counterexamples=1
+   186.8 #26 [promote restart-shop] pass=False capture=9.04s grade=13.62s retries=0 machines=162 counterexamples=1
+   188.3 #27 [promote wait] pass=False capture=16.75s grade=7.45s retries=0 machines=165 counterexamples=1
+   189.4 #28 [promote wait] pass=False capture=17.49s grade=7.80s retries=0 machines=165 counterexamples=1
+   201.7 #29 [promote cut] pass=False capture=9.99s grade=2.26s retries=0 machines=177 counterexamples=1
+   203.0 #30 [promote cut] pass=False capture=10.59s grade=3.00s retries=0 machines=177 counterexamples=1
+   226.5 #31 [stop stop] pass=False capture=4.58s grade=18.89s retries=0 machines=201 counterexamples=1
+   230.6 #32 [stop stop] pass=False capture=4.59s grade=22.97s retries=0 machines=204 counterexamples=1
+   237.7 #33 [stop restart-db] pass=False capture=8.14s grade=26.56s retries=0 machines=207 counterexamples=1
+   240.0 in flight: grade stop restart-db 28.5s, grade stop restart-shop 25.0s, grade stop restart-shop 20.5s, open group 20.5s
+   242.2 #34 [stop restart-db] pass=False capture=8.48s grade=30.72s retries=0 machines=210 counterexamples=1
+   248.8 #35 [stop restart-shop] pass=False capture=12.04s grade=33.78s retries=0 machines=213 counterexamples=1
+   253.3 #36 [stop restart-shop] pass=False capture=16.48s grade=33.84s retries=0 machines=213 counterexamples=1
+   282.6 #37 [stop wait] pass=False capture=8.93s grade=20.33s retries=0 machines=231 counterexamples=1
+   287.1 #38 [stop wait] pass=False capture=14.76s grade=19.04s retries=0 machines=234 counterexamples=1
+   293.8 #39 [stop cut] pass=False capture=17.10s grade=23.36s retries=0 machines=237 counterexamples=1
+   298.3 #40 [stop cut] pass=False capture=22.13s grade=22.88s retries=0 machines=237 counterexamples=1
+   300.0 in flight: capture promote stop 1.7s, capture promote stop 1.7s, settle mch_01970e890e3499289db9+mch_acde38bdc47b479139bc+mch_3f10ed9eff3abcc74986 0.5s
+resume: the machine is running, on its way to paused; asked again
+   304.1 #41 [promote stop] pass=True capture=3.62s grade=2.11s retries=0 machines=249 counterexamples=1
+   304.3 #42 [promote stop] pass=True capture=4.04s grade=1.95s retries=0 machines=249 counterexamples=1
+   318.0 #43 [promote stop promote] pass=True capture=3.81s grade=9.81s retries=0 machines=273 counterexamples=1
+   318.5 #44 [promote stop promote] pass=True capture=3.87s grade=10.32s retries=0 machines=273 counterexamples=1
+   320.4 #45 [promote stop stop] pass=True capture=7.81s grade=8.29s retries=0 machines=279 counterexamples=1
+   321.1 #46 [promote stop stop] pass=True capture=7.44s grade=9.28s retries=0 machines=279 counterexamples=1
+   322.9 #47 [promote stop restart-db] pass=False capture=11.43s grade=7.16s retries=0 machines=285 counterexamples=1
+   323.4 #48 [promote stop restart-db] pass=False capture=11.80s grade=7.30s retries=0 machines=285 counterexamples=1
+   347.5 #49 [promote stop restart-shop] pass=True capture=3.25s grade=20.82s retries=0 machines=309 counterexamples=1
+   348.7 #50 [promote stop restart-shop] pass=True capture=3.90s grade=21.39s retries=0 machines=312 counterexamples=1
+   349.7 #51 [promote stop wait] pass=True capture=12.37s grade=13.90s retries=0 machines=315 counterexamples=1
+   351.3 #52 [promote stop wait] pass=True capture=12.75s grade=15.08s retries=0 machines=318 counterexamples=1
+   352.0 #53 [promote stop cut] pass=False capture=20.07s grade=8.44s retries=0 machines=318 counterexamples=1
+   353.2 #54 [promote stop cut] pass=False capture=22.55s grade=7.19s retries=0 machines=321 counterexamples=1
+   360.0 in flight: capture restart-db stop 6.8s, capture restart-shop stop 6.8s, capture wait stop 6.8s, capture wait stop 6.8s, open group 6.8s, open group 6.8s, grade restart-db stop 4.0s, open group 4.0s, grade restart-shop stop 0.8s, open group 0.8s, settle mch_45773fe627517587c15c+mch_4c79446c90d0dbb1acbf+mch_bc03d3a55acdcdf05853 0.1s, settle mch_93247f02055c6945db43+mch_8fda05590c7f3dd0787f+mch_96875e98e8b4e4cddc6c 0.0s
+   377.4 #55 [restart-db stop] pass=False capture=2.77s grade=21.45s retries=0 machines=345 counterexamples=1
+   378.1 #56 [restart-shop stop] pass=False capture=5.99s grade=18.94s retries=0 machines=345 counterexamples=1
+   389.4 #57 [restart-db stop] pass=False capture=8.79s grade=27.41s retries=0 machines=351 counterexamples=1
+   390.3 #58 [restart-shop stop] pass=False capture=9.14s grade=27.95s retries=0 machines=354 counterexamples=1
+   400.7 #59 [wait stop] pass=False capture=12.45s grade=35.08s retries=0 machines=357 counterexamples=1
+   401.6 #60 [wait stop] pass=False capture=13.36s grade=35.02s retries=0 machines=357 counterexamples=1
+   420.0 in flight: grade cut stop 15.4s, grade cut stop 14.6s, grade promote promote 12.0s, open group 12.0s, grade promote promote 11.7s, open group 11.7s, grade promote restart-db stop 8.4s, open group 8.4s, grade promote restart-db stop 8.4s, open group 8.4s
+   423.5 #61 [cut stop] pass=False capture=3.03s grade=18.85s retries=0 machines=381 counterexamples=1
+   424.0 #62 [cut stop] pass=False capture=3.81s grade=18.60s retries=0 machines=381 counterexamples=1
+   426.2 #63 [promote promote] pass=False capture=6.68s grade=17.93s retries=0 machines=387 counterexamples=1
+   426.6 #64 [promote promote] pass=False capture=6.41s grade=18.61s retries=0 machines=387 counterexamples=1
+   428.7 #65 [promote restart-db stop] pass=True capture=10.00s grade=17.08s retries=0 machines=393 counterexamples=1
+   429.3 #66 [promote restart-db stop] pass=True capture=9.98s grade=17.73s retries=0 machines=393 counterexamples=1
+   434.7 #67 [promote promote stop] pass=True capture=6.08s grade=2.00s retries=0 machines=405 counterexamples=1
+   434.9 #68 [promote promote stop] pass=True capture=5.82s grade=2.48s retries=0 machines=405 counterexamples=1
+   448.5 #69 [promote restart-shop stop] pass=True capture=3.66s grade=9.88s retries=0 machines=429 counterexamples=1
+   449.2 #70 [promote restart-shop stop] pass=True capture=3.44s grade=10.86s retries=0 machines=429 counterexamples=1
+   450.8 #71 [promote wait stop] pass=True capture=7.11s grade=8.76s retries=0 machines=435 counterexamples=1
+   451.9 #72 [promote wait stop] pass=True capture=7.41s grade=9.57s retries=0 machines=438 counterexamples=1
+   453.1 #73 [promote cut stop] pass=True capture=11.02s grade=7.15s retries=0 machines=441 counterexamples=1
+   453.9 #74 [promote cut stop] pass=True capture=11.42s grade=7.49s retries=0 machines=441 counterexamples=1
+   475.4 #75 [stop stop stop] pass=False capture=3.19s grade=18.36s retries=0 machines=465 counterexamples=1
+   480.0 in flight: grade stop stop stop 22.6s, grade stop restart-db 19.2s, grade stop restart-db 18.8s, open group 18.8s, grade stop restart-shop 15.8s, open group 15.8s, grade stop restart-shop 11.2s, open group 11.2s, close mch_dd1690393a6c81740baa+mch_0447df88a82deb907e1e+mch_697050c861412622b31e 0.1s
+   480.1 #76 [stop stop stop] pass=False capture=3.55s grade=22.67s retries=0 machines=468 counterexamples=1
+   487.2 #77 [stop restart-db] pass=False capture=6.94s grade=26.35s retries=0 machines=471 counterexamples=1
+   491.8 #78 [stop restart-db] pass=False capture=7.35s grade=30.57s retries=0 machines=474 counterexamples=1
+   498.4 #79 [stop restart-shop] pass=False capture=10.33s grade=34.18s retries=0 machines=477 counterexamples=1
+   503.0 #80 [stop restart-shop] pass=False capture=14.98s grade=34.11s retries=0 machines=483 counterexamples=1
+resume: the machine is running, on its way to paused; asked again
+   515.1 #81 [stop restart-db stop] pass=False capture=9.57s grade=13.79s retries=0 machines=495 counterexamples=1
+   522.2 #82 [stop restart-db stop] pass=False capture=13.57s grade=16.84s retries=0 machines=498 counterexamples=1
+   526.8 #83 [stop restart-shop stop] pass=False capture=4.96s grade=18.88s retries=0 machines=501 counterexamples=1
+   533.4 #84 [stop restart-shop stop] pass=False capture=7.77s grade=22.71s retries=0 machines=501 counterexamples=1
+   540.0 in flight: capture stop wait 6.6s, capture stop wait 6.6s, capture stop cut 6.6s, capture stop cut 6.6s, capture promote stop restart-db 6.6s, capture promote stop restart-db 6.6s, open disks 6.6s, open disks 6.6s, open group 6.6s, open group 6.6s
+   566.7 #85 [stop wait] pass=False capture=8.63s grade=24.60s retries=0 machines=525 counterexamples=1
+   570.4 #86 [stop cut] pass=False capture=14.11s grade=22.84s retries=0 machines=528 counterexamples=1
+   572.8 #87 [promote stop restart-db] pass=False capture=21.17s grade=18.12s retries=0 machines=531 counterexamples=1
+   577.9 #88 [stop wait] pass=False capture=14.25s grade=30.21s retries=0 machines=534 counterexamples=1
+   580.4 #89 [promote stop restart-db] pass=False capture=25.08s grade=21.82s retries=0 machines=537 counterexamples=1
+   584.5 #90 [stop cut] pass=False capture=21.27s grade=29.79s retries=0 machines=543 counterexamples=1
+   600.0 in flight: grade stop wait stop 16.5s, grade stop wait stop 13.9s, grade promote stop restart-db stop 10.8s, open group 10.8s, grade promote stop restart-db stop 9.9s, open group 9.9s, grade stop cut stop 6.9s, open group 6.9s, grade stop cut stop 4.2s, open group 4.2s
+   601.7 #91 [stop wait stop] pass=False capture=5.55s grade=18.20s retries=0 machines=561 counterexamples=1
+   603.5 #92 [promote stop restart-db stop] pass=True capture=8.88s grade=14.25s retries=0 machines=564 counterexamples=1
+   605.3 #93 [promote stop restart-db stop] pass=True capture=9.74s grade=15.18s retries=0 machines=567 counterexamples=1
+   607.0 #94 [stop wait stop] pass=False capture=8.17s grade=20.86s retries=0 machines=570 counterexamples=1
+   616.7 #95 [stop cut stop] pass=False capture=8.57s grade=23.55s retries=0 machines=573 counterexamples=1
+   618.2 #96 [stop cut stop] pass=False capture=11.25s grade=22.44s retries=0 machines=573 counterexamples=1
+   629.7 #97 [promote stop cut] pass=False capture=8.60s grade=2.87s retries=0 machines=585 counterexamples=1
+   631.3 #98 [promote stop cut] pass=False capture=9.85s grade=3.17s retries=0 machines=585 counterexamples=1
+   636.9 #99 [promote stop cut stop] pass=True capture=3.60s grade=2.04s retries=0 machines=594 counterexamples=1
+   642.0 #100 [promote stop cut stop] pass=True capture=3.31s grade=7.38s retries=0 machines=597 counterexamples=1
+   656.8 #101 [restart-shop promote] pass=False capture=4.17s grade=10.60s retries=0 machines=618 counterexamples=1
+   658.4 #102 [wait promote] pass=False capture=7.35s grade=9.08s retries=0 machines=621 counterexamples=1
+   660.0 in flight: grade restart-shop promote 14.3s, grade wait promote 10.3s, grade cut promote 5.9s, open group 5.9s, grade cut promote 5.8s, open group 5.8s, settle mch_1857956af3f31cefc6f7+mch_bbab51e94d85f56ce8fd+mch_3a7a8b011207f1581637 0.1s
+   660.4 #103 [wait promote] pass=False capture=7.69s grade=10.74s retries=0 machines=627 counterexamples=1
+   661.5 #104 [restart-shop promote] pass=False capture=3.77s grade=15.72s retries=0 machines=630 counterexamples=1
+   663.3 #105 [cut promote] pass=False capture=12.10s grade=9.17s retries=0 machines=633 counterexamples=1
+   663.8 #106 [cut promote] pass=False capture=12.24s grade=9.52s retries=0 machines=633 counterexamples=1
+   676.3 #107 [stop stop promote] pass=True capture=3.86s grade=8.68s retries=0 machines=657 counterexamples=1
+   677.1 #108 [stop stop promote] pass=True capture=3.92s grade=9.40s retries=0 machines=657 counterexamples=1
+   688.2 #109 [stop restart-db] pass=False capture=7.03s grade=17.39s retries=0 machines=663 counterexamples=1
+   689.2 #110 [stop restart-db] pass=False capture=7.47s grade=17.92s retries=0 machines=666 counterexamples=1
+   699.3 #111 [stop restart-shop] pass=False capture=10.54s grade=25.04s retries=0 machines=669 counterexamples=1
+   700.8 #112 [stop restart-shop] pass=False capture=10.92s grade=26.15s retries=0 machines=672 counterexamples=1
+   708.7 #113 [stop restart-db promote] pass=False capture=13.29s grade=6.20s retries=0 machines=687 counterexamples=1
+   709.6 #114 [stop restart-db promote] pass=False capture=14.85s grade=5.56s retries=0 machines=690 counterexamples=1
+   711.3 #115 [stop restart-shop promote] pass=True capture=6.35s grade=4.15s retries=0 machines=693 counterexamples=1
+   711.7 #116 [stop restart-shop promote] pass=True capture=5.06s grade=5.76s retries=0 machines=693 counterexamples=1
+   720.0 in flight: capture stop wait 8.3s, capture stop cut 8.3s, capture stop cut 8.3s, open disks 8.3s, open disks 8.3s, close mch_5516377cdc56b250b957+mch_e15ad7fa015365fa0afc+mch_efa3ff2c3feda0291c02 0.3s, grade stop wait 0.3s, open group 0.3s
+   740.5 #117 [stop wait] pass=False capture=8.46s grade=20.38s retries=0 machines=711 counterexamples=1
+   740.9 #118 [stop wait] pass=False capture=8.05s grade=21.13s retries=0 machines=711 counterexamples=1
+   752.9 #119 [stop cut] pass=False capture=16.86s grade=24.31s retries=0 machines=717 counterexamples=1
+   753.8 #120 [stop cut] pass=False capture=17.20s grade=24.95s retries=0 machines=717 counterexamples=1
+   764.0 #121 [stop wait promote] pass=True capture=16.44s grade=6.72s retries=0 machines=735 counterexamples=1
+   764.6 #122 [stop wait promote] pass=True capture=16.44s grade=7.27s retries=0 machines=735 counterexamples=1
+   767.5 #123 [stop cut promote] pass=False capture=7.48s grade=6.21s retries=0 machines=741 counterexamples=1
+   767.6 #124 [stop cut promote] pass=False capture=7.89s grade=5.82s retries=0 machines=741 counterexamples=1
+   780.0 in flight: capture restart-shop promote 12.2s, capture wait promote 12.2s, capture wait promote 12.2s, open group 12.2s, open group 12.2s, grade restart-db promote 8.8s, open group 8.8s, grade restart-db promote 4.1s, open group 4.1s, close mch_54266c395adf71bcb833+mch_1549bba75e8ce3e9567c+mch_08515b3763dc89c28b31 0.4s, grade restart-shop promote 0.4s, open group 0.4s
+   786.1 #125 [restart-db promote] pass=False capture=8.17s grade=10.13s retries=0 machines=765 counterexamples=1
+   787.0 #126 [restart-db promote] pass=False capture=3.45s grade=15.76s retries=0 machines=768 counterexamples=1
+   788.4 #127 [restart-shop promote] pass=False capture=11.89s grade=8.77s retries=0 machines=771 counterexamples=1
+   789.1 #128 [restart-shop promote] pass=False capture=12.29s grade=9.04s retries=0 machines=771 counterexamples=1
+   790.9 #129 [wait promote] pass=False capture=15.99s grade=7.14s retries=0 machines=777 counterexamples=1
+   792.1 #130 [wait promote] pass=False capture=16.34s grade=8.01s retries=0 machines=780 counterexamples=1
+   804.1 #131 [restart-db promote stop] pass=True capture=7.44s grade=9.65s retries=0 machines=801 counterexamples=1
+   806.0 #132 [restart-shop promote stop] pass=True capture=9.16s grade=7.70s retries=0 machines=804 counterexamples=1
+   806.3 #133 [restart-db promote stop] pass=True capture=8.96s grade=10.40s retries=0 machines=804 counterexamples=1
+   808.2 #134 [restart-shop promote stop] pass=True capture=10.33s grade=8.79s retries=0 machines=810 counterexamples=1
+   808.9 #135 [wait promote stop] pass=True capture=9.67s grade=7.13s retries=0 machines=810 counterexamples=1
+   811.0 #136 [wait promote stop] pass=True capture=11.20s grade=7.72s retries=0 machines=813 counterexamples=1
+   833.6 #137 [restart-db stop] pass=False capture=7.59s grade=19.61s retries=0 machines=837 counterexamples=1
+   840.0 in flight: grade restart-db stop 22.9s, grade restart-shop stop 22.5s, grade restart-shop stop 18.2s, open group 18.2s, grade wait stop 17.8s, open group 17.8s, grade wait stop 9.8s, open group 9.8s
+   841.4 #138 [restart-db stop] pass=False capture=10.74s grade=24.22s retries=0 machines=840 counterexamples=1
+   844.7 #139 [restart-shop stop] pass=False capture=9.25s grade=27.19s retries=0 machines=843 counterexamples=1
+   852.4 #140 [restart-shop stop] pass=False capture=13.55s grade=30.61s retries=0 machines=846 counterexamples=1
+   856.2 #141 [wait stop] pass=False capture=11.19s grade=33.95s retries=0 machines=849 counterexamples=1
+   863.8 #142 [wait stop] pass=False capture=19.10s grade=33.59s retries=0 machines=858 counterexamples=1
+   866.0 #143 [restart-db stop promote] pass=True capture=17.37s grade=7.26s retries=0 machines=861 counterexamples=1
+   868.3 #144 [restart-db stop promote] pass=True capture=19.85s grade=7.06s retries=0 machines=864 counterexamples=1
+   874.5 #145 [restart-shop stop promote] pass=True capture=11.40s grade=10.71s retries=0 machines=876 counterexamples=1
+   880.2 #146 [wait stop promote] pass=True capture=7.43s grade=8.97s retries=0 machines=885 counterexamples=1
+   882.7 #147 [restart-shop stop promote] pass=True capture=19.95s grade=10.32s retries=0 machines=888 counterexamples=1
+   885.0 #148 [wait stop promote] pass=True capture=10.46s grade=10.78s retries=0 machines=894 counterexamples=1
+   895.0 #149 [restart-db restart-db] pass=False capture=9.58s grade=17.07s retries=0 machines=897 counterexamples=1
+   896.3 #150 [restart-db restart-db] pass=False capture=14.36s grade=13.62s retries=0 machines=900 counterexamples=1
+   900.0 in flight: capture restart-shop restart-db 17.3s, capture wait restart-db 15.0s, capture wait restart-db 15.0s, open group 15.0s, open group 15.0s, capture restart-db restart-db promote 3.8s, capture restart-db restart-db promote 3.8s, open group 3.8s, open group 3.8s, grade restart-shop restart-db 0.9s, open group 0.9s
+   919.9 #151 [restart-shop restart-db] pass=False capture=16.42s grade=20.75s retries=0 machines=921 counterexamples=1
+   920.5 #152 [restart-shop restart-db] pass=False capture=17.54s grade=20.22s retries=0 machines=921 counterexamples=1
+   932.0 #153 [wait restart-db] pass=False capture=19.35s grade=27.58s retries=0 machines=927 counterexamples=1
+   932.2 #154 [wait restart-db] pass=False capture=18.91s grade=28.28s retries=0 machines=927 counterexamples=1
+   934.6 #155 [restart-db restart-db promote] pass=False capture=11.95s grade=26.39s retries=0 machines=933 counterexamples=1
+   935.2 #156 [restart-db restart-db promote] pass=False capture=11.53s grade=27.42s retries=0 machines=933 counterexamples=1
+   948.0 #157 [restart-shop restart-db promote] pass=False capture=18.41s grade=9.04s retries=0 machines=954 counterexamples=1
+   949.6 #158 [wait restart-db promote] pass=False capture=9.40s grade=7.99s retries=0 machines=957 counterexamples=1
+   951.4 #159 [wait restart-db promote] pass=False capture=9.95s grade=9.26s retries=0 machines=960 counterexamples=1
+   953.0 #160 [restart-shop restart-db promote] pass=False capture=17.32s grade=15.15s retries=0 machines=966 counterexamples=1
+   960.0 in flight: grade restart-db restart-db stop 14.5s, grade restart-db restart-db stop 14.2s, capture wait restart-db stop 8.6s, capture wait restart-db stop 8.6s, open group 8.6s, open group 8.6s, capture restart-shop restart-db stop 7.0s, capture restart-shop restart-db stop 7.0s, open group 7.0s, open group 7.0s
+   963.7 #161 [restart-db restart-db stop] pass=False capture=10.27s grade=18.17s retries=0 machines=969 counterexamples=1
+   964.7 #162 [restart-db restart-db stop] pass=False capture=10.63s grade=18.81s retries=0 machines=972 counterexamples=1
+   985.9 #163 [wait restart-db stop] pass=False capture=16.47s grade=17.98s retries=0 machines=993 counterexamples=1
+   986.5 #164 [wait restart-db stop] pass=False capture=15.22s grade=19.77s retries=0 machines=993 counterexamples=1
+   997.8 #165 [restart-shop restart-db stop] pass=False capture=17.70s grade=27.04s retries=0 machines=999 counterexamples=1
+  1002.8 #166 [restart-shop restart-db stop] pass=False capture=16.86s grade=32.92s retries=0 machines=1002 counterexamples=1
+  1009.1 #167 [restart-db restart-shop] pass=False capture=9.03s grade=35.37s retries=0 machines=1005 counterexamples=1
+  1014.0 #168 [restart-db restart-shop] pass=False capture=9.89s grade=39.42s retries=0 machines=1011 counterexamples=1
+  1020.0 in flight: grade wait restart-shop 7.4s, capture restart-db restart-shop promote 6.0s, capture restart-db restart-shop promote 6.0s, open group 6.0s, open group 6.0s, grade wait restart-shop 3.6s, open group 3.6s, grade restart-shop restart-shop 2.5s, open group 2.5s, grade restart-shop restart-shop 0.1s, open group 0.1s
+  1029.4 #169 [wait restart-shop] pass=False capture=26.14s grade=16.72s retries=0 machines=1029 counterexamples=1
+  1036.9 #170 [wait restart-shop] pass=False capture=29.90s grade=20.54s retries=0 machines=1032 counterexamples=1
+  1040.6 #171 [restart-shop restart-shop] pass=False capture=14.73s grade=23.00s retries=0 machines=1035 counterexamples=1
+  1042.4 #172 [restart-db restart-shop promote] pass=False capture=8.56s grade=19.84s retries=0 machines=1038 counterexamples=1
+  1044.8 #173 [restart-db restart-shop promote] pass=False capture=11.15s grade=19.63s retries=0 machines=1041 counterexamples=1
+  1048.3 #174 [restart-shop restart-shop] pass=False capture=17.12s grade=28.34s retries=0 machines=1047 counterexamples=1
+  1054.7 #175 [wait restart-shop promote] pass=False capture=10.53s grade=7.25s retries=0 machines=1056 counterexamples=1
+  1061.9 #176 [wait restart-shop promote] pass=False capture=14.36s grade=10.57s retries=0 machines=1068 counterexamples=1
+  1071.4 #177 [restart-db restart-shop stop] pass=False capture=6.69s grade=19.83s retries=0 machines=1071 counterexamples=1
+  1073.8 #178 [restart-shop restart-shop promote] pass=False capture=10.54s grade=14.92s retries=0 machines=1074 counterexamples=1
+  1073.8 #179 [restart-db restart-shop stop] pass=False capture=10.12s grade=18.86s retries=0 machines=1074 counterexamples=1
+  1080.0 in flight: grade restart-shop restart-shop promote 20.6s, capture restart-db wait 6.2s, capture restart-db wait 6.2s, open group 6.2s, open group 6.2s, grade wait restart-shop stop 2.8s, open group 2.8s, settle mch_ff2208f844185c14dc83+mch_8306e6b34f59c5fa5531+mch_eb04f6a9b6bf4bbe76cb 0.5s, grade wait restart-shop stop 0.1s, open group 0.1s
+  1081.1 #180 [restart-shop restart-shop promote] pass=False capture=11.12s grade=21.68s retries=0 machines=1086 counterexamples=1
+  1100.1 #181 [wait restart-shop stop] pass=False capture=15.32s grade=22.86s retries=0 machines=1095 counterexamples=1
+  1100.8 #182 [wait restart-shop stop] pass=False capture=18.03s grade=20.90s retries=0 machines=1095 counterexamples=1
+  1116.6 #183 [restart-db wait] pass=False capture=14.20s grade=28.53s retries=0 machines=1107 counterexamples=1
+  1117.3 #184 [restart-db wait] pass=False capture=15.29s grade=28.13s retries=0 machines=1110 counterexamples=1
+  1137.9 #185 [restart-shop restart-shop stop] pass=False capture=22.89s grade=33.82s retries=0 machines=1119 counterexamples=1
+  1138.3 #186 [restart-shop restart-shop stop] pass=False capture=23.96s grade=33.18s retries=0 machines=1119 counterexamples=1
+  1140.0 in flight: capture restart-db wait promote 22.7s, capture restart-db wait promote 22.7s, grade wait wait 14.4s, open group 14.4s, grade wait wait 14.1s, open group 14.1s, capture restart-shop wait 1.7s, capture restart-shop wait 1.7s, open group 1.7s, open group 1.7s
+  1154.1 #187 [wait wait] pass=False capture=24.76s grade=28.49s retries=0 machines=1131 counterexamples=1
+  1154.7 #188 [wait wait] pass=False capture=25.12s grade=28.74s retries=0 machines=1131 counterexamples=1
+  1164.7 #189 [restart-db wait promote] pass=False capture=24.68s grade=22.75s retries=0 machines=1140 counterexamples=1
+  1171.3 #190 [restart-db wait promote] pass=False capture=25.01s grade=28.98s retries=0 machines=1149 counterexamples=1
+  1182.8 #191 [restart-shop wait] pass=False capture=24.01s grade=20.43s retries=0 machines=1155 counterexamples=1
+  1183.6 #192 [restart-shop wait] pass=False capture=25.60s grade=19.70s retries=0 machines=1155 counterexamples=1
+  1185.6 #193 [wait wait promote] pass=False capture=13.07s grade=17.81s retries=0 machines=1161 counterexamples=1
+  1186.6 #194 [wait wait promote] pass=False capture=15.86s grade=16.04s retries=0 machines=1164 counterexamples=1
+  1200.0 in flight: grade restart-db wait stop 11.0s, grade restart-db wait stop 10.0s, grade restart-shop wait promote 6.4s, open group 6.4s, grade restart-shop wait promote 6.0s, open group 6.0s, grade wait wait stop 2.7s, open group 2.7s, grade wait wait stop 2.2s, open group 2.2s
+  1209.2 #195 [restart-db wait stop] pass=False capture=17.67s grade=20.16s retries=0 machines=1185 counterexamples=1
+  1209.9 #196 [restart-db wait stop] pass=False capture=18.68s grade=19.91s retries=0 machines=1185 counterexamples=1
+  1212.2 #197 [restart-shop wait promote] pass=False capture=9.97s grade=18.58s retries=0 machines=1188 counterexamples=1
+  1217.2 #198 [restart-shop wait promote] pass=False capture=10.37s grade=23.15s retries=0 machines=1194 counterexamples=1
+  1223.4 #199 [wait wait stop] pass=False capture=10.72s grade=26.02s retries=0 machines=1197 counterexamples=1
+  1229.1 #200 [wait wait stop] pass=False capture=11.20s grade=31.27s retries=0 machines=1200 counterexamples=1
+  1254.6 #201 [restart-db cut] pass=False capture=19.49s grade=25.17s retries=0 machines=1221 counterexamples=1
+  1259.1 #202 [restart-shop wait stop] pass=False capture=18.52s grade=23.35s retries=0 machines=1224 counterexamples=1
+  1260.0 in flight: grade restart-db cut 24.2s, grade restart-shop wait stop 20.0s, grade wait cut 17.6s, open group 17.6s, grade wait cut 12.6s, open group 12.6s
+  1265.8 #203 [restart-db cut] pass=False capture=25.83s grade=30.01s retries=0 machines=1227 counterexamples=1
+  1270.5 #204 [restart-shop wait stop] pass=False capture=22.85s grade=30.42s retries=0 machines=1230 counterexamples=1
+  1277.4 #205 [wait cut] pass=False capture=13.33s grade=34.94s retries=0 machines=1233 counterexamples=1
+  1281.8 #206 [wait cut] pass=False capture=18.33s grade=34.30s retries=0 machines=1239 counterexamples=1
+  1293.1 #207 [restart-db cut promote] pass=False capture=14.77s grade=12.50s retries=0 machines=1251 counterexamples=1
+  1297.6 #208 [restart-db cut promote] pass=False capture=18.20s grade=13.61s retries=0 machines=1257 counterexamples=1
+  1309.5 #209 [restart-shop cut] pass=False capture=19.19s grade=19.86s retries=0 machines=1263 counterexamples=1
+  1312.0 #210 [wait cut promote] pass=False capture=13.35s grade=16.84s retries=0 machines=1266 counterexamples=1
+  1314.8 #211 [restart-shop cut] pass=False capture=21.05s grade=23.27s retries=0 machines=1269 counterexamples=1
+grading after `sleep 5`, then a power cut, then `standby: /incident/standby.sh promote`: run: the machine cannot do this in the phase it is in
+  1320.0 in flight: grade wait cut promote 22.4s, grade restart-db cut stop 5.3s, capture restart-shop cut promote 5.2s, capture restart-shop cut promote 5.2s, open group 5.2s, open group 3.8s, grade restart-db cut stop 1.4s, open group 1.4s, settle mch_33cc4d22dbae40c3dffb+mch_c4d5914accadf2a092fb+mch_e687909da2fa880e3d04 0.4s
+  1328.3 #212 [restart-db cut stop] pass=False capture=17.11s grade=13.49s retries=1 machines=1281 counterexamples=1
+  1329.9 #213 [wait cut promote] pass=False capture=15.90s grade=32.25s retries=1 machines=1287 counterexamples=1
+  1332.4 #214 [restart-shop cut promote] pass=False capture=6.56s grade=11.01s retries=1 machines=1290 counterexamples=1
+  1334.2 #215 [restart-shop cut promote] pass=False capture=10.50s grade=8.92s retries=1 machines=1293 counterexamples=1
+  1341.0 #216 [restart-db cut stop] pass=False capture=20.97s grade=22.40s retries=1 machines=1299 counterexamples=1
+  1356.5 #217 [wait cut stop] pass=False capture=10.31s grade=16.27s retries=1 machines=1311 counterexamples=1
+  1356.8 #218 [wait cut stop] pass=False capture=7.72s grade=19.11s retries=1 machines=1311 counterexamples=1
+  1368.9 #219 [restart-shop cut stop] pass=False capture=10.62s grade=24.05s retries=1 machines=1317 counterexamples=1
+  1373.5 #220 [restart-shop cut stop] pass=False capture=9.78s grade=29.44s retries=1 machines=1317 counterexamples=1
+  1380.0 in flight: capture cut promote 6.5s, capture promote promote 6.5s, capture promote restart-db promote 6.5s, capture promote restart-db promote 6.5s, open group 6.5s, open group 6.5s, open group 6.5s, grade cut promote 3.4s, open group 3.4s, grade promote promote 0.6s, open group 0.6s, settle mch_bec15159ce8c54a63a15+mch_84b6f334a927ba7bcaae+mch_62767d8cb9631235cf51 0.4s
+  1387.3 #221 [cut promote] pass=False capture=3.11s grade=10.64s retries=1 machines=1338 counterexamples=1
+  1388.9 #222 [promote promote] pass=False capture=5.89s grade=9.53s retries=1 machines=1344 counterexamples=1
+  1390.0 #223 [cut promote] pass=False capture=8.39s grade=8.12s retries=1 machines=1347 counterexamples=1
+  1391.5 #224 [promote promote] pass=False capture=9.69s grade=8.30s retries=1 machines=1350 counterexamples=1
+  1393.0 #225 [promote restart-db promote] pass=False capture=11.53s grade=7.93s retries=1 machines=1353 counterexamples=1
+  1394.0 #226 [promote restart-db promote] pass=False capture=13.09s grade=7.37s retries=1 machines=1356 counterexamples=1
+  1405.0 #227 [cut promote stop] pass=True capture=6.22s grade=8.77s retries=1 machines=1374 counterexamples=1
+  1407.3 #228 [cut promote stop] pass=True capture=7.10s grade=10.15s retries=1 machines=1380 counterexamples=1
+  1408.2 #229 [promote promote promote] pass=False capture=7.82s grade=8.86s retries=1 machines=1380 counterexamples=1
+  1409.7 #230 [promote promote promote] pass=False capture=9.03s grade=9.20s retries=1 machines=1386 counterexamples=1
+  1411.0 #231 [promote restart-db promote stop] pass=True capture=8.75s grade=8.28s retries=1 machines=1389 counterexamples=1
+  1412.5 #232 [promote restart-db promote stop] pass=True capture=10.75s grade=7.76s retries=1 machines=1392 counterexamples=1
+  1432.2 #233 [cut stop] pass=False capture=6.51s grade=18.41s retries=1 machines=1413 counterexamples=1
+  1434.0 #234 [cut stop] pass=False capture=8.24s grade=18.41s retries=1 machines=1416 counterexamples=1
+  1434.7 #235 [promote promote promote stop] pass=True capture=7.17s grade=17.83s retries=1 machines=1419 counterexamples=1
+  1436.8 #236 [promote promote promote stop] pass=True capture=9.36s grade=17.68s retries=1 machines=1422 counterexamples=1
+  1437.5 #237 [promote restart-db restart-db] pass=False capture=7.86s grade=17.13s retries=1 machines=1422 counterexamples=1
+  1439.3 #238 [promote restart-db restart-db] pass=False capture=10.16s grade=16.56s retries=1 machines=1428 counterexamples=1
+  1440.0 in flight: capture cut stop promote 6.1s, capture cut stop promote 6.1s, capture promote promote restart-db 3.2s, capture promote promote restart-db 3.2s, open group 3.2s, open group 3.2s, capture promote restart-db restart-db stop 0.8s, capture promote restart-db restart-db stop 0.8s, open group 0.8s, open group 0.8s, settle mch_3bb90b8d0f713aa8f82d+mch_3ae7b3e53bead26940b1+mch_3f8dddd7376e9ea8eb3b 0.3s, settle mch_f6ca31aaec6d781a74a2+mch_f1f5def4cd24123d0cbe+mch_4182efa7401d281eed77 0.0s
+  1453.6 #239 [cut stop promote] pass=True capture=7.53s grade=12.10s retries=1 machines=1449 counterexamples=1
+  1455.1 #240 [cut stop promote] pass=True capture=8.99s grade=12.13s retries=1 machines=1452 counterexamples=1
+  1456.3 #241 [promote promote restart-db] pass=False capture=8.95s grade=10.46s retries=1 machines=1452 counterexamples=1
+  1457.9 #242 [promote promote restart-db] pass=False capture=10.95s grade=10.10s retries=1 machines=1458 counterexamples=1
+  1459.4 #243 [promote restart-db restart-db stop] pass=True capture=10.82s grade=9.34s retries=1 machines=1461 counterexamples=1
+  1461.6 #244 [promote restart-db restart-db stop] pass=True capture=12.38s grade=10.00s retries=1 machines=1464 counterexamples=1
+  1486.4 #245 [cut restart-db] pass=False capture=10.09s grade=21.17s retries=1 machines=1485 counterexamples=1
+  1487.2 #246 [cut restart-db] pass=False capture=8.53s grade=23.57s retries=1 machines=1485 counterexamples=1
+  1490.0 #247 [promote restart-db restart-shop] pass=False capture=9.04s grade=19.27s retries=1 machines=1488 counterexamples=1
+  1492.5 #248 [promote promote restart-db stop] pass=True capture=16.25s grade=18.32s retries=1 machines=1491 counterexamples=1
+  1494.2 #249 [promote promote restart-db stop] pass=True capture=9.61s grade=26.70s retries=1 machines=1497 counterexamples=1
+  1495.1 #250 [promote restart-db restart-shop] pass=False capture=12.72s grade=20.71s retries=1 machines=1500 counterexamples=1
+  1500.0 in flight: capture promote promote restart-shop 5.8s, capture promote promote restart-shop 5.8s, open group 5.8s, capture promote restart-db restart-shop stop 4.9s, capture promote restart-db restart-shop stop 4.9s, open group 4.9s, open group 4.9s, grade cut restart-db promote 2.3s, open group 2.3s, grade cut restart-db promote 0.8s, open group 0.8s, settle mch_cab38f3a07992345142c+mch_b3a894e1a5521cc597bf+mch_8d5cf1000688d2e57fa5 0.5s
+  1509.5 #251 [cut restart-db promote] pass=False capture=12.00s grade=10.28s retries=1 machines=1518 counterexamples=1
+  1511.4 #252 [promote promote restart-shop] pass=False capture=8.34s grade=8.84s retries=1 machines=1521 counterexamples=1
+  1513.4 #253 [promote promote restart-shop] pass=False capture=9.28s grade=9.87s retries=1 machines=1527 counterexamples=1
+  1514.6 #254 [cut restart-db promote] pass=False capture=10.46s grade=16.94s retries=1 machines=1530 counterexamples=1
+  1516.0 #255 [promote restart-db restart-shop stop] pass=True capture=11.61s grade=9.25s retries=1 machines=1533 counterexamples=1
+  1517.0 #256 [promote restart-db restart-shop stop] pass=True capture=11.93s grade=9.97s retries=1 machines=1536 counterexamples=1
+  1535.7 #257 [promote promote restart-shop stop] pass=True capture=7.23s grade=15.09s retries=1 machines=1557 counterexamples=1
+  1536.4 #258 [promote promote restart-shop stop] pass=True capture=6.98s grade=16.08s retries=1 machines=1557 counterexamples=1
+  1547.8 #259 [cut restart-db stop] pass=False capture=9.71s grade=23.48s retries=1 machines=1563 counterexamples=1
+  1548.6 #260 [cut restart-db stop] pass=False capture=10.08s grade=23.89s retries=1 machines=1563 counterexamples=1
+  1550.3 #261 [promote restart-db wait] pass=False capture=16.05s grade=17.21s retries=1 machines=1569 counterexamples=1
+  1551.3 #262 [promote restart-db wait] pass=False capture=16.53s grade=17.72s retries=1 machines=1572 counterexamples=1
+  1560.0 in flight: capture cut restart-shop 11.4s, capture cut restart-shop 11.4s, open group 11.4s, capture promote restart-db wait stop 8.7s, capture promote restart-db wait stop 8.7s, open group 8.7s, open group 8.7s, grade promote promote wait 1.6s, open group 1.6s, settle mch_375fe618032b35cdc211+mch_b6eac3d6f7e7e108303b+mch_57dcd2f2ebeaa99d31df 0.3s, grade promote promote wait 0.3s, open group 0.3s
+  1568.5 #263 [promote promote wait] pass=False capture=21.89s grade=10.11s retries=1 machines=1593 counterexamples=1
+  1569.2 #264 [promote promote wait] pass=False capture=23.23s grade=9.47s retries=1 machines=1593 counterexamples=1
+  1581.0 #265 [cut restart-shop] pass=False capture=14.31s grade=18.04s retries=1 machines=1599 counterexamples=1
+  1581.3 #266 [cut restart-shop] pass=False capture=12.98s grade=19.66s retries=1 machines=1599 counterexamples=1
+  1584.2 #267 [promote restart-db wait stop] pass=True capture=14.33s grade=18.56s retries=1 machines=1605 counterexamples=1
+  1584.5 #268 [promote restart-db wait stop] pass=True capture=14.78s grade=18.40s retries=1 machines=1605 counterexamples=1
+  1605.5 #269 [promote promote wait stop] pass=True capture=18.72s grade=17.54s retries=1 machines=1629 counterexamples=1
+  1606.6 #270 [cut restart-shop promote] pass=False capture=10.58s grade=14.73s retries=1 machines=1632 counterexamples=1
+  1607.9 #271 [promote promote wait stop] pass=True capture=24.14s grade=14.56s retries=1 machines=1635 counterexamples=1
+  1609.3 #272 [cut restart-shop promote] pass=False capture=15.12s grade=12.88s retries=1 machines=1638 counterexamples=1
+  1611.0 #273 [promote restart-db cut] pass=False capture=17.17s grade=9.21s retries=1 machines=1638 counterexamples=1
+  1617.8 #274 [promote restart-db cut] pass=False capture=19.50s grade=13.70s retries=1 machines=1644 counterexamples=1
+  1620.0 in flight: capture promote promote cut 12.1s, open disks 12.1s, capture cut restart-shop stop 10.7s, capture cut restart-shop stop 10.7s, open group 10.7s, capture promote restart-db cut stop 2.3s, capture promote restart-db cut stop 2.3s, open group 2.3s, open group 2.3s, grade promote promote cut 2.1s, open group 2.1s, settle mch_444366d666ef55af0904+mch_61db1f5adfa61c3d9a90+mch_89f91972e3e2e4e191a2 0.5s
+  1633.8 #275 [promote promote cut] pass=False capture=9.98s grade=15.80s retries=1 machines=1665 counterexamples=1
+  1636.2 #276 [promote promote cut] pass=False capture=17.46s grade=10.75s retries=1 machines=1668 counterexamples=1
+  1643.8 #277 [cut restart-shop stop] pass=False capture=12.67s grade=21.75s retries=1 machines=1671 counterexamples=1
+  1645.9 #278 [promote restart-db cut stop] pass=True capture=11.89s grade=16.20s retries=1 machines=1674 counterexamples=1
+  1647.6 #279 [cut restart-shop stop] pass=False capture=18.26s grade=20.05s retries=1 machines=1677 counterexamples=1
+  1648.9 #280 [promote restart-db cut stop] pass=True capture=13.89s grade=17.29s retries=1 machines=1677 counterexamples=1
+  1661.3 #281 [promote promote cut stop] pass=True capture=15.84s grade=9.25s retries=1 machines=1692 counterexamples=1
+  1663.2 #282 [promote promote cut stop] pass=True capture=20.81s grade=6.17s retries=1 machines=1695 counterexamples=1
+  1674.8 #283 [cut wait] pass=False capture=11.57s grade=15.49s retries=1 machines=1701 counterexamples=1
+  1676.1 #284 [cut wait] pass=False capture=17.12s grade=11.32s retries=1 machines=1701 counterexamples=1
+  1680.0 in flight: capture cut wait promote 3.9s, close mch_9765df6dbff24c319bbb+mch_6a37e6781fc280beeea3+mch_389d34b89b5a3d1d77ca 0.3s, grade cut wait promote 0.3s, open group 0.3s
+  1682.6 #285 [cut wait promote] pass=False capture=3.93s grade=2.52s retries=1 machines=1710 counterexamples=1
+  1687.3 #286 [cut wait promote] pass=False capture=3.61s grade=7.60s retries=1 machines=1713 counterexamples=1
+  1703.0 #287 [cut wait stop] pass=False capture=3.33s grade=12.29s retries=1 machines=1725 counterexamples=1
+  1703.2 #288 [cut wait stop] pass=False capture=3.66s grade=12.17s retries=1 machines=1725 counterexamples=1
+  1724.6 #289 [cut cut] pass=False capture=9.06s grade=12.30s retries=1 machines=1737 counterexamples=1
+  1724.8 #290 [cut cut] pass=False capture=9.55s grade=12.04s retries=1 machines=1737 counterexamples=1
+  1736.6 #291 [cut cut promote] pass=False capture=8.85s grade=2.95s retries=1 machines=1749 counterexamples=1
+  1737.2 #292 [cut cut promote] pass=False capture=9.12s grade=3.25s retries=1 machines=1749 counterexamples=1
+  1740.0 in flight: capture cut cut stop 2.9s, capture cut cut stop 2.9s, settle mch_577ff64cd78bbab71c49+mch_5fccf495281dd16ec645+mch_d204cbe808c87ff0a98b 0.3s
+  1753.4 #293 [cut cut stop] pass=False capture=4.07s grade=12.16s retries=1 machines=1761 counterexamples=1
+  1757.2 #294 [cut cut stop] pass=False capture=3.63s grade=16.43s retries=1 machines=1761 counterexamples=1
+  1771.3 #295 [promote restart-shop promote] pass=False capture=3.37s grade=10.66s retries=1 machines=1785 counterexamples=1
+  1771.8 #296 [promote restart-shop promote] pass=False capture=3.54s grade=10.98s retries=1 machines=1785 counterexamples=1
+  1778.3 #297 [promote wait promote] pass=False capture=7.34s grade=13.66s retries=1 machines=1791 counterexamples=1
+  1779.1 #298 [promote wait promote] pass=False capture=8.22s grade=13.58s retries=1 machines=1791 counterexamples=1
+  1780.7 #299 [promote cut promote] pass=False capture=11.53s grade=11.91s retries=1 machines=1797 counterexamples=1
+  1782.1 #300 [promote cut promote] pass=False capture=11.90s grade=12.86s retries=1 machines=1800 counterexamples=1
+  1794.7 #301 [promote restart-shop promote stop] pass=True capture=12.52s grade=10.42s retries=1 machines=1821 counterexamples=1
+  1795.6 #302 [promote restart-shop promote stop] pass=True capture=14.00s grade=9.76s retries=1 machines=1821 counterexamples=1
+  1797.6 #303 [promote wait promote stop] pass=True capture=9.46s grade=9.02s retries=1 machines=1827 counterexamples=1
+  1798.2 #304 [promote wait promote stop] pass=True capture=9.87s grade=9.19s retries=1 machines=1827 counterexamples=1
+  1800.0 in flight: grade promote cut promote stop 7.8s, grade promote cut promote stop 7.5s, capture promote restart-shop restart-db 4.4s, capture promote restart-shop restart-db 4.4s, open group 4.4s, open group 4.4s, capture promote wait restart-db 1.8s, capture promote wait restart-db 1.8s, open group 1.8s, open group 1.8s
+  1800.4 #305 [promote cut promote stop] pass=True capture=10.54s grade=7.82s retries=1 machines=1833 counterexamples=1
+  1801.2 #306 [promote cut promote stop] pass=True capture=10.19s grade=8.91s retries=1 machines=1833 counterexamples=1
+  1818.3 #307 [promote restart-shop restart-db] pass=False capture=9.60s grade=13.04s retries=1 machines=1857 counterexamples=1
+  1819.3 #308 [promote restart-shop restart-db] pass=False capture=10.00s grade=13.64s retries=1 machines=1860 counterexamples=1
+  1821.0 #309 [promote wait restart-db] pass=False capture=10.98s grade=11.76s retries=1 machines=1863 counterexamples=1
+  1822.0 #310 [promote cut restart-db] pass=False capture=11.29s grade=9.49s retries=1 machines=1866 counterexamples=1
+  1823.6 #311 [promote wait restart-db] pass=False capture=16.96s grade=8.41s retries=1 machines=1869 counterexamples=1
+  1824.5 #312 [promote cut restart-db] pass=False capture=15.17s grade=8.15s retries=1 machines=1869 counterexamples=1
+  1838.9 #313 [promote restart-shop restart-db stop] pass=True capture=7.72s grade=11.92s retries=1 machines=1893 counterexamples=1
+  1839.5 #314 [promote restart-shop restart-db stop] pass=True capture=8.57s grade=11.67s retries=1 machines=1893 counterexamples=1
+  1841.6 #315 [promote cut restart-db stop] pass=True capture=8.58s grade=8.49s retries=1 machines=1896 counterexamples=1
+  1843.9 #316 [promote wait restart-db stop] pass=True capture=12.63s grade=7.65s retries=1 machines=1899 counterexamples=1
+  1846.2 #317 [promote cut restart-db stop] pass=True capture=12.22s grade=9.49s retries=1 machines=1905 counterexamples=1
+  1847.2 #318 [promote wait restart-db stop] pass=True capture=6.85s grade=16.71s retries=1 machines=1908 counterexamples=1
+  1860.0 in flight: capture promote wait restart-shop 12.8s, grade promote restart-shop restart-shop 9.8s, open group 9.8s, grade promote restart-shop restart-shop 9.3s, open group 9.3s, grade promote cut restart-shop 5.7s, open group 5.7s, grade promote wait restart-shop 1.7s, open group 1.7s, grade promote cut restart-shop 0.7s, open group 0.7s
+  1861.6 #319 [promote restart-shop restart-shop] pass=False capture=10.73s grade=11.27s retries=1 machines=1926 counterexamples=1
+  1864.8 #320 [promote restart-shop restart-shop] pass=False capture=11.22s grade=13.98s retries=1 machines=1932 counterexamples=1
+  1865.5 #321 [promote cut restart-shop] pass=False capture=8.13s grade=11.06s retries=1 machines=1932 counterexamples=1
+  1867.4 #322 [promote wait restart-shop] pass=False capture=11.18s grade=9.02s retries=1 machines=1938 counterexamples=1
+  1868.3 #323 [promote cut restart-shop] pass=False capture=13.12s grade=8.92s retries=1 machines=1938 counterexamples=1
+  1869.8 #324 [promote wait restart-shop] pass=False capture=15.43s grade=7.16s retries=1 machines=1944 counterexamples=1
+  1883.1 #325 [promote restart-shop restart-shop stop] pass=True capture=8.07s grade=10.23s retries=1 machines=1965 counterexamples=1
+  1883.8 #326 [promote restart-shop restart-shop stop] pass=True capture=8.40s grade=10.64s retries=1 machines=1965 counterexamples=1
+  1886.1 #327 [promote cut restart-shop stop] pass=True capture=8.65s grade=9.16s retries=1 machines=1971 counterexamples=1
+  1886.5 #328 [promote cut restart-shop stop] pass=True capture=8.29s grade=9.86s retries=1 machines=1971 counterexamples=1
+  1889.7 #329 [promote wait restart-shop stop] pass=True capture=10.29s grade=9.61s retries=1 machines=1977 counterexamples=1
+  1890.1 #330 [promote wait restart-shop stop] pass=True capture=10.63s grade=9.67s retries=1 machines=1977 counterexamples=1
+  1920.1 in flight: grade promote restart-shop wait 21.3s, open group 21.3s, grade promote restart-shop wait 20.9s, grade promote cut wait 12.5s, open group 12.5s, grade promote cut wait 12.1s, open group 12.1s, grade promote wait wait 2.9s, open group 2.9s, grade promote wait wait 2.7s, open group 2.7s, close mch_9923902666ba6713226e+mch_b44b5adba8ff88aff7ec+mch_78a7533b03ef30171cac 0.1s
+  1920.2 #331 [promote restart-shop wait] pass=False capture=15.34s grade=20.98s retries=1 machines=1998 counterexamples=1
+  1922.2 #332 [promote cut wait] pass=False capture=21.07s grade=14.58s retries=1 machines=2001 counterexamples=1
+  1924.1 #333 [promote cut wait] pass=False capture=21.40s grade=16.16s retries=1 machines=2007 counterexamples=1
+  1925.4 #334 [promote restart-shop wait] pass=False capture=14.90s grade=26.61s retries=1 machines=2010 counterexamples=1
+  1926.9 #335 [promote wait wait] pass=False capture=26.95s grade=9.75s retries=1 machines=2013 counterexamples=1
+  1927.9 #336 [promote wait wait] pass=False capture=27.15s grade=10.63s retries=1 machines=2016 counterexamples=1
+  1942.5 #337 [promote cut wait stop] pass=True capture=6.81s grade=11.65s retries=1 machines=2037 counterexamples=1
+  1943.3 #338 [promote cut wait stop] pass=True capture=7.27s grade=11.93s retries=1 machines=2037 counterexamples=1
+  1944.7 #339 [promote restart-shop wait stop] pass=True capture=9.37s grade=10.01s retries=1 machines=2043 counterexamples=1
+  1946.0 #340 [promote restart-shop wait stop] pass=True capture=9.75s grade=10.88s retries=1 machines=2046 counterexamples=1
+  1947.3 #341 [promote wait wait stop] pass=True capture=11.37s grade=7.98s retries=1 machines=2049 counterexamples=1
+  1948.3 #342 [promote wait wait stop] pass=True capture=11.75s grade=8.60s retries=1 machines=2049 counterexamples=1
+  1978.4 #343 [promote cut cut] pass=False capture=11.56s grade=23.58s retries=1 machines=2073 counterexamples=1
+  1979.4 #344 [promote cut cut] pass=False capture=12.81s grade=23.27s retries=1 machines=2073 counterexamples=1
+  1980.1 in flight: grade promote restart-shop cut 15.0s, open group 15.0s, grade promote restart-shop cut 14.3s, open group 14.3s, grade promote wait cut 5.3s, open group 5.3s, grade promote wait cut 4.6s, open group 4.6s, capture promote cut cut stop 0.7s, capture promote cut cut stop 0.7s, open group 0.7s, open group 0.7s
+  1982.2 #345 [promote restart-shop cut] pass=False capture=18.99s grade=17.18s retries=1 machines=2076 counterexamples=1
+  1984.1 #346 [promote restart-shop cut] pass=False capture=19.72s grade=18.33s retries=1 machines=2082 counterexamples=1
+  1985.1 #347 [promote wait cut] pass=False capture=26.37s grade=10.38s retries=1 machines=2082 counterexamples=1
+  1987.2 #348 [promote wait cut] pass=False capture=27.07s grade=11.75s retries=1 machines=2088 counterexamples=1
+  1999.6 #349 [promote cut cut stop] pass=True capture=9.38s grade=10.83s retries=1 machines=2106 counterexamples=1
+  2003.0 #350 [promote restart-shop cut stop] pass=True capture=9.32s grade=9.56s retries=1 machines=2112 counterexamples=1
+  2005.6 #351 [promote restart-shop cut stop] pass=True capture=11.42s grade=10.07s retries=1 machines=2115 counterexamples=1
+  2006.8 #352 [promote cut cut stop] pass=True capture=11.69s grade=15.76s retries=1 machines=2115 counterexamples=1
+  2008.4 #353 [promote wait cut stop] pass=True capture=9.61s grade=11.66s retries=1 machines=2121 counterexamples=1
+  2009.1 #354 [promote wait cut stop] pass=True capture=11.80s grade=10.16s retries=1 machines=2121 counterexamples=1
+  2021.9 #355 [stop promote] pass=True capture=3.80s grade=8.90s retries=1 machines=2145 counterexamples=1
+  2022.5 #356 [stop promote] pass=True capture=3.57s grade=9.74s retries=1 machines=2145 counterexamples=1
+  2033.9 #357 [stop stop stop] pass=False capture=7.12s grade=17.62s retries=1 machines=2151 counterexamples=1
+  2034.4 #358 [stop stop stop] pass=False capture=6.67s grade=18.58s retries=1 machines=2151 counterexamples=1
+  2040.1 in flight: grade stop restart-db 20.5s, grade stop restart-db 20.3s, capture stop promote stop 17.6s, capture stop promote stop 17.6s, open group 17.6s, open group 17.6s, capture stop stop stop promote 5.6s, capture stop stop stop promote 5.6s, open group 5.6s, open group 5.6s
+  2046.3 #359 [stop restart-db] pass=False capture=10.37s grade=26.74s retries=1 machines=2157 counterexamples=1
+  2046.6 #360 [stop restart-db] pass=False capture=10.59s grade=26.79s retries=1 machines=2157 counterexamples=1
+  2059.9 #361 [stop promote stop] pass=True capture=27.54s grade=9.92s retries=1 machines=2175 counterexamples=1
+  2061.9 #362 [stop promote stop] pass=True capture=27.80s grade=11.57s retries=1 machines=2181 counterexamples=1
+  2064.6 #363 [stop stop stop promote] pass=True capture=19.39s grade=10.74s retries=1 machines=2187 counterexamples=1
+  2065.8 #364 [stop stop stop promote] pass=True capture=19.98s grade=11.40s retries=1 machines=2190 counterexamples=1
+  2066.8 #365 [stop restart-db promote] pass=False capture=11.16s grade=9.12s retries=1 machines=2193 counterexamples=1
+  2071.6 #366 [stop restart-db promote] pass=False capture=16.57s grade=8.44s retries=1 machines=2202 counterexamples=1
+  2075.1 #367 [stop promote promote] pass=True capture=6.97s grade=6.25s retries=1 machines=2208 counterexamples=1
+  2078.3 #368 [stop promote promote] pass=True capture=8.04s grade=8.43s retries=1 machines=2214 counterexamples=1
+  2090.3 #369 [stop stop restart-db] pass=False capture=7.03s grade=17.42s retries=1 machines=2223 counterexamples=1
+  2093.9 #370 [stop stop restart-db] pass=False capture=9.68s grade=18.35s retries=1 machines=2229 counterexamples=1
+  2096.4 #371 [stop restart-db promote stop] pass=True capture=6.89s grade=17.93s retries=1 machines=2232 counterexamples=1
+  2099.0 #372 [stop promote restart-db] pass=False capture=14.48s grade=6.18s retries=1 machines=2238 counterexamples=1
+  2099.7 #373 [stop restart-db promote stop] pass=True capture=10.42s grade=17.69s retries=1 machines=2238 counterexamples=1

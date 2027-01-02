@@ -28,7 +28,7 @@ from typing import Any, Self
 
 from . import check
 from .engine import Engine, EngineError, Moment, Room
-from .engine.base import to_the_end
+from .engine.base import Places, to_the_end
 from .solve import LOOKS, Incident, Position, State, Table, together, walk_forwards, work_backwards
 
 CUT = None
@@ -89,7 +89,7 @@ class _Copies:
         self, engine: Engine, incident: Incident, rooms: int, max_machines: int, counts: dict[str, Any]
     ) -> None:
         self.engine, self.incident = engine, incident
-        self.places = asyncio.Semaphore(rooms)
+        self.places = Places(rooms)
         self.size = len(getattr(engine, "members", {})) or 1
         self.limit = max_machines
         self.opening = 0
@@ -134,7 +134,7 @@ class _Copies:
         self, point: Moment | None, work: Callable[[Room], Awaitable[T]], what: str, *, cut: bool = False
     ) -> T:
         async def once() -> T:
-            room = await to_the_end(self._open(point, cut))
+            room = await to_the_end(self._open(point, cut), on_cancel=self._close)
             try:
                 return await work(room)
             finally:
