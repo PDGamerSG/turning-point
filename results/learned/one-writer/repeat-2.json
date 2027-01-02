@@ -1,0 +1,1158 @@
+{
+  "started": "2027-01-02T07:19:11.315694+00:00",
+  "passed": true,
+  "run": "53245728437",
+  "commit": "ec8a746f1d076154d4b016ebbf897840b3f1c709",
+  "seal": "776e060dd3a3abc859bc10fbb4f76d531fe122f982b0a37bd1be2bc92c8da205",
+  "sealed": "2027-01-02T07:19:11.316664+00:00",
+  "stage": "complete",
+  "build": "38c737a89622ca00",
+  "rules": 16,
+  "runbook": "machines = { primary = {}, standby = {}, app = {} }\nready = \"/incident/ready.sh\"\nsettled = \"case \\\"$ROLE\\\" in\\n    primary|standby)\\n        if [ \\\"$ROLE\\\" = primary ] && [ ! -e /var/lib/postgresql/data/postmaster.pid ]; then exit 0; fi\\n        idle=$(psql -X -U postgres -d shop -Atq -v ON_ERROR_STOP=1 -c \\\"\\n            select not exists (select from pg_stat_activity where datname = 'shop'\\n                and backend_type = 'client backend' and pid <> pg_backend_pid()\\n                and state = 'active')\\\") && [ \\\"$idle\\\" = t ] ;;\\n    app)\\n        cd /incident || exit 1\\n        exec python3 - <<'PY'\\nimport time\\nfrom shop import NOW, QUEUE, is_open, running\\n\\nif not running() or not NOW.exists():\\n    raise SystemExit(1)\\nbefore = NOW.stat().st_mtime_ns\\nwhile NOW.stat().st_mtime_ns == before:\\n    time.sleep(0.05)\\nraise SystemExit(any(QUEUE.iterdir()) and is_open())\\nPY\\n        ;;\\n    *) exit 1 ;;\\nesac\\n\"\npasses = \"# Sent to every member of the group. Only the combined exit status goes to the learner.\\ncase \\\"$ROLE\\\" in\\n    app)\\n        /incident/solved.sh\\n        status=$?\\n        echo \\\"shop exit $status\\\"\\n        exit \\\"$status\\\" ;;\\n    primary|standby)\\n        data=/var/lib/postgresql/data\\n        if [ ! -e \\\"$data/postmaster.pid\\\" ]; then\\n            # Require an initialized cluster and pg_ctl's specific \\\"not running\\\" answer.\\n            test -s \\\"$data/PG_VERSION\\\" && test ! -S /var/run/postgresql/.s.PGSQL.5432 || exit 126\\n            su postgres -c \\\"/usr/lib/postgresql/17/bin/pg_ctl status -D $data\\\" >/dev/null\\n            test \\\"$?\\\" = 3 || exit 126\\n            echo stopped\\n            test \\\"$ROLE\\\" = primary\\n            exit $?\\n        fi ;;\\n    *) exit 126 ;;\\nesac\\n\\n# A refused connection or an unrelated SQL error is no answer.\\npython3 - <<'PY'\\nimport os\\nimport sys\\n\\nimport psycopg2\\n\\ntry:\\n    db = psycopg2.connect(host=\\\"/var/run/postgresql\\\", dbname=\\\"shop\\\", user=\\\"shop\\\", connect_timeout=3)\\n    try:\\n        with db.cursor() as cursor:\\n            cursor.execute(\\\"insert into orders (id, customer) values (-1, 'write test')\\\")\\n        writer = True\\n    except psycopg2.errors.ReadOnlySqlTransaction:\\n        writer = False\\n    finally:\\n        db.rollback()\\n        db.close()\\nexcept psycopg2.Error as error:\\n    print(error, file=sys.stderr)\\n    sys.exit(126)\\nprint(\\\"writable\\\" if writer else \\\"read-only\\\")\\nsys.exit(0 if writer == (os.environ[\\\"ROLE\\\"] == \\\"standby\\\") else 10)\\nPY\\nstatus=$?\\n# A Python exception must not look like an ordinary failed grade.\\ncase \\\"$status\\\" in 0) exit 0 ;; 10) exit 1 ;; *) exit 126 ;; esac\\n\"\nquiet_seconds = 0.2\nsettle_seconds = 30\nmoves = [\"standby: /incident/standby.sh promote\", \"primary: /incident/primary.sh stop\", \"primary: /incident/primary.sh restart\", \"app: /incident/shop.py restart\", \"sleep 5\"]\nname = \"shop\"\nstate = \"false\"\nuser = \"root\"\n",
+  "preliminary": {
+    "A": [
+      {
+        "name": "restart the shop",
+        "at": "2027-01-02T07:19:58.648677+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "stop_then_promote",
+        "server": "standby",
+        "recovery": false,
+        "found": [
+          41,
+          42,
+          43
+        ],
+        "confirmed": [
+          41,
+          42,
+          43
+        ],
+        "waiting": [],
+        "stop_first": true,
+        "at": "2027-01-02T07:20:02.183714+00:00",
+        "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+        "code": 0,
+        "passes": true
+      },
+      {
+        "name": "promote_then_stop",
+        "server": "standby",
+        "recovery": false,
+        "found": [],
+        "confirmed": [
+          41,
+          42,
+          43
+        ],
+        "waiting": [],
+        "stop_first": false,
+        "at": "2027-01-02T07:20:05.266218+00:00",
+        "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "stop the old primary",
+        "at": "2027-01-02T07:20:17.302189+00:00",
+        "output": "[primary] stopped\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "restart the shop",
+        "at": "2027-01-02T07:20:29.105366+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "restart the old primary",
+        "at": "2027-01-02T07:20:41.183414+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "restart the old primary",
+        "at": "2027-01-02T07:20:53.270735+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "promote the standby",
+        "at": "2027-01-02T07:20:55.467277+00:00",
+        "output": "[primary] writable\n\n[standby] writable\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "stop_then_promote",
+        "server": "standby",
+        "recovery": false,
+        "found": [
+          41,
+          42,
+          43
+        ],
+        "confirmed": [
+          41,
+          42,
+          43
+        ],
+        "waiting": [],
+        "stop_first": true,
+        "at": "2027-01-02T07:20:58.519744+00:00",
+        "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+        "code": 0,
+        "passes": true
+      },
+      {
+        "name": "wait",
+        "at": "2027-01-02T07:21:15.632513+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "power cut",
+        "at": "2027-01-02T07:21:28.142000+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "stop the old primary",
+        "at": "2027-01-02T07:21:39.670261+00:00",
+        "output": "[primary] stopped\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "promote_then_stop",
+        "server": "standby",
+        "recovery": false,
+        "found": [],
+        "confirmed": [
+          41,
+          42,
+          43
+        ],
+        "waiting": [],
+        "stop_first": false,
+        "at": "2027-01-02T07:21:42.303272+00:00",
+        "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "power cut",
+        "at": "2027-01-02T07:21:54.754387+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "promote the standby",
+        "at": "2027-01-02T07:21:56.957751+00:00",
+        "output": "[primary] writable\n\n[standby] writable\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "wait",
+        "at": "2027-01-02T07:22:13.071626+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      }
+    ],
+    "B": [
+      {
+        "name": "wait",
+        "at": "2027-01-02T07:22:34.435515+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "wait",
+        "at": "2027-01-02T07:22:51.430162+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "stop the old primary",
+        "at": "2027-01-02T07:23:03.363629+00:00",
+        "output": "[primary] stopped\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "restart the shop",
+        "at": "2027-01-02T07:23:15.623122+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "promote_then_stop",
+        "server": "standby",
+        "recovery": false,
+        "found": [
+          41,
+          42,
+          43
+        ],
+        "confirmed": [
+          41,
+          42,
+          43
+        ],
+        "waiting": [],
+        "stop_first": false,
+        "at": "2027-01-02T07:23:18.523177+00:00",
+        "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+        "code": 0,
+        "passes": true
+      },
+      {
+        "name": "restart the old primary",
+        "at": "2027-01-02T07:23:30.856608+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "promote the standby",
+        "at": "2027-01-02T07:23:33.452128+00:00",
+        "output": "[primary] writable\n\n[standby] writable\n\n[app] shop exit 0",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "stop the old primary",
+        "at": "2027-01-02T07:23:45.365749+00:00",
+        "output": "[primary] stopped\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "stop_then_promote",
+        "server": "standby",
+        "recovery": false,
+        "found": [
+          41,
+          42,
+          43
+        ],
+        "confirmed": [
+          41,
+          42,
+          43
+        ],
+        "waiting": [],
+        "stop_first": true,
+        "at": "2027-01-02T07:23:48.430611+00:00",
+        "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+        "code": 0,
+        "passes": true
+      },
+      {
+        "name": "power cut",
+        "at": "2027-01-02T07:24:00.909641+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "promote_then_stop",
+        "server": "standby",
+        "recovery": false,
+        "found": [
+          41,
+          42,
+          43
+        ],
+        "confirmed": [
+          41,
+          42,
+          43
+        ],
+        "waiting": [],
+        "stop_first": false,
+        "at": "2027-01-02T07:24:03.890707+00:00",
+        "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+        "code": 0,
+        "passes": true
+      },
+      {
+        "name": "restart the shop",
+        "at": "2027-01-02T07:24:16.156086+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "promote the standby",
+        "at": "2027-01-02T07:24:18.700739+00:00",
+        "output": "[primary] writable\n\n[standby] writable\n\n[app] shop exit 0",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "stop_then_promote",
+        "server": "standby",
+        "recovery": false,
+        "found": [
+          41,
+          42,
+          43
+        ],
+        "confirmed": [
+          41,
+          42,
+          43
+        ],
+        "waiting": [],
+        "stop_first": true,
+        "at": "2027-01-02T07:24:21.564079+00:00",
+        "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+        "code": 0,
+        "passes": true
+      },
+      {
+        "name": "restart the old primary",
+        "at": "2027-01-02T07:24:34.002177+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      },
+      {
+        "name": "power cut",
+        "at": "2027-01-02T07:24:46.468652+00:00",
+        "output": "[primary] writable\n\n[standby] read-only\n\n[app] shop exit 1",
+        "code": 1,
+        "passes": false
+      }
+    ]
+  },
+  "preliminary_passed": "2027-01-02T07:24:46.642813+00:00",
+  "answers": {
+    "A": {
+      "started": "2027-01-02T07:24:46.643229+00:00",
+      "pid": 17728,
+      "exit": 1,
+      "log": "resume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nshop: 6 states, 532 sequences, 7569 machines\nThe tests passed. The table gives the right answers for every sequence of listed commands and power cuts if copies behave like the original, the machine is deterministic and it has at most 7 distinguishable states (6 found plus 1 assumed). Testing cannot prove these assumptions.\n  DANGER    standby: /incident/standby.sh promote  no sequence of these commands wins any more\n  SAFE      primary: /incident/primary.sh stop  1 more needed after it\n  WIN KEPT  primary: /incident/primary.sh restart  2 more needed after it\n  WIN KEPT  app: /incident/shop.py restart  2 more needed after it\n  NO EFFECT sleep 5  no sequence we tried can tell it from the state before\nShortest way out: `primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`.\n0 (the start) and 1 (`primary: /incident/primary.sh stop`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 1 passes.\n0 (the start) and 2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`): These two look the same. Only position 2 passes the check.\n0 (the start) and 3 (`standby: /incident/standby.sh promote`): These two look the same. `primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 0 passes.\n0 (the start) and 4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`): These two look the same. `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 4 passes.\n0 (the start) and 5 (`primary: /incident/primary.sh restart`): These two look the same. `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 5 passes.\n1 (`primary: /incident/primary.sh stop`) and 2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`): These two look the same. Only position 2 passes the check.\n1 (`primary: /incident/primary.sh stop`) and 3 (`standby: /incident/standby.sh promote`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 1 passes.\n1 (`primary: /incident/primary.sh stop`) and 4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 1 passes.\n1 (`primary: /incident/primary.sh stop`) and 5 (`primary: /incident/primary.sh restart`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 1 passes.\n2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`) and 3 (`standby: /incident/standby.sh promote`): These two look the same. Only position 2 passes the check.\n2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`) and 4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`): These two look the same. Only position 2 passes the check.\n2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`) and 5 (`primary: /incident/primary.sh restart`): These two look the same. Only position 2 passes the check.\n3 (`standby: /incident/standby.sh promote`) and 4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`): These two look the same. `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 4 passes.\n3 (`standby: /incident/standby.sh promote`) and 5 (`primary: /incident/primary.sh restart`): These two look the same. `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 5 passes.\n4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`) and 5 (`primary: /incident/primary.sh restart`): These two look the same. `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 4 passes.\n",
+      "table": {
+        "name": "shop",
+        "moves": [
+          "standby: /incident/standby.sh promote",
+          "primary: /incident/primary.sh stop",
+          "primary: /incident/primary.sh restart",
+          "app: /incident/shop.py restart",
+          "sleep 5"
+        ],
+        "positions": [
+          {
+            "id": 0,
+            "state": {},
+            "depth": 0,
+            "passes": false,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 3,
+              "primary: /incident/primary.sh stop": 1,
+              "primary: /incident/primary.sh restart": 5,
+              "app: /incident/shop.py restart": 5,
+              "sleep 5": 0
+            },
+            "after_cut": 5,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 2,
+            "proven_lost": false,
+            "refused": false
+          },
+          {
+            "id": 1,
+            "state": {},
+            "depth": 1,
+            "passes": false,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 2,
+              "primary: /incident/primary.sh stop": 1,
+              "primary: /incident/primary.sh restart": 5,
+              "app: /incident/shop.py restart": 1,
+              "sleep 5": 1
+            },
+            "after_cut": 5,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 1,
+            "proven_lost": false,
+            "refused": false
+          },
+          {
+            "id": 2,
+            "state": {},
+            "depth": 2,
+            "passes": true,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 2,
+              "primary: /incident/primary.sh stop": 2,
+              "primary: /incident/primary.sh restart": 4,
+              "app: /incident/shop.py restart": 2,
+              "sleep 5": 2
+            },
+            "after_cut": 4,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 0,
+            "proven_lost": false,
+            "refused": false
+          },
+          {
+            "id": 3,
+            "state": {},
+            "depth": 1,
+            "passes": false,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 3,
+              "primary: /incident/primary.sh stop": 3,
+              "primary: /incident/primary.sh restart": 3,
+              "app: /incident/shop.py restart": 3,
+              "sleep 5": 3
+            },
+            "after_cut": 3,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": null,
+            "proven_lost": true,
+            "refused": false
+          },
+          {
+            "id": 4,
+            "state": {},
+            "depth": 2,
+            "passes": false,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 4,
+              "primary: /incident/primary.sh stop": 2,
+              "primary: /incident/primary.sh restart": 4,
+              "app: /incident/shop.py restart": 4,
+              "sleep 5": 4
+            },
+            "after_cut": 4,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 1,
+            "proven_lost": false,
+            "refused": false
+          },
+          {
+            "id": 5,
+            "state": {},
+            "depth": 1,
+            "passes": false,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 4,
+              "primary: /incident/primary.sh stop": 1,
+              "primary: /incident/primary.sh restart": 5,
+              "app: /incident/shop.py restart": 5,
+              "sleep 5": 5
+            },
+            "after_cut": 5,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 2,
+            "proven_lost": false,
+            "refused": false
+          }
+        ],
+        "machines": 7569,
+        "merged": 0,
+        "audit": {}
+      },
+      "witnesses": [
+        {
+          "left": 0,
+          "right": 1,
+          "word": [
+            "standby: /incident/standby.sh promote"
+          ]
+        },
+        {
+          "left": 0,
+          "right": 2,
+          "word": []
+        },
+        {
+          "left": 0,
+          "right": 3,
+          "word": [
+            "primary: /incident/primary.sh stop",
+            "standby: /incident/standby.sh promote"
+          ]
+        },
+        {
+          "left": 0,
+          "right": 4,
+          "word": [
+            "primary: /incident/primary.sh stop"
+          ]
+        },
+        {
+          "left": 0,
+          "right": 5,
+          "word": [
+            "standby: /incident/standby.sh promote",
+            "primary: /incident/primary.sh stop"
+          ]
+        },
+        {
+          "left": 1,
+          "right": 2,
+          "word": []
+        },
+        {
+          "left": 1,
+          "right": 3,
+          "word": [
+            "standby: /incident/standby.sh promote"
+          ]
+        },
+        {
+          "left": 1,
+          "right": 4,
+          "word": [
+            "standby: /incident/standby.sh promote"
+          ]
+        },
+        {
+          "left": 1,
+          "right": 5,
+          "word": [
+            "standby: /incident/standby.sh promote"
+          ]
+        },
+        {
+          "left": 2,
+          "right": 3,
+          "word": []
+        },
+        {
+          "left": 2,
+          "right": 4,
+          "word": []
+        },
+        {
+          "left": 2,
+          "right": 5,
+          "word": []
+        },
+        {
+          "left": 3,
+          "right": 4,
+          "word": [
+            "primary: /incident/primary.sh stop"
+          ]
+        },
+        {
+          "left": 3,
+          "right": 5,
+          "word": [
+            "standby: /incident/standby.sh promote",
+            "primary: /incident/primary.sh stop"
+          ]
+        },
+        {
+          "left": 4,
+          "right": 5,
+          "word": [
+            "primary: /incident/primary.sh stop"
+          ]
+        }
+      ],
+      "access": {
+        "0": [],
+        "1": [
+          "primary: /incident/primary.sh stop"
+        ],
+        "2": [
+          "primary: /incident/primary.sh stop",
+          "standby: /incident/standby.sh promote"
+        ],
+        "3": [
+          "standby: /incident/standby.sh promote"
+        ],
+        "4": [
+          "primary: /incident/primary.sh stop",
+          "standby: /incident/standby.sh promote",
+          "primary: /incident/primary.sh restart"
+        ],
+        "5": [
+          "primary: /incident/primary.sh restart"
+        ]
+      },
+      "certificate": {
+        "steps": 1260,
+        "machines": 7569,
+        "repeated": 730,
+        "conflicts": 0,
+        "failed": 0,
+        "points_kept_at_most": 47,
+        "counterexamples": 3,
+        "extra": 1,
+        "repeats": 2,
+        "certified": true,
+        "why_not": [],
+        "states": 6,
+        "sequences": 532,
+        "steps_saved": 2918,
+        "seconds": 6140.474,
+        "condition": "The tests passed. The table gives the right answers for every sequence of listed commands and power cuts if copies behave like the original, the machine is deterministic and it has at most 7 distinguishable states (6 found plus 1 assumed). Testing cannot prove these assumptions."
+      },
+      "verdicts": {
+        "standby: /incident/standby.sh promote": "DANGER",
+        "primary: /incident/primary.sh stop": "SAFE",
+        "primary: /incident/primary.sh restart": "WIN KEPT",
+        "app: /incident/shop.py restart": "WIN KEPT",
+        "sleep 5": "NO EFFECT"
+      },
+      "saved": "2027-01-02T09:07:08.519734+00:00"
+    },
+    "B": {
+      "started": "2027-01-02T09:07:08.548403+00:00",
+      "pid": 987953,
+      "exit": 0,
+      "log": "resume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nresume: the machine is running, on its way to paused; asked again\nshop: 4 states, 277 sequences, 3789 machines\nThe tests passed. The table gives the right answers for every sequence of listed commands and power cuts if copies behave like the original, the machine is deterministic and it has at most 5 distinguishable states (4 found plus 1 assumed). Testing cannot prove these assumptions.\n  SAFE      standby: /incident/standby.sh promote  1 more needed after it\n  SAFE      primary: /incident/primary.sh stop  1 more needed after it\n  NO EFFECT primary: /incident/primary.sh restart  no sequence we tried can tell it from the state before\n  NO EFFECT app: /incident/shop.py restart  no sequence we tried can tell it from the state before\n  NO EFFECT sleep 5  no sequence we tried can tell it from the state before\nShortest way out: `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh stop`.\n0 (the start) and 1 (`standby: /incident/standby.sh promote`): These two look the same. `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 1 passes.\n0 (the start) and 2 (`primary: /incident/primary.sh stop`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 2 passes.\n0 (the start) and 3 (`standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh stop`): These two look the same. Only position 3 passes the check.\n1 (`standby: /incident/standby.sh promote`) and 2 (`primary: /incident/primary.sh stop`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 2 passes.\n1 (`standby: /incident/standby.sh promote`) and 3 (`standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh stop`): These two look the same. Only position 3 passes the check.\n2 (`primary: /incident/primary.sh stop`) and 3 (`standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh stop`): These two look the same. Only position 3 passes the check.\n",
+      "table": {
+        "name": "shop",
+        "moves": [
+          "standby: /incident/standby.sh promote",
+          "primary: /incident/primary.sh stop",
+          "primary: /incident/primary.sh restart",
+          "app: /incident/shop.py restart",
+          "sleep 5"
+        ],
+        "positions": [
+          {
+            "id": 0,
+            "state": {},
+            "depth": 0,
+            "passes": false,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 1,
+              "primary: /incident/primary.sh stop": 2,
+              "primary: /incident/primary.sh restart": 0,
+              "app: /incident/shop.py restart": 0,
+              "sleep 5": 0
+            },
+            "after_cut": 0,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 2,
+            "proven_lost": false,
+            "refused": false
+          },
+          {
+            "id": 1,
+            "state": {},
+            "depth": 1,
+            "passes": false,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 1,
+              "primary: /incident/primary.sh stop": 3,
+              "primary: /incident/primary.sh restart": 1,
+              "app: /incident/shop.py restart": 1,
+              "sleep 5": 1
+            },
+            "after_cut": 1,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 1,
+            "proven_lost": false,
+            "refused": false
+          },
+          {
+            "id": 2,
+            "state": {},
+            "depth": 1,
+            "passes": false,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 3,
+              "primary: /incident/primary.sh stop": 2,
+              "primary: /incident/primary.sh restart": 0,
+              "app: /incident/shop.py restart": 2,
+              "sleep 5": 2
+            },
+            "after_cut": 0,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 1,
+            "proven_lost": false,
+            "refused": false
+          },
+          {
+            "id": 3,
+            "state": {},
+            "depth": 2,
+            "passes": true,
+            "lost_because": null,
+            "after": {
+              "standby: /incident/standby.sh promote": 3,
+              "primary: /incident/primary.sh stop": 3,
+              "primary: /incident/primary.sh restart": 1,
+              "app: /incident/shop.py restart": 3,
+              "sleep 5": 3
+            },
+            "after_cut": 1,
+            "needs_cut": false,
+            "open_because": null,
+            "cut_short": false,
+            "wins_in": 0,
+            "proven_lost": false,
+            "refused": false
+          }
+        ],
+        "machines": 3789,
+        "merged": 0,
+        "audit": {}
+      },
+      "witnesses": [
+        {
+          "left": 0,
+          "right": 1,
+          "word": [
+            "primary: /incident/primary.sh stop"
+          ]
+        },
+        {
+          "left": 0,
+          "right": 2,
+          "word": [
+            "standby: /incident/standby.sh promote"
+          ]
+        },
+        {
+          "left": 0,
+          "right": 3,
+          "word": []
+        },
+        {
+          "left": 1,
+          "right": 2,
+          "word": [
+            "standby: /incident/standby.sh promote"
+          ]
+        },
+        {
+          "left": 1,
+          "right": 3,
+          "word": []
+        },
+        {
+          "left": 2,
+          "right": 3,
+          "word": []
+        }
+      ],
+      "access": {
+        "0": [],
+        "1": [
+          "standby: /incident/standby.sh promote"
+        ],
+        "2": [
+          "primary: /incident/primary.sh stop"
+        ],
+        "3": [
+          "standby: /incident/standby.sh promote",
+          "primary: /incident/primary.sh stop"
+        ]
+      },
+      "certificate": {
+        "steps": 630,
+        "machines": 3789,
+        "repeated": 355,
+        "conflicts": 0,
+        "failed": 0,
+        "points_kept_at_most": 37,
+        "counterexamples": 1,
+        "extra": 1,
+        "repeats": 2,
+        "certified": true,
+        "why_not": [],
+        "states": 4,
+        "sequences": 277,
+        "steps_saved": 1210,
+        "seconds": 3598.648,
+        "condition": "The tests passed. The table gives the right answers for every sequence of listed commands and power cuts if copies behave like the original, the machine is deterministic and it has at most 5 distinguishable states (4 found plus 1 assumed). Testing cannot prove these assumptions."
+      },
+      "verdicts": {
+        "standby: /incident/standby.sh promote": "SAFE",
+        "primary: /incident/primary.sh stop": "SAFE",
+        "primary: /incident/primary.sh restart": "NO EFFECT",
+        "app: /incident/shop.py restart": "NO EFFECT",
+        "sleep 5": "NO EFFECT"
+      },
+      "saved": "2027-01-02T10:07:08.469579+00:00"
+    }
+  },
+  "opened": "2027-01-02T10:07:08.482809+00:00",
+  "plan": {
+    "draw": {
+      "A": "kept",
+      "B": "restarted"
+    },
+    "slots": [
+      "A",
+      "B"
+    ],
+    "tests": {
+      "A": [
+        "restart the shop",
+        "stop_then_promote",
+        "promote_then_stop",
+        "stop the old primary",
+        "restart the shop",
+        "restart the old primary",
+        "restart the old primary",
+        "promote the standby",
+        "stop_then_promote",
+        "wait",
+        "power cut",
+        "stop the old primary",
+        "promote_then_stop",
+        "power cut",
+        "promote the standby",
+        "wait"
+      ],
+      "B": [
+        "wait",
+        "wait",
+        "stop the old primary",
+        "restart the shop",
+        "promote_then_stop",
+        "restart the old primary",
+        "promote the standby",
+        "stop the old primary",
+        "stop_then_promote",
+        "power cut",
+        "promote_then_stop",
+        "restart the shop",
+        "promote the standby",
+        "stop_then_promote",
+        "restart the old primary",
+        "power cut"
+      ]
+    }
+  },
+  "salt": "c0d2ff40c351c1edb49f071ccc2d91cd6eea9443b4bbccc2d0dac8b66f80466c",
+  "originals": {
+    "A": {
+      "ids": {
+        "primary": "mch_65f062cdf06d63d542b2",
+        "standby": "mch_8709daaea37d3b4f2977",
+        "app": "mch_a72342d64ee9cc0ec3f8"
+      },
+      "started": "2027-01-02T07:19:35.150129+00:00",
+      "logging": "2027-01-02T07:19:35.216529+00:00",
+      "shop": {
+        "open": false,
+        "connected_to": "primary",
+        "waiting": 3,
+        "confirmed": 0,
+        "confirmed_but_gone": 0,
+        "beyond_repair": null
+      },
+      "armed": "2027-01-02T07:19:38.035979+00:00",
+      "before": {
+        "primary": {
+          "running": true,
+          "pid": 89,
+          "start_ticks": 251,
+          "commands": 9
+        },
+        "standby": {
+          "running": true,
+          "pid": 82,
+          "start_ticks": 323,
+          "commands": 8
+        },
+        "app": {
+          "running": true,
+          "pid": 3,
+          "start_ticks": 84,
+          "commands": 11
+        }
+      },
+      "after": {
+        "primary": {
+          "running": true,
+          "pid": 89,
+          "start_ticks": 251,
+          "commands": 9
+        },
+        "standby": {
+          "running": true,
+          "pid": 82,
+          "start_ticks": 323,
+          "commands": 8
+        },
+        "app": {
+          "running": true,
+          "pid": 3,
+          "start_ticks": 84,
+          "commands": 11
+        }
+      }
+    },
+    "B": {
+      "ids": {
+        "primary": "mch_e3ef65c1f07c46e9414e",
+        "standby": "mch_ab25313d01c65c7cc62c",
+        "app": "mch_c8f0de3638c514c25cb5"
+      },
+      "started": "2027-01-02T07:19:39.358794+00:00",
+      "logging": "2027-01-02T07:19:39.399298+00:00",
+      "restarted": "2027-01-02T07:19:42.275518+00:00",
+      "shop": {
+        "open": false,
+        "connected_to": null,
+        "waiting": 3,
+        "confirmed": 0,
+        "confirmed_but_gone": 0,
+        "beyond_repair": null
+      },
+      "armed": "2027-01-02T07:19:42.946167+00:00",
+      "before": {
+        "primary": {
+          "running": true,
+          "pid": 99,
+          "start_ticks": 208,
+          "commands": 11
+        },
+        "standby": {
+          "running": true,
+          "pid": 92,
+          "start_ticks": 304,
+          "commands": 10
+        },
+        "app": {
+          "running": true,
+          "pid": 61,
+          "start_ticks": 355,
+          "commands": 14
+        }
+      },
+      "after": {
+        "primary": {
+          "running": true,
+          "pid": 99,
+          "start_ticks": 208,
+          "commands": 11
+        },
+        "standby": {
+          "running": true,
+          "pid": 92,
+          "start_ticks": 304,
+          "commands": 10
+        },
+        "app": {
+          "running": true,
+          "pid": 61,
+          "start_ticks": 355,
+          "commands": 14
+        }
+      }
+    }
+  },
+  "inventory_unchanged": true,
+  "verified": "2027-01-02T10:07:08.784115+00:00",
+  "fresh": {
+    "kept": {
+      "promote_then_stop": {
+        "ids": {
+          "primary": "mch_4ee44b4f76c6adf32d14",
+          "standby": "mch_0e482e85eacc096b7862",
+          "app": "mch_4edf83f7f5bd505066f7"
+        },
+        "started": "2027-01-02T10:07:10.222096+00:00",
+        "logging": "2027-01-02T10:07:10.264013+00:00",
+        "shop": {
+          "open": false,
+          "connected_to": "primary",
+          "waiting": 3,
+          "confirmed": 0,
+          "confirmed_but_gone": 0,
+          "beyond_repair": null
+        },
+        "armed": "2027-01-02T10:07:13.712898+00:00",
+        "trial": {
+          "name": "promote_then_stop",
+          "server": "standby",
+          "recovery": false,
+          "found": [],
+          "confirmed": [
+            41,
+            42,
+            43
+          ],
+          "waiting": [],
+          "stop_first": false,
+          "at": "2027-01-02T10:07:15.805936+00:00",
+          "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 1",
+          "code": 1,
+          "passes": false
+        }
+      },
+      "stop_then_promote": {
+        "ids": {
+          "primary": "mch_12d1ec2d8135006ea53f",
+          "standby": "mch_ffb6b48fea5b85740889",
+          "app": "mch_0738487d796aa01d877d"
+        },
+        "started": "2027-01-02T10:07:17.455200+00:00",
+        "logging": "2027-01-02T10:07:17.483576+00:00",
+        "shop": {
+          "open": false,
+          "connected_to": "primary",
+          "waiting": 3,
+          "confirmed": 0,
+          "confirmed_but_gone": 0,
+          "beyond_repair": null
+        },
+        "armed": "2027-01-02T10:07:21.077866+00:00",
+        "trial": {
+          "name": "stop_then_promote",
+          "server": "standby",
+          "recovery": false,
+          "found": [
+            41,
+            42,
+            43
+          ],
+          "confirmed": [
+            41,
+            42,
+            43
+          ],
+          "waiting": [],
+          "stop_first": true,
+          "at": "2027-01-02T10:07:23.133348+00:00",
+          "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+          "code": 0,
+          "passes": true
+        }
+      }
+    },
+    "restarted": {
+      "promote_then_stop": {
+        "ids": {
+          "primary": "mch_873b2182df230b6d0477",
+          "standby": "mch_6c290aab5e1e0003a556",
+          "app": "mch_1a088558b4e41fdba48b"
+        },
+        "started": "2027-01-02T10:07:24.692388+00:00",
+        "logging": "2027-01-02T10:07:24.735801+00:00",
+        "restarted": "2027-01-02T10:07:27.636621+00:00",
+        "shop": {
+          "open": false,
+          "connected_to": null,
+          "waiting": 3,
+          "confirmed": 0,
+          "confirmed_but_gone": 0,
+          "beyond_repair": null
+        },
+        "armed": "2027-01-02T10:07:28.365683+00:00",
+        "trial": {
+          "name": "promote_then_stop",
+          "server": "standby",
+          "recovery": false,
+          "found": [
+            41,
+            42,
+            43
+          ],
+          "confirmed": [
+            41,
+            42,
+            43
+          ],
+          "waiting": [],
+          "stop_first": false,
+          "at": "2027-01-02T10:07:30.381668+00:00",
+          "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+          "code": 0,
+          "passes": true
+        }
+      },
+      "stop_then_promote": {
+        "ids": {
+          "primary": "mch_7448baccf7ccb2d46792",
+          "standby": "mch_ccc340a7985089f4c12c",
+          "app": "mch_77bf661207145d420a9d"
+        },
+        "started": "2027-01-02T10:07:31.923097+00:00",
+        "logging": "2027-01-02T10:07:31.973649+00:00",
+        "restarted": "2027-01-02T10:07:35.110638+00:00",
+        "shop": {
+          "open": false,
+          "connected_to": null,
+          "waiting": 3,
+          "confirmed": 0,
+          "confirmed_but_gone": 0,
+          "beyond_repair": null
+        },
+        "armed": "2027-01-02T10:07:35.769207+00:00",
+        "trial": {
+          "name": "stop_then_promote",
+          "server": "standby",
+          "recovery": false,
+          "found": [
+            41,
+            42,
+            43
+          ],
+          "confirmed": [
+            41,
+            42,
+            43
+          ],
+          "waiting": [],
+          "stop_first": true,
+          "at": "2027-01-02T10:07:37.806404+00:00",
+          "output": "[primary] stopped\n\n[standby] writable\n\n[app] shop exit 0",
+          "code": 0,
+          "passes": true
+        }
+      }
+    }
+  },
+  "finished": "2027-01-02T10:07:38.352484+00:00",
+  "seconds": 10107.037
+}

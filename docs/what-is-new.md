@@ -22,7 +22,7 @@ Side by side with the first two, from their code: [docs/neighbours.md](neighbour
 
 What we have not found elsewhere:
 
-- a learner that tells two running clusters apart by what a repair does to copies of them, [tested blind](learned-states.md#two-live-clusters-that-look-the-same), and then on machines that were never copied;
+- a learner that tells two running clusters apart by what a repair does to copies of them, [tested blind](learned-states.md#the-same-test-with-exactly-one-writer), and then on machines that were never copied;
 - one live position labelled twice, by whole copies and by files-only copies, for every command that can be given there;
 - two students taught from the same conversations with the same settings, where the only difference is whether the teacher's copies kept the memory;
 - a runbook solved to the shortest winning sequence on running services, with [audits](design.md#the-audits).

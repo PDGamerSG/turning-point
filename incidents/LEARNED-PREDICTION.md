@@ -229,3 +229,12 @@ Everything above this line came before it. The [second draw](../docs/learned-sta
 passed with the predicted rows, verdicts, repairs and sequences. The kept shop took 12 more
 starts than the estimate. Open runs beside it, not blind, showed a full storage pool behind
 a stall of the same kind. That is the most likely cause of the first timeout, and its lost log cannot prove it.
+
+### Four more draws
+
+Written on 2 January 2027, while the [run](https://github.com/PDGamerSG/turning-point/actions/runs/53282795245) was
+building and before it had drawn anything. All four draws so far made A the shop that kept its connection. So
+we run four more, side by side, with the [prediction](../results/learned/one-writer/prediction.json), the code,
+the grade and the storage of the first four. We expect the same rows and verdicts for each kind, in both orders if both are
+drawn. The chance that these four are alike again is one in eight. There is no further
+set. We publish all four, also a wrong answer or no answer.

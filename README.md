@@ -19,7 +19,7 @@ Give Turning Point running machines, your repair commands and a check for succes
 ```
 DANGER     standby: promote         no sequence of these commands wins any more
 SAFE       primary: stop            1 more needed after it
-SAFE       shop: restart            1 more needed after it
+WIN KEPT   shop: restart            2 more needed after it
 NO EFFECT  wait
 Shortest way out: primary: stop, then standby: promote
 ```
@@ -28,18 +28,20 @@ It runs on [Virtax](https://virtax.dev), to which we added [networks that can be
 
 ## Two live clusters that look the same
 
-That answer, shortened, is for one of two running clusters. Each is a PostgreSQL primary, a standby and a shop. New connections to the primary fail, and both shops show three waiting orders. The runbook says: promote the standby. But one shop still holds an old connection to the primary. There, promoting leaves three confirmed orders on the old server.
+That answer, shortened, is for one of two clusters, each a PostgreSQL primary, a standby and a shop. New connections to the primary fail, and both shops show three waiting orders. The runbook says: promote the standby. But one shop still holds an old connection to the primary. There, promoting leaves three confirmed orders behind.
 
-A script draws in secret which cluster is which, and prints a hash of the draw first. The [learner](turning_point/learn.py), in another process, gets the machine IDs and the runbook. Of every copy it uses one thing: solved or not. Four trials, each with its own draw ([run](https://github.com/PDGamerSG/turning-point/actions/runs/53173147159)):
+A script draws in secret which cluster is which, and prints a hash of the draw first. The [learner](turning_point/learn.py), in another process, gets the machine IDs and the runbook. Of every copy it uses one thing: solved or not. Solved means the shop works and the promoted server alone takes writes. **No single command tells the two apart.** Four trials ([run](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437)):
 
-| The shop | The learner on "promote" | Then tried on fresh machines, never copied |
+| The shop | The learner on "promote" | Promote, then stop the old primary, on fresh machines |
 |---|---|---|
-| kept its old connection | **DANGER**, 4 of 4 | 0 of 3 orders on the new server, 4 of 4 |
-| was restarted | **SAFE**, 4 of 4 | 3 of 3 orders, 4 of 4 |
+| kept its old connection | **DANGER**, 4 of 4 | fails with 0 of 3 orders, 4 of 4 |
+| was restarted | **SAFE**, 4 of 4 | works with 3 of 3 orders, 4 of 4 |
 
-- **SAFE means only what the check asks:** the shop's orders are on the promoted server. It passes while both servers still take writes.
-- **One promotion in a copy already tells the two apart.** The rest of the hour and of the 4,800 copied machines shows that nothing on the list helps after the wrong one, and what helps before it.
-- The fault and the shop are ours, and the script first tries both setups in copies. `pg_stat_activity` shows the connection to somebody who looks. [How it was done](docs/learned-states.md#two-live-clusters-that-look-the-same).
+- Every verdict was [predicted](incidents/LEARNED-PREDICTION.md#the-same-test-with-exactly-one-writer). One trial: three hours, 11,400 machines.
+- **All four draws fell the same way**, a chance of 1 in 8. [Four more run](https://github.com/PDGamerSG/turning-point/actions/runs/53282795245).
+- **The attempt before gave no answer.** Most likely [copies had filled the storage](docs/learned-states.md#the-same-test-with-exactly-one-writer). Not counted.
+- An earlier test, whose check passes with two writers, drew both orders and was right in [4 of 4 trials](docs/learned-states.md#two-live-clusters-that-look-the-same).
+- The fault and the shop are ours. `pg_stat_activity` shows the connection to somebody who looks.
 
 ## What we changed in Virtax
 
@@ -122,7 +124,7 @@ uv run python -m turning_point.play --table results/incidents/postgres-queue-liv
 scripts/verify.sh    # every check that needs no Virtax and no Docker
 ```
 
-- **On real Virtax, without a server:** fork, open Actions, allow workflows. **try** runs a small incident in five minutes, **learn-live** the blind test in 2.5 hours. [All ways](docs/running-it.md).
+- **On real Virtax, without a server:** fork, open Actions, allow workflows. **try** runs a small incident in five minutes, **learn-live** the earlier blind test in 2.5 hours. [All ways](docs/running-it.md).
 - **Your own runbook:** [a guide](docs/your-own-incident.md). The first check needs only uv and Docker.
 
 [For judges](JUDGES.md), [how it uses Virtax](docs/how-it-uses-virtax.md), [design](docs/design.md), [costs](docs/cost.md).

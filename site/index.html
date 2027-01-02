@@ -80,7 +80,7 @@
       </section>
 
       <section class="findings blind" id="blind">
-        <h2>Two live clusters look the same. One command saves one and ruins the other</h2>
+        <h2>Two live clusters look the same. One command ruins one of them for good</h2>
         <p class="note">
           A PostgreSQL primary, a standby and a shop, twice. Both shops show three waiting orders. In one, an old
           connection is still open, and <mark>only the memory knows about it</mark>. A script drew in secret which is
@@ -91,27 +91,29 @@
             <tr>
               <th scope="col">The shop</th>
               <th scope="col">“Promote the standby”, said the learner</th>
-              <th scope="col">Then on fresh machines, never copied</th>
+              <th scope="col">Promoted, old primary stopped, on fresh machines</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row">Kept its old connection</th>
               <td data-head="The learner said"><strong>Danger</strong>, in 4 of 4 trials</td>
-              <td data-head="Fresh machines"><strong>0 of 3 orders</strong> on the new server, each time</td>
+              <td data-head="Fresh machines"><strong>Fails</strong>, 0 of 3 orders on the new server, each time</td>
             </tr>
             <tr>
               <th scope="row">Was restarted</th>
               <td data-head="The learner said"><strong>Safe</strong>, in 4 of 4 trials</td>
-              <td data-head="Fresh machines"><strong>3 of 3 orders</strong> on the new server, each time</td>
+              <td data-head="Fresh machines"><strong>Works</strong>, 3 of 3 orders on the new server, each time</td>
             </tr>
           </tbody>
         </table>
         <p class="note">
-          Safe means that the shop’s orders are on the promoted server. Our check passes while both servers still take
-          writes. One promotion tells the two apart. The learner then shows that nothing on the list helps after the wrong
-          one. The shop and its fault are ours, and after the setup no command ran on the running clusters.
-          <a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/learned-states.md#two-live-clusters-that-look-the-same">How it was done, and what it does not show</a>
+          Solved means that the shop works and the promoted server alone takes writes. No single command tells the two
+          apart: each fails for both. All four draws fell the same way, a chance of one in eight, so
+          <a href="https://github.com/PDGamerSG/turning-point/actions/runs/53282795245">four more are running</a>. The attempt
+          before these gave no answer, most likely because copies had filled the storage. The shop and its fault are
+          ours, and after the setup no command ran on the running clusters.
+          <a href="https://github.com/PDGamerSG/turning-point/blob/main/docs/learned-states.md#the-same-test-with-exactly-one-writer">How it was done, and what it does not show</a>
         </p>
       </section>
 
