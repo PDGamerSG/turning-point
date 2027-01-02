@@ -221,7 +221,12 @@ number of rooms for a new draw. Check for a stall every minute. Stop with no
 answer if the machine IDs stay unchanged for six minutes. Save diagnostics
 and give the storage pool 72 GiB instead of 48 GiB. Replay kept up to 47
 group points. Their nominal memory alone would be about 53 GiB without
-sharing. We do not know whether storage mattered in the timeout.
+sharing.
+
+**Later finding.** The 48 GiB pool was full in an [open run](https://github.com/PDGamerSG/turning-point/actions/runs/53249347560/job/164906750169)
+that stalled in the same way. A write waited over 150 seconds for space.
+The first timeout most likely had the same cause. Its lost child log
+prevents us from proving that.
 
 ### Two short open checks after the four completed draws
 

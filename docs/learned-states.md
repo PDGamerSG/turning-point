@@ -169,10 +169,15 @@ For the [new run](https://github.com/PDGamerSG/turning-point/actions/runs/532457
 we added a stall check and raised the storage pool from 48 to 72 GiB.
 A separate [investigation with the shop type known](https://github.com/PDGamerSG/turning-point/blob/6d0c3c8a91d339deb95cb0dd103611bf5a5020c0/results/learned/one-writer/open.json)
 found one disagreement and one stall on 48 GiB. The [stall log](https://github.com/PDGamerSG/turning-point/blob/6d0c3c8a91d339deb95cb0dd103611bf5a5020c0/results/learned/one-writer/open-stall.log.txt)
-shows writes waiting for space and a wait for a room after a slot leaked.
-That makes a full pool a likely cause of the first timeout. The original
-log cannot prove it. A slow write can also exceed the shop's ten seconds
-and make a repair look bad. None of the open runs counts as a blind trial.
+shows the 48 GiB pool was full for existing disks. Virtax had 177 free
+segments and reserved 192 for new work. One write waited over 150 seconds
+for space. In one copy the shop machine took over ten seconds to write.
+The other two machines finished their test writes within 200 milliseconds.
+The shop can report a failed repair when its ten seconds run out.
+
+The learner then waited for a room after a slot leaked. The first timeout
+most likely had the same cause. We cannot prove it because the first child
+log was lost. None of the open runs counts as a blind trial.
 
 We also ran [two open checks for 35 minutes](https://github.com/PDGamerSG/turning-point/actions/runs/53283274145)
 with the original grade, six rooms and 48 GiB. Both reached the diagnostic
