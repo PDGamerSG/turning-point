@@ -251,10 +251,11 @@ four. Rows, verdicts and the outcomes on fresh groups are again the same for eac
 conflicted. Somebody who always names A would have been right in five of the eight. The learner was
 right in all eight.
 
-**One more draw runs all the same, and it is not in the count.** It [was started by mistake](https://github.com/PDGamerSG/turning-point/actions/runs/53287706055)
-after we had written that there is no further set, and two hours before the first of these four was opened. It runs changed
-code, which waits for a place with a limit and keeps its logs after a stop. Its result belongs here
-too, whatever comes out.
+**There was one more draw, and it is not in the count.** It [was started by mistake](https://github.com/PDGamerSG/turning-point/actions/runs/53287706055)
+after we had written that there is no further set, and two hours before the first of these four was opened. It ran changed
+code, which waits for a place with a limit and keeps its logs after a stop. A was the shop that kept its
+connection. Rows, verdicts and the outcomes on fresh groups were [the same again](../results/learned/one-writer/extra/53287706055.json),
+with 7,569 and 3,789 starts, and no grades conflicted. We had said four, so the count stays at eight.
 
 **What was hidden, and what was not.** The learning algorithm uses the combined grade and the
 signal that work has stopped. Its process gets more: the grade also prints a line for each
