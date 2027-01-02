@@ -105,11 +105,52 @@ is a repeat with that settled, and no test of a prediction.
 
 ## The same test, with exactly one writer
 
-The [prediction](../results/learned/one-writer/prediction.json) says neither
-shop passes after any single command or cut. Promote then stop should pass
-only after the shop restart. Stop then promote should pass for both. We expect
-six rows and DANGER for promotion with the old connection. After the restart
-we expect four rows and SAFE with one more command needed.
+A shop holds a connection to the old primary. A firewall blocks new
+connections. A second shop restarts and loses its connection. Both have
+three waiting orders. We kept the original shop check below, including a
+new order. The [new check](../incidents/one-writer/passes.sh) also tries a
+local insert as the shop on each running database and rolls it back.
+The standby must take writes. The old primary must be stopped or read-only.
+
+**No single command tells the shops apart by this grade.** Each of the five
+commands and a power cut failed the combined check from both starts. After
+promotion alone, both servers took writes in both groups. The shop check
+alone passed after the restart. The learner sees only the combined grade.
+Someone who can read the separate checks can already tell the difference.
+
+| Two commands on fresh machines | Kept connection | Restarted shop |
+|---|---|---|
+| Promote then stop | Fail, 0 of 3 on the new server | Pass, 3 of 3 |
+| Stop then promote | Pass, 3 of 3 | Pass, 3 of 3 |
+
+As [predicted](../results/learned/one-writer/prediction.json), promotion was
+**DANGER** with the old connection, with six rows. All three customers got
+receipts. No listed command in the table brings their orders to the new
+server. After the restart, promotion was **SAFE** with four rows. One step
+remained, to stop the old primary. A power cut brings that writer back.
+These answers cover every sequence only under the [conditions above](#what-passed-the-tests),
+including at most seven and five distinguishable states respectively.
+Testing cannot establish those bounds.
+
+The [owner](../scripts/prove_one_writer.py) seals the assignment, the order
+of the groups and the order of the preliminary tests with a random salt.
+It grades each single input and each pair twice in separate copies. Each
+learner starts in a new process and directory with one set of machine IDs
+and the same runbook. The first directory is deleted before the next starts.
+Only the owner holds the first answer in memory. Both learners have access
+to the same worker. This does not guard against hostile code.
+
+The owner saves both answers before opening the draw. It then runs both
+orders on both kinds of shop in four new groups that were never copied.
+Each gets the full check. The counts above are for orders 41 to 43 before
+the check tries order 900.
+
+On the originals a wrapper counts commands sent through the engine's
+`timeout` after installation. It starts before readiness checks, the fault
+and the shop restart. It misses boot, its own installation and direct shell
+inspections. The counts, service process IDs and start times stayed the
+same from the end of setup through learning. The worker's machine, disk,
+point and network IDs also matched.
 
 The [first attempt](https://github.com/PDGamerSG/turning-point/actions/runs/53206475163/job/164771674346)
 gave **no answer**. All six Docker cases passed. The preliminary checks let
@@ -119,6 +160,20 @@ shows the same 30,251 events and 1,644 state rows over the last 21 minutes
 sampled. We cannot tell where it stalled. The [saved file](../results/learned/one-writer/failed/53206475163.json)
 still says setup. It contains only the initial checkpoint. There is no salt
 or draw to verify its seal. This attempt does not count as a hit.
+
+For the [new run](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437)
+we added a stall check and raised the storage pool from 48 to 72 GiB.
+We cannot say which change, if either, mattered. The starts below count
+machines opened by the learner. Minutes include setup and fresh checks.
+
+| Job | Kept connection | Starts, kept | Starts, restarted | Minutes | Evidence |
+|---|---|---:|---:|---:|---|
+| [First](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164896001521) | A | 7,569 | 3,921 | 175.1 | [Result](../results/learned/one-writer/first.json) |
+
+The first completed draw took 12 more starts than the estimate of 7,557
+with the old connection. The restarted cost matched the estimate of 3,921.
+There were 20 retries while waiting for pauses. No learner step failed
+and no grades conflicted.
 
 ## Two live clusters that look the same
 
