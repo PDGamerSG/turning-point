@@ -38,9 +38,9 @@ A script draws in secret which cluster is which, and prints a hash of the draw f
 | was restarted | **SAFE**, 4 of 4 | works with 3 of 3 orders, 4 of 4 |
 
 - Every verdict was [predicted](incidents/LEARNED-PREDICTION.md#the-same-test-with-exactly-one-writer). One trial: three hours, 11,400 machines.
-- **All four draws fell the same way**, a chance of 1 in 8. [Four more are running](https://github.com/PDGamerSG/turning-point/actions/runs/53282795245).
+- **All four draws fell the same way**, a chance of 1 in 8. [Four more run](https://github.com/PDGamerSG/turning-point/actions/runs/53282795245).
 - **The attempt before gave no answer.** Most likely [copies had filled the storage](docs/learned-states.md#the-same-test-with-exactly-one-writer). Not counted.
-- An earlier test, whose check passes with two writers, drew both ways and was right in [4 of 4 trials](docs/learned-states.md#two-live-clusters-that-look-the-same).
+- An earlier test, whose check passes with two writers, drew both ways: right in [4 of 4 trials](docs/learned-states.md#two-live-clusters-that-look-the-same).
 - The fault and the shop are ours. `pg_stat_activity` shows the connection to somebody who looks.
 
 ## What we changed in Virtax
