@@ -17,6 +17,8 @@ SOURCE = check.read((ROOT / "incidents/failover/incident-thin.toml").read_text()
 PROMOTE, STOP = SOURCE["moves"][:2]
 ORDERS = {"promote_then_stop": (PROMOTE, STOP), "stop_then_promote": (STOP, PROMOTE)}
 TRIALS = sorted(set(RESULTS.glob("*.json")) - {RESULTS / "prediction.json", RESULTS / "open.json"})
+# One more draw than we had announced, with changed code. Checked like the others, never counted.
+EXTRA = RESULTS / "extra/53287706055.json"
 
 
 def check_order(record: dict, kind: str) -> None:
@@ -32,7 +34,7 @@ def check_order(record: dict, kind: str) -> None:
     assert f"[app] shop exit {int(not passes)}" in record["output"]
 
 
-@pytest.mark.parametrize("path", TRIALS)
+@pytest.mark.parametrize("path", [*TRIALS, EXTRA])
 def test_opening_and_grades(path: Path) -> None:
     run = json.loads(path.read_text())
     assert run["passed"] and run["stage"] == "complete" and run["inventory_unchanged"]
@@ -158,6 +160,14 @@ def test_the_page_gives_the_cost_of_the_repeats_and_their_draw() -> None:
     assert "right in five of the eight" in section()
     earlier = [json.loads(p.read_text()) for p in (ROOT / "results/learned/live").glob("*.json")]
     assert {run["draw"]["A"] for run in earlier if "draw" in run} == {"kept", "restarted"}
+
+
+def test_the_draw_beyond_the_announced_ones_is_published_and_not_counted() -> None:
+    run = json.loads(EXTRA.read_text())
+    assert run["plan"]["draw"]["A"] == "kept" and EXTRA not in TRIALS
+    starts = [f"{run['answers'][slot]['certificate']['machines']:,}" for slot in "AB"]
+    assert f"extra/{EXTRA.name}" in section() and "it is not in the count" in section()
+    assert f"with {' and '.join(starts)} starts" in section()
 
 
 def test_open_runs_are_told_apart_from_trials() -> None:
