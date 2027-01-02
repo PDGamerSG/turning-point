@@ -169,11 +169,28 @@ machines opened by the learner. Minutes include setup and fresh checks.
 | Job | Kept connection | Starts, kept | Starts, restarted | Minutes | Evidence |
 |---|---|---:|---:|---:|---|
 | [First](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164896001521) | A | 7,569 | 3,921 | 175.1 | [Result](../results/learned/one-writer/first.json) |
+| [Repeat 1](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164952399626) | A | 7,569 | 3,789 | 138.2 | [Result](../results/learned/one-writer/repeat-1.json) |
+| [Repeat 2](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164952399501) | A | 7,569 | 3,789 | 168.5 | [Result](../results/learned/one-writer/repeat-2.json) |
+| [Repeat 3](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164952399524) | A | 7,569 | 3,789 | 138.3 | [Result](../results/learned/one-writer/repeat-3.json) |
 
-The first completed draw took 12 more starts than the estimate of 7,557
-with the old connection. The restarted cost matched the estimate of 3,921.
-There were 20 retries while waiting for pauses. No learner step failed
-and no grades conflicted.
+All four completed draws agreed on the grades, rows and verdicts. Each
+[seal in the logs](../results/learned/one-writer/logs) matched the saved
+plan and salt. All four happened to put the kept connection in A. The
+learner always took A first, so these runs leave the reverse order untested.
+The preliminary tests took B first once and A first three times.
+
+With the old connection each draw used 12 more starts than the estimate
+of 7,557. After the restart the first draw matched the estimate of 3,921.
+The repeats took 132 fewer. They reached the passing row by promoting
+first during discovery. The first draw reached it by stopping first.
+The repeats tested 277 distinct sequences there instead of 279.
+
+Three grading attempts failed. In repeat 1 Virtax refused a command after
+a cut then wait, and another after promotion, primary restart, cut then stop.
+In repeat 3 it refused one after promotion, stop then cut. It reported the
+wrong machine phase each time. All three retries succeeded. The learner logs
+also show 20, 26, 27 and 41 resume retries while pauses finished. There was
+one more in the preliminary tests of repeat 1. No grades conflicted.
 
 ## Two live clusters that look the same
 

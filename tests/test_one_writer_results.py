@@ -7,8 +7,9 @@ from pathlib import Path
 
 import pytest
 
+from scripts.model_one_writer import replay
 from turning_point import check
-from turning_point.learn import Learned
+from turning_point.learn import Learned, compare
 
 ROOT = Path(__file__).parents[1]
 RESULTS = ROOT / "results/learned/one-writer"
@@ -39,6 +40,9 @@ def test_opening_and_grades(path: Path) -> None:
     plan = run["plan"]
     data = json.dumps([plan, run["salt"]], sort_keys=True).encode()
     assert hashlib.sha256(data).hexdigest() == run["seal"]
+    log = (RESULTS / "logs" / f"{path.stem}.txt").read_text()
+    assert log.index(f"SHA-256 {run['seal']}") < log.index("Learning A") < log.index("Learning B")
+    assert log.index("Learning B") < log.index(f"Opening {plan} {run['salt']}")
     assert sorted(plan["slots"]) == sorted(plan["draw"]) == ["A", "B"]
     assert sorted(plan["draw"].values()) == ["kept", "restarted"]
     assert list(run["preliminary"]) == plan["slots"]
@@ -131,6 +135,9 @@ def test_first_timeout_is_not_counted() -> None:
 def test_page_lists_each_completed_draw_once() -> None:
     page = section()
     seals = set()
+    retries = []
+    failed = []
+    assert [p.stem for p in TRIALS] == ["first", "repeat-1", "repeat-2", "repeat-3"]
     assert "No single command tells the shops apart by this grade" in page
     assert "| Promote then stop | Fail, 0 of 3 on the new server | Pass, 3 of 3 |" in page
     assert "| Stop then promote | Pass, 3 of 3 | Pass, 3 of 3 |" in page
@@ -139,7 +146,28 @@ def test_page_lists_each_completed_draw_once() -> None:
         assert run["seal"] not in seals
         seals.add(run["seal"])
         kept, restarted = sorted(run["plan"]["draw"], key=run["plan"]["draw"].get)
+        assert kept == "A" and "reverse order untested" in page
+        answers = list(run["answers"].values())
+        retries.append(sum(a["log"].count("asked again") for a in answers))
+        for a in answers:
+            assert a["certificate"]["failed"] == a["log"].count("cannot do this in the phase")
+            failed += [path.stem] * a["certificate"]["failed"]
         starts = [run["answers"][s]["certificate"]["machines"] for s in (kept, restarted)]
         row = f"| {kept} | {starts[0]:,} | {starts[1]:,} | {run['seconds'] / 60:.1f} |"
         assert page.count(f"{row} [Result](../results/learned/one-writer/{path.name})") == 1
-    assert page.count("[Result](../results/learned/one-writer/") == len(TRIALS) >= 1
+    assert page.count("[Result](../results/learned/one-writer/") == len(TRIALS)
+    assert retries == [20, 26, 27, 41] and "20, 26, 27 and 41" in page
+    assert failed == ["repeat-1", "repeat-1", "repeat-3"] and "Three grading attempts failed" in page
+
+
+@pytest.mark.parametrize("kind", ["kept", "restarted"])
+async def test_every_reachable_pair_agrees_with_replay(kind: str) -> None:
+    model = await replay(kind == "kept")
+    for path in TRIALS:
+        run = json.loads(path.read_text())
+        slot = next(s for s, k in run["plan"]["draw"].items() if k == kind)
+        learned = Learned.from_dict(run["answers"][slot])
+        comparison = compare(learned.table, model.table)
+        assert comparison["verdicts_agree"] == 5 * PREDICTION[kind]["rows"]
+        assert comparison["shortest_agree"] == PREDICTION[kind]["rows"]
+        assert not comparison["verdicts_differ"] and not comparison["shortest_differ"]

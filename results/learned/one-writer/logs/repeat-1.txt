@@ -1,0 +1,5 @@
+2027-01-02T07:18:21.1556915Z SHA-256 f39ff239bccc880da3e61f90eb8b73c1f1c0fd92972fc779837e6197d99df377
+2027-01-02T07:19:36.3896172Z resume: the machine is running, on its way to paused; asked again
+2027-01-02T07:23:29.0558563Z Learning A
+2027-01-02T08:47:31.4778127Z Learning B
+2027-01-02T09:36:05.9563900Z Opening {'draw': {'A': 'kept', 'B': 'restarted'}, 'slots': ['A', 'B'], 'tests': {'A': ['wait', 'restart the shop', 'power cut', 'promote the standby', 'promote the standby', 'stop_then_promote', 'promote_then_stop', 'wait', 'restart the shop', 'promote_then_stop', 'power cut', 'restart the old primary', 'stop_then_promote', 'restart the old primary', 'stop the old primary', 'stop the old primary'], 'B': ['power cut', 'restart the old primary', 'stop_then_promote', 'restart the shop', 'wait', 'wait', 'promote_then_stop', 'promote the standby', 'restart the shop', 'promote the standby', 'stop the old primary', 'stop_then_promote', 'power cut', 'stop the old primary', 'promote_then_stop', 'restart the old primary']}} 3249a9c9e0395c754dac78c2e58409934715f3dd1327c26385f2700befe1ef01
