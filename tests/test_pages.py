@@ -268,11 +268,11 @@ def test_the_front_pages_give_the_outcome_of_the_blind_trials():
                 count = said.setdefault(folder, Counter())
                 count[kind, verdict, len(found)] += 1
     right = {("kept", "DANGER", 0): 4, ("restarted", "SAFE", 3): 4}
-    assert said == {"live": right, "one-writer": right}
+    assert said == {"live": right, "one-writer": {outcome: 8 for outcome in right}}
     readme = (ROOT / "README.md").read_text()
-    assert "| **DANGER**, 4 of 4 | fails with 0 of 3 orders, 4 of 4 |" in readme
-    assert "| **SAFE**, 4 of 4 | works with 3 of 3 orders, 4 of 4 |" in readme
+    assert "| **DANGER**, 8 of 8 | fails with 0 of 3 orders, 8 of 8 |" in readme
+    assert "| **SAFE**, 8 of 8 | works with 3 of 3 orders, 8 of 8 |" in readme
     assert "right in [4 of 4 trials]" in readme
     site = (ROOT / "site/index.html").read_text()
-    assert "<strong>Danger</strong>, in 4 of 4 trials" in site
-    assert "<strong>Safe</strong>, in 4 of 4 trials" in site
+    assert "<strong>Danger</strong>, in 8 of 8 trials" in site
+    assert "<strong>Safe</strong>, in 8 of 8 trials" in site

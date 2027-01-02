@@ -138,18 +138,24 @@ def test_the_page_gives_the_cost_of_the_first_trial() -> None:
 
 
 def test_the_page_gives_the_cost_of_the_repeats_and_their_draw() -> None:
-    for number in (1, 2, 3):
+    first, draws = json.loads((RESULTS / "first.json").read_text()), Counter()
+    draws[first["plan"]["draw"]["A"]] += 1
+    for number in (1, 2, 3, 5, 6, 7, 8):
         run = json.loads((RESULTS / f"repeat-{number}.json").read_text())
-        assert run["plan"]["draw"] == {"A": "kept", "B": "restarted"}
-        certs = [run["answers"][slot]["certificate"] for slot in "AB"]
+        slots = {kind: slot for slot, kind in run["plan"]["draw"].items()}
+        draws[run["plan"]["draw"]["A"]] += 1
+        if number < 4:
+            assert slots["kept"] == "A"
+        certs = [run["answers"][slots[kind]]["certificate"] for kind in ("kept", "restarted")]
         cells = [", ".join(f"{cert[key]:,}" for cert in certs) for key in ("sequences", "machines")] + [
             ", ".join(f"{cert['seconds'] / 60:.0f}" for cert in certs),
             ", ".join(str(cert["failed"]) for cert in certs),
         ]
         assert f"repeat-{number}.json) | {' | '.join(cells)} |" in section()
-    first = json.loads((RESULTS / "first.json").read_text())
     assert first["plan"]["draw"] == {"A": "kept", "B": "restarted"}
-    assert "All four draws came out the same way" in section()
+    assert draws == {"kept": 5, "restarted": 3} and len(TRIALS) == 8
+    assert "The first four draws came out the same way" in section()
+    assert "right in five of the eight" in section()
     earlier = [json.loads(p.read_text()) for p in (ROOT / "results/learned/live").glob("*.json")]
     assert {run["draw"]["A"] for run in earlier if "draw" in run} == {"kept", "restarted"}
 
