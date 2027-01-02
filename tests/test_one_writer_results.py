@@ -137,6 +137,23 @@ def test_the_page_gives_the_cost_of_the_first_trial() -> None:
         assert cert["sequences"] == predicted["sequences"] and row in section()
 
 
+def test_the_page_gives_the_cost_of_the_repeats_and_their_draw() -> None:
+    for number in (1, 2, 3):
+        run = json.loads((RESULTS / f"repeat-{number}.json").read_text())
+        assert run["plan"]["draw"] == {"A": "kept", "B": "restarted"}
+        certs = [run["answers"][slot]["certificate"] for slot in "AB"]
+        cells = [", ".join(f"{cert[key]:,}" for cert in certs) for key in ("sequences", "machines")] + [
+            ", ".join(f"{cert['seconds'] / 60:.0f}" for cert in certs),
+            ", ".join(str(cert["failed"]) for cert in certs),
+        ]
+        assert f"repeat-{number}.json) | {' | '.join(cells)} |" in section()
+    first = json.loads((RESULTS / "first.json").read_text())
+    assert first["plan"]["draw"] == {"A": "kept", "B": "restarted"}
+    assert "All four draws came out the same way" in section()
+    earlier = [json.loads(p.read_text()) for p in (ROOT / "results/learned/live").glob("*.json")]
+    assert {run["draw"]["A"] for run in earlier if "draw" in run} == {"kept", "restarted"}
+
+
 def test_open_runs_are_told_apart_from_trials() -> None:
     runs = json.loads((RESULTS / "open.json").read_text())["runs"]
     good = [run for run in runs if run["outcome"] == "certified"]

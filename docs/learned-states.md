@@ -214,7 +214,26 @@ conflicted and no step was tried again after a failure. Then, on fresh groups th
 | kept its connection | fails, 0 of 3 orders on the new server | passes, 3 of 3 |
 | was restarted | passes, 3 of 3 | passes, 3 of 3 |
 
-Three repeats with new draws [follow in the same run](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437).
+Three repeats with new draws [followed in the same run](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437).
+Each cell gives the shop that kept its connection, then the one that was restarted:
+
+| Trial | Sequences | Starts | Minutes of learning | Failed calls, tried again |
+|---|---:|---:|---:|---:|
+| [1](../results/learned/one-writer/repeat-1.json) | 532, 277 | 7,569, 3,789 | 84, 49 | 1, 1 |
+| [2](../results/learned/one-writer/repeat-2.json) | 532, 277 | 7,569, 3,789 | 102, 60 | 0, 0 |
+| [3](../results/learned/one-writer/repeat-3.json) | 532, 277 | 7,569, 3,789 | 83, 50 | 1, 0 |
+
+In all three the rows, the 50 verdicts and the four outcomes on fresh groups are the same as in
+the first trial, and no grades conflicted. The learner needed 277 sequences for the restarted shop where we had
+predicted 279.
+
+**All four draws came out the same way: A was the shop that kept its connection.** The chance of that is one in
+eight. Somebody who always names A would have been right each time, so these four
+draws alone do not rule out that the order matters. The learner gets no names, only machine IDs, and
+in the [earlier test](#two-live-clusters-that-look-the-same) the same program met both orders and was
+right. Once we saw this we started [four more draws](https://github.com/PDGamerSG/turning-point/actions/runs/53282795245) with the same
+code, prediction and grade. We [fixed before the start](../incidents/LEARNED-PREDICTION.md#four-more-draws) that there is no
+further set, and that all four are published, whatever comes out.
 
 **What was hidden, and what was not.** The learning algorithm uses the combined grade and the
 signal that work has stopped. Its process gets more: the grade also prints a line for each
