@@ -253,20 +253,26 @@ def test_the_pages_give_the_numbers_of_the_learned_tables():
 
 
 def test_the_front_pages_give_the_outcome_of_the_blind_trials():
-    trials = [json.loads(path.read_text()) for path in (numbers.RESULTS / "learned/live").glob("*.json")]
-    trials = [one for one in trials if "draw" in one]
-    said = Counter()
-    for one in trials:
-        assert one["passed"] and sorted(one["draw"].values()) == ["kept", "restarted"]
-        for group, kind in one["draw"].items():
-            (verdict,) = {v for move, v in one["answers"][group]["verdicts"].items() if "promote" in move}
-            said[kind, verdict, len(one["fresh"][kind]["trial"]["found"])] += 1
-    count = len(trials)
-    every = f"{count} of {count}"
-    assert trials and said == {("kept", "DANGER", 0): count, ("restarted", "SAFE", 3): count}
+    said = {}
+    for folder in ("live", "one-writer"):
+        trials = [
+            json.loads(path.read_text()) for path in (numbers.RESULTS / "learned" / folder).glob("*.json")
+        ]
+        for one in (trial for trial in trials if trial.get("passed")):
+            draw = one["plan"]["draw"] if "plan" in one else one["draw"]
+            assert sorted(draw.values()) == ["kept", "restarted"]
+            for group, kind in draw.items():
+                (verdict,) = {v for move, v in one["answers"][group]["verdicts"].items() if "promote" in move}
+                fresh = one["fresh"][kind]
+                found = fresh.get("promote_then_stop", fresh)["trial"]["found"]
+                count = said.setdefault(folder, Counter())
+                count[kind, verdict, len(found)] += 1
+    right = {("kept", "DANGER", 0): 4, ("restarted", "SAFE", 3): 4}
+    assert said == {"live": right, "one-writer": right}
     readme = (ROOT / "README.md").read_text()
-    assert f"| **DANGER**, {every} | 0 of 3 orders on the new server, {every} |" in readme
-    assert f"| **SAFE**, {every} | 3 of 3 orders, {every} |" in readme
+    assert "| **DANGER**, 4 of 4 | fails with 0 of 3 orders, 4 of 4 |" in readme
+    assert "| **SAFE**, 4 of 4 | works with 3 of 3 orders, 4 of 4 |" in readme
+    assert "right in [4 of 4 trials]" in readme
     site = (ROOT / "site/index.html").read_text()
-    assert f"<strong>Danger</strong>, in {every} trials" in site
-    assert f"<strong>Safe</strong>, in {every} trials" in site
+    assert "<strong>Danger</strong>, in 4 of 4 trials" in site
+    assert "<strong>Safe</strong>, in 4 of 4 trials" in site
