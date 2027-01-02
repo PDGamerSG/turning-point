@@ -103,23 +103,6 @@ the six states we predicted, but gave no answer: the full table stops at a doubl
 not said how to compare there. The [third run](../incidents/LEARNED-PREDICTION.md#what-the-runs-of-batch-live-showed-and-its-third-run)
 is a repeat with that settled, and no test of a prediction.
 
-## The same test, with exactly one writer
-
-The [prediction](../results/learned/one-writer/prediction.json) says neither
-shop passes after any single command or cut. Promote then stop should pass
-only after the shop restart. Stop then promote should pass for both. We expect
-six rows and DANGER for promotion with the old connection. After the restart
-we expect four rows and SAFE with one more command needed.
-
-The [first attempt](https://github.com/PDGamerSG/turning-point/actions/runs/53206475163/job/164771674346)
-gave **no answer**. All six Docker cases passed. The preliminary checks let
-learning start on A. After 335 minutes the timer stopped the experiment.
-B and the repeats never started. The [log](../results/learned/one-writer/failed/53206475163.log.txt)
-shows the same 30,251 events and 1,644 state rows over the last 21 minutes
-sampled. We cannot tell where it stalled. The [saved file](../results/learned/one-writer/failed/53206475163.json)
-still says setup. It contains only the initial checkpoint. There is no salt
-or draw to verify its seal. This attempt does not count as a hit.
-
 ## Two live clusters that look the same
 
 Both shops show zero receipts and three waiting orders. A firewall rule on the
@@ -199,6 +182,60 @@ machine use `--machine ID`. Live learning preserves the clock. A group
 pauses together for capture and resumes before learning. A separate guard
 can resume it if the learner is killed. A hard kill can leave labelled
 points or copies behind. The guard cannot recover a failed host.
+
+## The same test, with exactly one writer
+
+In the trials above one promotion in a copy tells the two shops apart, and the grade
+passes with two writers. This test removes both. The [new grade](../incidents/one-writer/passes.sh)
+passes only if the shop works, the standby accepts writes, and the old primary is stopped
+or read-only. Everything else is the same: the draw, the seal, the runbook and what the
+learner gets.
+
+**No single command and no power cut tells the two shops apart any more.** Each of them
+fails for both, in the copies and as [predicted](../results/learned/one-writer/prediction.json).
+It takes two commands: promote, then stop the old primary. That passes for the shop that was
+restarted and fails for the one that kept its connection.
+
+The [first certified trial](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164896001521)
+came out as predicted ([result](../results/learned/one-writer/first.json)):
+
+| The shop | Rows | "Promote the standby" | Sequences | Starts, predicted | Starts | Minutes of learning |
+|---|---:|---|---:|---:|---:|---:|
+| kept its connection | 6 | **DANGER**, nothing on the list helps any more | 532 | 7,557 | 7,569 | 105 |
+| was restarted | 4 | **SAFE**, one more command needed | 279 | 3,921 | 3,921 | 63 |
+
+The shortest repair is the same for both: stop the old primary, then promote. Of the
+50 verdicts in the two tables, one for each row and command, all agree with the
+[model we wrote before](../scripts/model_one_writer.py). Two copies never disagreed and no
+step failed. Then, on fresh groups that were never copied:
+
+| The shop | Promote, then stop | Stop, then promote |
+|---|---|---|
+| kept its connection | fails, 0 of 3 orders on the new server | passes, 3 of 3 |
+| was restarted | passes, 3 of 3 | passes, 3 of 3 |
+
+Three repeats with new draws started by themselves when it had passed.
+
+**The attempt before it gave no answer.** [It](https://github.com/PDGamerSG/turning-point/actions/runs/53206475163/job/164771674346)
+stood still while learning A, and the time limit stopped it after 335 minutes. The
+[saved file](../results/learned/one-writer/failed/53206475163.json) holds the seal but not the draw,
+so nobody can open it. The [log](../results/learned/one-writer/failed/53206475163.log.txt) is what is left.
+It does not count as a hit. For the next draw we kept the prediction and the grade, and
+changed the storage from 48 to 72 GiB and the handling of a stall.
+
+**Why it most likely stood still.** We then learned both shops in the open, with the kind known
+([eight runs](../results/learned/one-writer/open.json), none of them a trial). Six gave the
+predicted rows and verdicts. The other two had six copies at once on 48 GiB. In one of them Virtax wrote that
+its storage pool was full and that existing disks wait for room. The shop's writes hung, a good
+repair was graded as failed, and the learner then waited for a place that one of our own
+faults had leaked. [That leak is closed](https://github.com/PDGamerSG/turning-point/pull/104).
+In the other, two copies disagreed and the learner gave no answer, as it should. The lost attempt
+had the same storage. Its log cannot prove the same cause. A full pool can make a good repair look bad,
+so give it room: 72 GiB was enough for six copies of three machines at once, and 48 GiB for three.
+
+What it still does not show: the fault, the shop and the runbook are ours. The owner first tries
+both orders in copies, so we knew that the difference was there. SAFE still applies only to this
+grade and the listed commands, subject to the [assumptions above](#what-passed-the-tests).
 
 ## Earlier work
 
