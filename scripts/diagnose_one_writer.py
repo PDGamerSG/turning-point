@@ -18,6 +18,7 @@ from prove_one_writer import prepare, source_book
 from turning_point import check, learn
 from turning_point.engine.apart import ApartEngine
 from turning_point.engine.base import to_the_end
+from turning_point.engine.group import GroupRoom
 from turning_point.engine.virtax import Shape, VirtaxEngine
 
 QUIET = 240
@@ -54,6 +55,21 @@ def instrument(names: dict[str, str]) -> None:
         return answer
 
     learn._Copies._try = timed
+    run = GroupRoom.run
+
+    async def told(self, command, **given):
+        answer = await run(self, command, **given)
+        if "pace.XXXXXX" in command:
+            say(f"       {answer.code}: {' / '.join(answer.output.split(chr(10)))}")
+        return answer
+
+    GroupRoom.run = told
+
+
+def pressure() -> str:
+    """How much of the last minute some task of the host waited for each."""
+    lines = {one: Path("/proc/pressure", one).read_text().split()[2] for one in ("cpu", "io", "memory")}
+    return " ".join(f"{one} {avg60.partition('=')[2]}%" for one, avg60 in lines.items())
 
 
 async def watch() -> None:
@@ -65,7 +81,7 @@ async def watch() -> None:
         disk = os.statvfs("/")
         say(
             f"-- {len(done)} done, {counts[0]['machines'] if counts else 0} machines, "
-            f"{disk.f_bavail * disk.f_frsize >> 30} GiB free, in flight: {flight}"
+            f"{disk.f_bavail * disk.f_frsize >> 30} GiB free, waiting for {pressure()}, in flight: {flight}"
         )
         if now - last[0] > QUIET:
             dumps += 1
@@ -86,7 +102,7 @@ async def watch() -> None:
                 os._exit(3)
 
 
-async def main(kind: str) -> int:
+async def main(kind: str, rooms: str) -> int:
     source = source_book()
     login = (os.environ["ROOM_USER"], os.environ["ROOM_TOKEN"])
     one = VirtaxEngine(Shape(memory=384 << 20), at_once=9, credentials=login, keep_clock=True)
@@ -101,7 +117,7 @@ async def main(kind: str) -> int:
             with tempfile.TemporaryDirectory() as folder:
                 book, out = Path(folder, "book.toml"), Path(folder, "answer.json")
                 book.write_text(runbook(source))
-                args = [str(book), "--own-network", "--see", "nothing", "--rooms", "6", "--out", str(out)]
+                args = [str(book), "--own-network", "--see", "nothing", "--rooms", rooms, "--out", str(out)]
                 for role, machine in group.items():
                     args += ["--machine", f"{role}={machine}"]
                 # Without the sign-in, exactly as in the trial.
@@ -119,4 +135,4 @@ async def main(kind: str) -> int:
 
 
 if __name__ == "__main__":
-    check.started(lambda: main(sys.argv[1]))
+    check.started(lambda: main(*sys.argv[1:]))

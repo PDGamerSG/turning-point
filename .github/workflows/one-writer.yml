@@ -40,8 +40,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [kept, restarted]
-        copy: [1, 2]
+        include:
+          - {kind: kept, rooms: 6, copy: 1}
+          - {kind: kept, rooms: 6, copy: 2}
+          - {kind: kept, rooms: 3, copy: 1}
+          - {kind: restarted, rooms: 6, copy: 1}
     runs-on: ubuntu-26.04
     timeout-minutes: 240
     steps:
@@ -63,11 +66,11 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p runs/one-writer
-          timeout -s INT -k 3m 200m .venv/bin/python -u scripts/diagnose_one_writer.py ${{ matrix.kind }} 2>&1 | tee runs/one-writer/live.txt
+          timeout -s INT -k 3m 200m .venv/bin/python -u scripts/diagnose_one_writer.py ${{ matrix.kind }} ${{ matrix.rooms }} 2>&1 | tee runs/one-writer/live.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: diagnose-${{ matrix.kind }}-${{ matrix.copy }}
+          name: diagnose-${{ matrix.kind }}-${{ matrix.rooms }}-${{ matrix.copy }}
           path: runs/one-writer/
           if-no-files-found: error
       - name: Show worker logs on failure

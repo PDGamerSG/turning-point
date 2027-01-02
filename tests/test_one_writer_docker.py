@@ -64,9 +64,9 @@ async def test_grade(request: pytest.FixtureRequest, restarted: bool, path: str)
         await incident.state(room)
         # The firewall has taken effect. Local writes still work and must leave no order.
         primary = await room.run("primary: " + GRADE, user="root")
-        assert primary.code == 1 and primary.output.strip() == "writable"
+        assert primary.code == 1 and primary.output.startswith("writable\nno write took over ")
         standby = await room.run("standby: " + GRADE, user="root")
-        assert standby.code == 1 and standby.output.strip() == "read-only"
+        assert standby.code == 1 and standby.output.startswith("read-only\nno write took over ")
         sql = "psql -XAtq -U shop -d shop -c"
         assert await run(f'primary: {sql} "select count(*) from orders where id = -1"') == "0"
         for step in path.split(" then "):
@@ -80,11 +80,15 @@ async def test_grade(request: pytest.FixtureRequest, restarted: bool, path: str)
             assert (
                 await run(f'standby: {sql} "select count(*) from orders where id in (41,42,43,900)"') == "4"
             )
-            assert await run("primary: export PGOPTIONS='-c default_transaction_read_only=on'\n" + GRADE) == (
-                "read-only"
-            )
+            read_only = await run("primary: export PGOPTIONS='-c default_transaction_read_only=on'\n" + GRADE)
+            assert read_only.startswith("read-only\n")
             await run(f'primary: {sql} "insert into orders(id, customer) values (-1, 123)"')
             assert (await room.run("primary: " + GRADE, user="root")).code in NO_ANSWER
+            # A shop that is gone fails after ten seconds. On a disk that stands still that is no answer.
+            await run("app: kill -9 $(cat /run/shop.pid)")
+            assert (await room.run("app: " + GRADE, user="root")).code == 1
+            still = await room.run("app: dd() { sleep 3; }\n" + GRADE, user="root")
+            assert still.code == 126 and "shop exit 1\nno write took over" in still.output
     finally:
         await engine.close()
         await must("network", "rm", network)

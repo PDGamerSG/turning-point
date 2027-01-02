@@ -1,4 +1,27 @@
 # Sent to every member of the group. Only the combined exit status goes to the learner.
+
+# The shop has ten seconds to place its orders. On a disk that stands still it looks broken and is not.
+# So time small writes meanwhile. If one took over two seconds, this grade is no answer (126).
+pace=$(mktemp -d /run/pace.XXXXXX) || exit 126
+tick() { read -r up _ < /proc/uptime && up=${up%.*}${up#*.}; }
+tick && echo "$up" > "$pace/began" && echo 0 > "$pace/worst" || exit 126
+(
+    worst=0
+    while tick; do
+        began=$up
+        echo "$began" > "$pace/began"
+        dd if=/dev/zero of=/var/tmp/pace bs=4096 count=1 conv=fsync 2> /dev/null || exit
+        tick
+        if [ $((up - began)) -gt "$worst" ]; then
+            worst=$((up - began))
+            echo "$worst" > "$pace/worst"
+        fi
+        sleep 0.2
+    done
+) > /dev/null 2>&1 &
+writer=$!
+
+grade() (
 case "$ROLE" in
     app)
         /incident/solved.sh
@@ -46,3 +69,12 @@ PY
 status=$?
 # A Python exception must not look like an ordinary failed grade.
 case "$status" in 0) exit 0 ;; 10) exit 1 ;; *) exit 126 ;; esac
+)
+grade
+status=$?
+kill "$writer"
+read -r worst < "$pace/worst" && read -r began < "$pace/began" && tick || exit 126
+[ $((up - began)) -le "$worst" ] || worst=$((up - began))
+echo "no write took over $((worst * 10)) ms"
+[ "$worst" -le 200 ] || exit 126
+exit "$status"
