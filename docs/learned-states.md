@@ -118,7 +118,8 @@ promotion alone, both servers took writes in both groups. The shop check
 alone passed after the restart. The learner's process receives those separate
 lines. The [code](../turning_point/check.py) discards them. Only the combined
 grade goes into the table. Someone reading the lines can already tell the
-difference. The time until the second learner starts can also give a hint.
+difference. In the first four draws the time until the second learner
+started could also give a hint.
 
 | Two commands on fresh machines | Kept connection | Restarted shop |
 |---|---|---|
@@ -139,7 +140,7 @@ of the groups and the order of the preliminary tests with a random salt.
 It grades each single input and each pair twice in separate copies. Each
 learner starts in a new process and directory with one set of machine IDs
 and the same runbook. The first directory is deleted before the next starts.
-Only the owner holds the first answer in memory. Both learners have access
+The owner keeps the first answer in memory. Both learners have access
 to the same worker. This does not guard against hostile code.
 
 The owner saves both answers before opening the draw. It then runs both
@@ -189,6 +190,12 @@ tasks waited for it. We applied the [existing fix](https://github.com/PDGamerSG/
 to close that room before passing on the cancellation. The 72 GiB pool
 remains in use for blind trials. We found no evidence of extra states.
 
+For the last draw we gave each learner 140 minutes. The owner saved the
+[opening and both logs](../results/learned/one-writer/logs/recovery) in a
+directory that neither learner could read. It printed only the seal until
+both answers were saved. The workflow collects the directory even on a
+timeout. A lost runner could still prevent upload.
+
 The starts below count machines opened by the learner. Minutes include
 setup and fresh checks.
 
@@ -198,26 +205,34 @@ setup and fresh checks.
 | [Repeat 1](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164952399626) | A | 7,569 | 3,789 | 138.2 | [Result](../results/learned/one-writer/repeat-1.json) |
 | [Repeat 2](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164952399501) | A | 7,569 | 3,789 | 168.5 | [Result](../results/learned/one-writer/repeat-2.json) |
 | [Repeat 3](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437/job/164952399524) | A | 7,569 | 3,789 | 138.3 | [Result](../results/learned/one-writer/repeat-3.json) |
+| [After the fix](https://github.com/PDGamerSG/turning-point/actions/runs/53287706055/job/165030110103) | A | 7,569 | 3,789 | 168.8 | [Result](../results/learned/one-writer/recovery.json) |
 
-All four completed draws agreed on the grades and rows. In each draw all
+All five completed draws here agreed on the grades and rows. In each draw all
 50 verdicts across both tables agreed with the [model](../scripts/model_one_writer.py).
 Each [seal in the logs](../results/learned/one-writer/logs) matched the saved
-plan and salt. All four happened to put the kept connection in A. The
+plan and salt. All five happened to put the kept connection in A. The
 learner always took A first, so these runs leave the reverse order untested.
-The preliminary tests took B first once and A first three times.
+The preliminary tests took B first once and A first four times.
 
 With the old connection each draw used 12 more starts than the estimate
 of 7,557. After the restart the first draw matched the estimate of 3,921.
-The repeats took 132 fewer. They reached the passing row by promoting
+The other four took 132 fewer. They reached the passing row by promoting
 first during discovery. The first draw reached it by stopping first.
-The repeats tested 277 distinct sequences there instead of 279.
+The other four tested 277 distinct sequences there instead of 279.
 
-Three grading attempts failed. In repeat 1 Virtax refused a command after
+Six grading attempts failed. In repeat 1 Virtax refused a command after
 a cut then wait, and another after promotion, primary restart, cut then stop.
-In repeat 3 it refused one after promotion, stop then cut. It reported the
-wrong machine phase each time. All three retries succeeded. The learner logs
-also show 20, 26, 27 and 41 resume retries while pauses finished. There was
-one more in the preliminary tests of repeat 1. No grades conflicted.
+In repeat 3 it refused one after promotion, stop then cut. The last draw
+had three more refusals when grading these paths.
+
+- Stop, restart primary, restart shop.
+- Restart primary, cut, restart shop, stop.
+- Stop, wait, restart shop, promote.
+
+Virtax reported the wrong machine phase each time. All six retries succeeded.
+The learner logs show 20, 26, 27, 41 and 37 resume retries while pauses
+finished. There was one more in the preliminary tests of repeat 1. No grades
+conflicted in the five completed blind draws.
 
 ## Two live clusters that look the same
 

@@ -1,0 +1,54 @@
+Started 2027-01-02T11:21:03.175789+00:00
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+grading after `primary: /incident/primary.sh stop`, then `primary: /incident/primary.sh restart`, then `app: /incident/shop.py restart`: run: the machine cannot do this in the phase it is in
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+grading after `primary: /incident/primary.sh restart`, then a power cut, then `app: /incident/shop.py restart`, then `primary: /incident/primary.sh stop`: run: the machine cannot do this in the phase it is in
+resume: the machine is running, on its way to paused; asked again
+resume: the machine is running, on its way to paused; asked again
+shop: 6 states, 532 sequences, 7569 machines
+The tests passed. The table gives the right answers for every sequence of listed commands and power cuts if copies behave like the original, the machine is deterministic and it has at most 7 distinguishable states (6 found plus 1 assumed). Testing cannot prove these assumptions.
+  DANGER    standby: /incident/standby.sh promote  no sequence of these commands wins any more
+  SAFE      primary: /incident/primary.sh stop  1 more needed after it
+  WIN KEPT  primary: /incident/primary.sh restart  2 more needed after it
+  WIN KEPT  app: /incident/shop.py restart  2 more needed after it
+  NO EFFECT sleep 5  no sequence we tried can tell it from the state before
+Shortest way out: `primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`.
+0 (the start) and 1 (`primary: /incident/primary.sh stop`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 1 passes.
+0 (the start) and 2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`): These two look the same. Only position 2 passes the check.
+0 (the start) and 3 (`standby: /incident/standby.sh promote`): These two look the same. `primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 0 passes.
+0 (the start) and 4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`): These two look the same. `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 4 passes.
+0 (the start) and 5 (`primary: /incident/primary.sh restart`): These two look the same. `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 5 passes.
+1 (`primary: /incident/primary.sh stop`) and 2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`): These two look the same. Only position 2 passes the check.
+1 (`primary: /incident/primary.sh stop`) and 3 (`standby: /incident/standby.sh promote`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 1 passes.
+1 (`primary: /incident/primary.sh stop`) and 4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 1 passes.
+1 (`primary: /incident/primary.sh stop`) and 5 (`primary: /incident/primary.sh restart`): These two look the same. `standby: /incident/standby.sh promote` tells them apart: after it, only the copy from position 1 passes.
+2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`) and 3 (`standby: /incident/standby.sh promote`): These two look the same. Only position 2 passes the check.
+2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`) and 4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`): These two look the same. Only position 2 passes the check.
+2 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`) and 5 (`primary: /incident/primary.sh restart`): These two look the same. Only position 2 passes the check.
+3 (`standby: /incident/standby.sh promote`) and 4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`): These two look the same. `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 4 passes.
+3 (`standby: /incident/standby.sh promote`) and 5 (`primary: /incident/primary.sh restart`): These two look the same. `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 5 passes.
+4 (`primary: /incident/primary.sh stop`, then `standby: /incident/standby.sh promote`, then `primary: /incident/primary.sh restart`) and 5 (`primary: /incident/primary.sh restart`): These two look the same. `primary: /incident/primary.sh stop` tells them apart: after it, only the copy from position 4 passes.
+Exit 1 2027-01-02T13:05:45.628594+00:00

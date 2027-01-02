@@ -17,7 +17,7 @@ PREDICTION = json.loads((RESULTS / "prediction.json").read_text())
 SOURCE = check.read((ROOT / "incidents/failover/incident-thin.toml").read_text())
 PROMOTE, STOP = SOURCE["moves"][:2]
 ORDERS = {"promote_then_stop": (PROMOTE, STOP), "stop_then_promote": (STOP, PROMOTE)}
-TRIALS = [RESULTS / f"{name}.json" for name in ("first", "repeat-1", "repeat-2", "repeat-3")]
+TRIALS = [RESULTS / f"{name}.json" for name in ("first", "repeat-1", "repeat-2", "repeat-3", "recovery")]
 
 
 def check_order(record: dict, kind: str) -> None:
@@ -41,8 +41,20 @@ def test_opening_and_grades(path: Path) -> None:
     data = json.dumps([plan, run["salt"]], sort_keys=True).encode()
     assert hashlib.sha256(data).hexdigest() == run["seal"]
     log = (RESULTS / "logs" / f"{path.stem}.txt").read_text()
-    assert log.index(f"SHA-256 {run['seal']}") < log.index("Learning A") < log.index("Learning B")
-    assert log.index("Learning B") < log.index(f"Opening {plan} {run['salt']}")
+    seal_line = log.index(f"SHA-256 {run['seal']}")
+    opening_line = log.index(f"Opening {plan} {run['salt']}")
+    assert seal_line < opening_line
+    if path.stem == "recovery":
+        folder = RESULTS / "logs/recovery"
+        assert len(log.splitlines()) == 2 and "Learning" not in log
+        assert json.loads((folder / "opening.json").read_text()) == {
+            key: run[key] for key in ("plan", "salt", "seal")
+        }
+        for slot, answer in run["answers"].items():
+            assert (folder / f"{slot}.txt").read_text() == answer["log"]
+            assert answer["certificate"]["seconds"] < answer["limit_seconds"] == 140 * 60
+    else:
+        assert seal_line < log.index("Learning A") < log.index("Learning B") < opening_line
     assert sorted(plan["slots"]) == sorted(plan["draw"]) == ["A", "B"]
     assert sorted(plan["draw"].values()) == ["kept", "restarted"]
     assert list(run["preliminary"]) == plan["slots"]
@@ -156,8 +168,9 @@ def test_page_lists_each_completed_draw_once() -> None:
         row = f"| {kept} | {starts[0]:,} | {starts[1]:,} | {run['seconds'] / 60:.1f} |"
         assert page.count(f"{row} [Result](../results/learned/one-writer/{path.name})") == 1
     assert page.count("[Result](../results/learned/one-writer/") == len(TRIALS)
-    assert retries == [20, 26, 27, 41] and "20, 26, 27 and 41" in page
-    assert failed == ["repeat-1", "repeat-1", "repeat-3"] and "Three grading attempts failed" in page
+    assert retries == [20, 26, 27, 41, 37] and "20, 26, 27, 41 and 37" in page
+    assert failed == ["repeat-1", "repeat-1", "repeat-3"] + ["recovery"] * 3
+    assert "Six grading attempts failed" in page and "All five completed draws" in page
 
 
 @pytest.mark.parametrize("kind", ["kept", "restarted"])
@@ -171,3 +184,20 @@ async def test_every_reachable_pair_agrees_with_replay(kind: str) -> None:
         assert comparison["verdicts_agree"] == 5 * PREDICTION[kind]["rows"]
         assert comparison["shortest_agree"] == PREDICTION[kind]["rows"]
         assert not comparison["verdicts_differ"] and not comparison["shortest_differ"]
+
+
+def test_the_diagnostic_timeout_is_separate_from_the_draws() -> None:
+    folder = RESULTS / "diagnosis"
+    page = section()
+    kept, restarted = ((folder / f"{kind}.txt").read_text() for kind in ("kept", "restarted"))
+    assert "#271 [stop promote promote promote] pass=True" in kept
+    assert "#272 [stop promote promote promote] pass=False" in kept
+    assert "machines=1647 counterexamples=2" in kept
+    assert "open group 1032.8s" in kept and "sync: Result(code=124" in kept
+    assert "#373 " in restarted and "machines=2238 counterexamples=1" in restarted
+    assert "(126)" not in kept + restarted
+    stall = (folder / "stall.txt").read_text()
+    assert "Semaphore.acquire" in stall and "ApartEngine.open" in stall
+    assert "the pool has no free segment" in stall
+    assert "Neither counts as a trial" in page and "1,032 seconds" in page
+    assert "child log was lost" in " ".join(page.split()) and "seal can never be opened" in page
