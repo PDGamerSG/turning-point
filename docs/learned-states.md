@@ -160,8 +160,9 @@ learning start on A. After 335 minutes the timer stopped the experiment.
 B and the repeats never started. The [log](../results/learned/one-writer/failed/53206475163.log.txt)
 shows the same 30,251 events and 1,644 state rows over the last 21 minutes
 sampled. We cannot tell where it stalled. The [saved file](../results/learned/one-writer/failed/53206475163.json)
-still says setup. It contains only the initial checkpoint. There is no salt
-or draw to verify its seal. This attempt does not count as a hit.
+still says setup. It contains only the initial checkpoint. The child log was
+lost. The draw and salt are gone, so this seal can never be opened. This
+attempt does not count as a hit.
 
 For the [new run](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437)
 we added a stall check and raised the storage pool from 48 to 72 GiB.
