@@ -30,15 +30,15 @@ It runs on [Virtax](https://virtax.dev), to which we added [networks that can be
 
 That answer, shortened, is for one of two clusters, each a PostgreSQL primary, a standby and a shop. New connections to the primary fail, and both shops show three waiting orders. The runbook says: promote the standby. But one shop still holds an old connection to the primary. There, promoting leaves three confirmed orders behind.
 
-A script draws in secret which cluster is which, and prints a hash of the draw first. The [learner](turning_point/learn.py), in another process, gets the machine IDs and the runbook. Of every copy it uses one thing: solved or not. Solved means the shop works and the promoted server alone takes writes. **No single command tells the two apart.** Four trials ([run](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437)):
+A script draws in secret which cluster is which, and prints a hash of the draw first. The [learner](turning_point/learn.py), in another process, gets the machine IDs and the runbook. Of every copy it uses one thing: solved or not. Solved means the shop works and the promoted server alone takes writes. **No single command tells the two apart.** Eight trials (runs [1](https://github.com/PDGamerSG/turning-point/actions/runs/53245728437), [2](https://github.com/PDGamerSG/turning-point/actions/runs/53282795245)):
 
 | The shop | The learner on "promote" | Promote, then stop the old primary, on fresh machines |
 |---|---|---|
-| kept its old connection | **DANGER**, 4 of 4 | fails with 0 of 3 orders, 4 of 4 |
-| was restarted | **SAFE**, 4 of 4 | works with 3 of 3 orders, 4 of 4 |
+| kept its old connection | **DANGER**, 8 of 8 | fails with 0 of 3 orders, 8 of 8 |
+| was restarted | **SAFE**, 8 of 8 | works with 3 of 3 orders, 8 of 8 |
 
 - Every verdict was [predicted](incidents/LEARNED-PREDICTION.md#the-same-test-with-exactly-one-writer). One trial: three hours, 11,400 machines.
-- **All four draws fell the same way**, a chance of 1 in 8. [Four more run](https://github.com/PDGamerSG/turning-point/actions/runs/53282795245).
+- **Both orders were drawn**, five times one and three times the other.
 - **The attempt before gave no answer.** Most likely [copies had filled the storage](docs/learned-states.md#the-same-test-with-exactly-one-writer). Not counted.
 - An earlier test, whose check passes with two writers, drew both orders and was right in [4 of 4 trials](docs/learned-states.md#two-live-clusters-that-look-the-same).
 - The fault and the shop are ours. `pg_stat_activity` shows the connection to somebody who looks.

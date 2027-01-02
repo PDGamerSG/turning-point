@@ -238,3 +238,7 @@ we run four more, side by side, with the [prediction](../results/learned/one-wri
 the grade and the storage of the first four. We expect the same rows and verdicts for each kind, in both orders if both are
 drawn. The chance that these four are alike again is one in eight. There is no further
 set. We publish all four, also a wrong answer or no answer.
+
+Added later on the same day: all four [came out as predicted](../docs/learned-states.md#the-same-test-with-exactly-one-writer),
+three of them in the other order. And there is one more draw after all, started by mistake with changed code before these had ended.
+It is not in the count.

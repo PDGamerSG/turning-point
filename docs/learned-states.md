@@ -227,13 +227,34 @@ In all three the rows, the 50 verdicts and the four outcomes on fresh groups are
 the first trial, and no grades conflicted. The learner needed 277 sequences for the restarted shop where we had
 predicted 279.
 
-**All four draws came out the same way: A was the shop that kept its connection.** The chance of that is one in
+**The first four draws came out the same way: A was the shop that kept its connection.** The chance of that is one in
 eight. Somebody who always names A would have been right each time, so these four
 draws alone do not rule out that the order matters. The learner gets no names, only machine IDs, and
 in the [earlier test](#two-live-clusters-that-look-the-same) the same program met both orders and was
 right. Once we saw this we started [four more draws](https://github.com/PDGamerSG/turning-point/actions/runs/53282795245) with the same
 code, prediction and grade. We [fixed before the start](../incidents/LEARNED-PREDICTION.md#four-more-draws) that there is no
 further set, and that all four are published, whatever comes out.
+
+**All four passed, and three of them had drawn the other order.** In trial 5 A was again the shop that kept
+its connection, in 6, 7 and 8 it was the one that was restarted. Each printed its seal before the set-up. The cells
+are as above, the shop that kept its connection first:
+
+| Trial | Sequences | Starts | Minutes of learning | Failed calls, tried again |
+|---|---:|---:|---:|---:|
+| [5](../results/learned/one-writer/repeat-5.json) | 532, 277 | 7,569, 3,789 | 93, 54 | 1, 0 |
+| [6](../results/learned/one-writer/repeat-6.json) | 532, 277 | 7,569, 3,789 | 95, 52 | 3, 0 |
+| [7](../results/learned/one-writer/repeat-7.json) | 532, 277 | 7,557, 3,789 | 108, 57 | 1, 0 |
+| [8](../results/learned/one-writer/repeat-8.json) | 532, 277 | 7,569, 3,789 | 108, 56 | 2, 0 |
+
+The numbers are those of the jobs, so there is no 4: the first trial and its three repeats are the other
+four. Rows, verdicts and the outcomes on fresh groups are again the same for each kind, and no grades
+conflicted. Somebody who always names A would have been right in five of the eight. The learner was
+right in all eight.
+
+**One more draw runs all the same, and it is not in the count.** It [was started by mistake](https://github.com/PDGamerSG/turning-point/actions/runs/53287706055)
+after we had written that there is no further set, and two hours before the first of these four was opened. It runs changed
+code, which waits for a place with a limit and keeps its logs after a stop. Its result belongs here
+too, whatever comes out.
 
 **What was hidden, and what was not.** The learning algorithm uses the combined grade and the
 signal that work has stopped. Its process gets more: the grade also prints a line for each
