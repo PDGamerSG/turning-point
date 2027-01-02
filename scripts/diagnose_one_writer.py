@@ -67,7 +67,7 @@ async def watch() -> None:
             f"-- {len(done)} done, {counts[0]['machines'] if counts else 0} machines, "
             f"{disk.f_bavail * disk.f_frsize >> 30} GiB free, in flight: {flight}"
         )
-        if now - last[0] > QUIET and dumps < 4:
+        if now - last[0] > QUIET:
             dumps += 1
             say("STALL")
             for task in asyncio.all_tasks():
@@ -81,6 +81,9 @@ async def watch() -> None:
             )
             await pool.wait()
             last[0] = now
+            if dumps == 2:
+                say("Two quiet spells. Ended, so that this log can be read.")
+                os._exit(3)
 
 
 async def main(kind: str) -> int:
