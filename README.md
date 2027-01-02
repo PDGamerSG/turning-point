@@ -65,7 +65,7 @@ The first two patches are for Virtax 0.1.28, this one for 0.1.30. The network pa
 
 ## Then on faults we did not make
 
-[A stranger's 26 Linux labs](incidents/others/LEARNED.md), their faults, checks and fixes unchanged. The learner saw only whether the author's own check passes, and answered all 26. In the 22 that we can compare with a full description, the two never disagree about which repairs are left. In two labs we had predicted a refusal, because their check had varied before. It answered, and we do not count those.
+[A stranger's 26 Linux labs](incidents/others/LEARNED.md), their faults, checks and fixes unchanged. The learner saw only whether the author's own check passes, and answered all 26. Our older solver refused four. In the other 22 the two never disagree about which repairs are left. In two labs we had predicted a refusal, because their check had varied before. It answered, and we do not count those.
 
 Most are small. Restarting the lab's server, a container, solved none and lost 6 of the 22 with a clean answer ([table](incidents/others/COURSE.md)).
 
