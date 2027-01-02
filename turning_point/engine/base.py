@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Coroutine
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
@@ -26,6 +26,24 @@ NO_ANSWER = {
 
 class EngineError(RuntimeError):
     """The machinery failed. This says nothing about the agent and never counts as an agent failure."""
+
+
+class Places(asyncio.Semaphore):
+    """Allow half an hour per waiter, including this one."""
+
+    wait_seconds = 30 * 60
+    waiting = 0
+
+    async def acquire(self) -> bool:
+        self.waiting += 1
+        seconds = self.wait_seconds * self.waiting
+        try:
+            async with asyncio.timeout(seconds):
+                return await super().acquire()
+        except TimeoutError as error:
+            raise EngineError(f"no free place in {seconds} s") from error
+        finally:
+            self.waiting -= 1
 
 
 @dataclass(frozen=True)
@@ -86,8 +104,10 @@ def shorten(text: str, limit: int = OUTPUT_LIMIT) -> str:
     return f"{text[:head]}\n... [{len(text) - head - tail} characters left out] ...\n{text[-tail:]}"
 
 
-async def to_the_end[T](work: Coroutine[Any, Any, T]) -> T:
-    """Do this however often somebody cancels us meanwhile, and only then be cancelled."""
+async def to_the_end[T](
+    work: Coroutine[Any, Any, T], *, on_cancel: Callable[[T], Coroutine[Any, Any, None]] | None = None
+) -> T:
+    """Finish even under repeated cancellation. Clean up a result the caller will never receive."""
     task, cancelled = asyncio.ensure_future(work), None
     while not task.done():
         try:
@@ -99,6 +119,8 @@ async def to_the_end[T](work: Coroutine[Any, Any, T]) -> T:
         except Exception:
             break
     if cancelled and not task.exception():
+        if on_cancel is not None:
+            await to_the_end(on_cancel(task.result()))
         raise cancelled
     return task.result()
 

@@ -12,11 +12,12 @@ pytest.importorskip("virtax")
 import virtax
 from test_group import NAMES, One
 
-from turning_point.check import _yours
+from turning_point.check import _yours, incident
 from turning_point.engine import EngineError, Moment
 from turning_point.engine.apart import FIRST, LAST, PATCHED, ApartEngine, block, caught_up
 from turning_point.engine.guard import held
 from turning_point.engine.virtax import Shape
+from turning_point.learn import _Copies
 
 
 class Client(One):
@@ -144,6 +145,36 @@ async def test_every_copy_has_the_same_addresses_on_networks_of_its_own():
     assert {toy.id for toy in one.rooms[2:] if toy.kept} == {"app"}
     await first.close()
     assert len(one.networks) == 2, "a copy takes both of its networks with it"
+
+
+async def test_a_grade_cancelled_while_waiting_gives_the_place_back():
+    one = Client()
+    engine = ApartEngine(one, NAMES, at_once=2)
+    held = await engine.open(BOTH)
+    book = incident({"name": "test", "moves": [], "settled": "quiet", "passes": "grade"}, hide_state=True)
+    copies = _Copies(engine, book, rooms=2, max_machines=10, counts={"machines": 0})
+    grade = asyncio.create_task(copies.grade((), "{}", BOTH))
+    async with asyncio.timeout(2):
+        while not copies.opening:
+            await asyncio.sleep(0)
+    grade.cancel()
+    await held.close()
+    with pytest.raises(asyncio.CancelledError):
+        await grade
+    assert copies.counts["machines"] == 2
+    assert not engine.places.locked()
+    assert not copies.rooms and not one.networks
+
+
+async def test_waiting_too_long_does_not_take_the_owners_place():
+    engine = ApartEngine(Client(), NAMES, at_once=2)
+    held = await engine.open(BOTH)
+    engine.places.wait_seconds = 0
+    with pytest.raises(EngineError, match="no free place"):
+        await asyncio.wait_for(engine.open(BOTH), 2)
+    assert engine.places.locked() and not engine.places.waiting
+    await held.close()
+    assert not engine.places.locked()
 
 
 async def test_a_number_that_is_taken_is_not_the_end():
