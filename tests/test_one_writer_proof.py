@@ -1,5 +1,6 @@
 """Check the blind trial without starting any guests."""
 
+import asyncio
 import io
 import json
 from collections import Counter
@@ -184,3 +185,43 @@ async def test_timeout_before_a_second_child_preserves_the_opening_and_logs(
         assert (tmp_path / "private" / f"{slot}.log").read_text() == result["answers"][slot]["log"]
     assert "last line from learner" in result["answers"]["A"]["log"]
     assert "Timed out" in result["answers"]["A"]["log"] and result["answers"]["B"]["log"] == ""
+
+
+@pytest.mark.skipif(not hasattr(asyncio, "print_call_graph"), reason="requires Python 3.14")
+async def test_stall_dump_shows_the_inner_wait(capsys) -> None:
+    from scripts.one_writer_child import stacks
+
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def waiting_for_room() -> None:
+        entered.set()
+        await release.wait()
+
+    async def grade_copy() -> None:
+        await waiting_for_room()
+
+    task = asyncio.create_task(grade_copy())
+    try:
+        await entered.wait()
+        stacks()
+        trace = capsys.readouterr().err
+        assert "grade_copy" in trace and "waiting_for_room" in trace and "Event.wait" in trace
+    finally:
+        release.set()
+        await task
+
+
+async def test_failure_setting_up_recovery_still_saves_the_opening(
+    proof, tmp_path, monkeypatch, capsys
+) -> None:
+    output = tmp_path / "result.json"
+
+    def fail(*args: object) -> None:
+        raise OSError("cannot protect logs")
+
+    monkeypatch.setattr(proof, "recovery", fail)
+    with pytest.raises(OSError, match="cannot protect logs"):
+        await proof.experiment(AsyncMock(), proof.source_book(), {}, output)
+    saved = json.loads(output.read_text())
+    assert proof.seal(saved["plan"], saved["salt"]) == saved["seal"]
+    assert "opened" not in saved and not capsys.readouterr().out

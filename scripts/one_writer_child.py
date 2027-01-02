@@ -10,7 +10,7 @@ from turning_point import check, learn
 
 def stacks() -> None:
     for task in asyncio.all_tasks():
-        task.print_stack(file=sys.stderr)
+        asyncio.print_call_graph(task, file=sys.stderr)
 
 
 async def main() -> int:

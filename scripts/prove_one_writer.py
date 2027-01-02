@@ -252,19 +252,22 @@ def verify(answer: Record, tests: list[Record], fresh: dict[str, Record], source
 async def experiment(engine: ApartEngine, source: Record, result: Record, output: Path) -> None:
     plan, salt = draw_plan(source), secrets.token_hex(32)
     result.update(seal=seal(plan, salt), sealed=now(), stage="setup")
-    with recovery(output, plan, salt) as logs:
-        print("SHA-256", result["seal"], flush=True)
-        save(output, result)
-        try:
-            await run_draw(engine, source, result, output, plan, salt, logs)
-        except BaseException:
-            # Never print the opening on failure. The owner saves it for the artifact.
-            result.update(plan=plan, salt=salt)
-            for slot, log in logs.items():
-                log.seek(0)
-                result.setdefault("answers", {}).setdefault(slot, {})["log"] = log.read()
+    try:
+        with recovery(output, plan, salt) as logs:
+            print("SHA-256", result["seal"], flush=True)
             save(output, result)
-            raise
+            try:
+                await run_draw(engine, source, result, output, plan, salt, logs)
+            except BaseException:
+                for slot, log in logs.items():
+                    log.seek(0)
+                    result.setdefault("answers", {}).setdefault(slot, {})["log"] = log.read()
+                raise
+    finally:
+        # Include the opening even if setting up the private directory failed.
+        # Only run_draw prints it, after saving both certified answers.
+        result.update(plan=plan, salt=salt)
+        save(output, result)
 
 
 async def run_draw(
