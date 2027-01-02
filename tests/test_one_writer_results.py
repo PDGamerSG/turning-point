@@ -143,3 +143,5 @@ def test_open_runs_are_told_apart_from_trials() -> None:
     assert len(runs) == 8 and len(good) == 6 and "none of them a trial" in section()
     assert all(run["states"] == PREDICTION[run["shop"]]["rows"] and not run["conflicts"] for run in good)
     assert all(run["rooms"] == 6 and run["pool_gib"] == 48 for run in runs if run not in good)
+    log = (RESULTS / "open-stall.log.txt").read_text()
+    assert "a disk that exists already waits for room" in log and "waited_ms=150230" in log and "STALL" in log

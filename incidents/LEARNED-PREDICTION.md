@@ -227,5 +227,5 @@ sharing. We do not know whether storage mattered in the timeout.
 
 Everything above this line came before it. The [second draw](../docs/learned-states.md#the-same-test-with-exactly-one-writer)
 passed with the predicted rows, verdicts, repairs and sequences. The kept shop took 12 more
-starts than the estimate. Open runs in between, not blind, showed a full storage pool behind
+starts than the estimate. Open runs beside it, not blind, showed a full storage pool behind
 a stall of the same kind. That is the most likely cause of the first timeout, and its lost log cannot prove it.

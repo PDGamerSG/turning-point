@@ -1,0 +1,131 @@
+# Lines from the log of the open run that stalled. Job 164906750169 of run 53249347560. Left out parts are marked.
+
+[standby] writable
+no write took over 210 ms
+
+[app] shop exit 1
+no write took over 10130 ms
+   755.0        126: [primary] stopped / no write took over 60 ms /  / [standby] writable / no write took over 180 ms /  / [app] shop exit 1 / no write took over 10130 ms / 
+grading after stopp, then promotes, then a power cut, then stopp, then promotes: `passes` gave no answer: it, or something in it, cannot be executed (126): [primary] stopped
+no write took over 60 ms
+
+[standby] writable
+no write took over 180 ms
+
+[app] shop exit 1
+no write took over 10130 ms
+   757.5        126: [primary] stopped / no write took over 80 ms /  / [standby] writable / no write took over 200 ms /  / [app] shop exit 1 / no write took over 10120 ms / 
+grading after stopp, then promotes, then restartp, then stopp, then promotes: `passes` gave no answer: it, or something in it, cannot be executed (126): [primary] stopped
+no write took over 80 ms
+
+[standby] writable
+no write took over 200 ms
+
+[app] shop exit 1
+no write took over 10120 ms
+   766.2        126: [primary] stopped / no write took over 60 ms /  / [standby] writable / no write took over 200 ms /  / [app] shop exit 1 / no write took over 10110 ms / 
+grading after stopp, then promotes, then a power cut, then stopp, then promotes: `passes` gave no answer: it, or something in it, cannot be executed (126): [primary] stopped
+no write took over 60 ms
+
+[standby] writable
+no write took over 200 ms
+
+[app] shop exit 1
+no write took over 10110 ms
+   768.6        126: [primary] stopped / no write took over 70 ms /  / [standby] writable / no write took over 180 ms /  / [app] shop exit 1 / no write took over 10130 ms / 
+grading after stopp, then a power cut, then stopp, then promotes: `passes` gave no answer: it, or something in it, cannot be executed (126): [primary] stopped
+no write took over 70 ms
+
+[standby] writable
+no write took over 180 ms
+
+[app] shop exit 1
+no write took over 10130 ms
+resume: the machine is running, on its way to paused; asked again
+   806.5 -- 261 done, 831 machines, 71 GiB free, waiting for cpu 7.29% io 2.39% memory 0.00%, in flight: grading after stopp, then promotes, then restartp, then stopp, then promotes 125s; grading after stopp, then promotes, then a power cut, then stopp, then promotes 120s
+   866.5 -- 261 done, 831 machines, 71 GiB free, waiting for cpu 2.70% io 1.00% memory 0.00%, in flight: grading after stopp, then promotes, then restartp, then stopp, then promotes 185s; grading after stopp, then promotes, then a power cut, then stopp, then promotes 180s
+   926.6 -- 261 done, 831 machines, 71 GiB free, waiting for cpu 0.99% io 0.36% memory 0.00%, in flight: grading after stopp, then promotes, then restartp, then stopp, then promotes 245s; grading after stopp, then promotes, then a power cut, then stopp, then promotes 240s
+   926.6 STALL
+* Task(name='Task-182', id=0x7f33a2891c50)
+  + Call stack:
+  |   File '/usr/lib/python3.14/asyncio/graph.py', line 276, in print_call_graph()
+  |   File '/home/runner/work/turning-point/turning-point/scripts/diagnose_one_writer.py', line 91, in async watch()
+
+* Task(name='Task-54553', id=0x7f33a2893070)
+  + Call stack:
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/solve.py', line 185, in async together()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 278, in async _Tree._step()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 309, in async _Tree.ask.<locals>.visit()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 317, in async _Tree.ask.<locals>.visit()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 317, in async _Tree.ask.<locals>.visit()
+  + Awaited by:
+    * Task(name='Task-1', id=0x7f33a2809130)
+      + Call stack:
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/solve.py', line 185, in async together()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 325, in async _Tree.ask()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 395, in async _Learner._close()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 509, in async _Learner.run()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 547, in async learn()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 744, in async main()
+      |   File '/home/runner/work/turning-point/turning-point/scripts/diagnose_one_writer.py', line 124, in async main()
+
+* Task(name='Task-63675', id=0x7f33a274e890)
+  + Call stack:
+  |   File '/usr/lib/python3.14/asyncio/locks.py', line 407, in async Semaphore.acquire()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/engine/apart.py', line 235, in async ApartEngine.open()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 109, in async _Copies._open()
+  + Awaited by:
+    * Task(name='Task-59662', id=0x7f33a274f770)
+      + Call stack:
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/engine/base.py', line 94, in async to_the_end()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 137, in async _Copies._try.<locals>.once()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 119, in async _Copies._retry()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 144, in async _Copies._try()
+      |   File '/home/runner/work/turning-point/turning-point/scripts/diagnose_one_writer.py', line 49, in async instrument.<locals>.timed()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 204, in async _Copies.grade()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 275, in async _Tree._step.<locals>.one()
+      + Awaited by:
+        * Task(name='Task-54552', id=0x7f33a28935b0)
+          + Call stack:
+          |   File '/home/runner/work/turning-point/turning-point/turning_point/solve.py', line 185, in async together()
+          |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 278, in async _Tree._step()
+          |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 309, in async _Tree.ask.<locals>.visit()
+          |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 317, in async _Tree.ask.<locals>.visit()
+          |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 317, in async _Tree.ask.<locals>.visit()
+          + Awaited by:
+            * Task(name='Task-1', id=0x7f33a2809130)
+              + Call stack:
+              |   File '/home/runner/work/turning-point/turning-point/turning_point/solve.py', line 185, in async together()
+              |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 325, in async _Tree.ask()
+              |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 395, in async _Learner._close()
+              |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 509, in async _Learner.run()
+              |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 547, in async learn()
+              |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 744, in async main()
+              |   File '/home/runner/work/turning-point/turning-point/scripts/diagnose_one_writer.py', line 124, in async main()
+
+* Task(name='Task-63845', id=0x7f33a274e0b0)
+  + Call stack:
+  |   File '/usr/lib/python3.14/asyncio/locks.py', line 407, in async Semaphore.acquire()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/engine/apart.py', line 235, in async ApartEngine.open()
+  |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 109, in async _Copies._open()
+  + Awaited by:
+    * Task(name='Task-60010', id=0x7f33a274f3f0)
+      + Call stack:
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/engine/base.py', line 94, in async to_the_end()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 137, in async _Copies._try.<locals>.once()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 119, in async _Copies._retry()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 144, in async _Copies._try()
+      |   File '/home/runner/work/turning-point/turning-point/scripts/diagnose_one_writer.py', line 49, in async instrument.<locals>.timed()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 204, in async _Copies.grade()
+      |   File '/home/runner/work/turning-point/turning-point/turning_point/learn.py', line 275, in async _Tree._step.<locals>.one()
+      + Awaited by:
+        * Task(name='Task-54553', id=0x7f33a2893070)
+[...]
+Jan 02 05:10:06 runnervmtxfie virtax-worker[8415]: 2027-01-02T05:10:06.532253Z  WARN virtax_worker::link: no segment granted question=33317 layer=disk layer dsk_5d58edd3e54d99e40280.18f6dad487d14626 refused=the pool has 177 segments free and keeps 192 for what is new: a disk that exists already waits for room
+Jan 02 05:10:06 runnervmtxfie virtax-worker[8415]: 2027-01-02T05:10:06.632515Z  WARN virtax_worker::link: no segment granted question=33319 layer=disk layer dsk_85afd4e7418a7197dbd9.18f6dad487c7841e refused=the pool has 177 segments free and keeps 192 for what is new: a disk that exists already waits for room
+Jan 02 05:10:06 runnervmtxfie virtax-worker[8415]: 2027-01-02T05:10:06.632514Z  WARN virtax_worker::link: no segment granted question=33320 layer=disk layer dsk_26e1c63f4ef15d2041de.18f6dad487cdbfeb refused=the pool has 177 segments free and keeps 192 for what is new: a disk that exists already waits for room
+Jan 02 05:10:06 runnervmtxfie virtax-worker[8415]: 2027-01-02T05:10:06.632713Z  WARN virtax_worker::link: no segment granted question=33321 layer=disk layer dsk_5d58edd3e54d99e40280.18f6dad487d14626 refused=the pool has 177 segments free and keeps 192 for what is new: a disk that exists already waits for room
+Jan 02 05:10:06 runnervmtxfie virtax-worker[7498]: 2027-01-02T05:10:06.868042Z  WARN virtax_storage::engine::layer: a write waits for room in the pool: the worker's share of the pool is short, and the live layer holds no place for where the write would go layer=lyr_a17c33dddc449cb56f12 waited_ms=150230
+Jan 02 05:10:06 runnervmtxfie virtax-worker[7498]: 2027-01-02T05:10:06.968470Z  WARN virtax_storage::engine::layer: a write waits for room in the pool: the worker's share of the pool is short, and the live layer holds no place for where the write would go layer=lyr_bb7849a93d6dfdeb84ff waited_ms=150230
+[...]
+  1169.1 Two quiet spells. Ended, so that this log can be read.
